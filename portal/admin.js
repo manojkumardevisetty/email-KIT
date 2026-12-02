@@ -114,7 +114,8 @@ export async function overview({ b }) {
 // ---------- users ----------
 export async function users({ b }) {
   const boxes = (await Promise.all(b.domains.map((d) => accounts(d)))).flat();
-  const kcUsers = (await Promise.all(b.domains.map((d) => kc(`/users?search=${encodeURIComponent('@' + d)}&max=1000&briefRepresentation=true`)))).flat();
+  const kcUsers = (await Promise.all(b.domains.map(async (d) => (await kc(`/users?email=${encodeURIComponent(d)}&max=1000&briefRepresentation=true`))
+    .filter((u) => String(u.email || '').toLowerCase().endsWith('@' + d))))).flat();
   const byEmail = new Map(kcUsers.map((u) => [String(u.email || '').toLowerCase(), u]));
   return boxes.map((p) => {
     const email = p.email, u = byEmail.get(email);
