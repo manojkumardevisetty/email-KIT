@@ -203,3 +203,65 @@ body[data-themes*='dark'] #header .header-end .header-menu__trigger,body[data-th
   #content,#content-vue{margin:56px 8px 84px!important;width:calc(100% - 16px)!important;height:calc(100% - 140px)!important;border-radius:18px!important}
 }
 @media (max-width:480px){.app-menu-entry,.app-menu-entry__link{width:36px!important;height:36px!important}.app-menu-entry__link::before{width:17px;height:17px}}
+/* ================= mail composer: clean window like a desktop mail client ================= */
+.modal-mask:has(.message-composer){background:rgba(40,25,90,.16)!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.modal-mask:has(.message-composer) .modal-header{display:none!important}
+.modal-mask:has(.message-composer) .prev,.modal-mask:has(.message-composer) .next{display:none!important}
+.modal-container:has(.message-composer){width:min(900px,94vw)!important;max-height:88vh!important;border-radius:20px!important;padding-top:54px!important;position:relative;
+  background:rgba(255,255,255,.94)!important;-webkit-backdrop-filter:blur(30px) saturate(170%);backdrop-filter:blur(30px) saturate(170%);
+  border:1px solid rgba(255,255,255,.9)!important;box-shadow:0 1px 0 #fff inset,0 40px 90px -24px rgba(60,30,140,.4),0 4px 14px rgba(60,30,140,.08)!important;
+  animation:gh-win .32s cubic-bezier(.2,.8,.2,1) both}
+@keyframes gh-win{from{opacity:0;transform:translateY(12px) scale(.98)}}
+.modal-container:has(.message-composer)::before{content:"New message";position:absolute;left:0;right:0;top:0;height:54px;display:flex;align-items:center;padding:0 22px 0 58px;
+  font:700 16px/1 Manrope,Inter,sans-serif;color:#1f2330;border-bottom:1px solid #eeecf5;border-radius:20px 20px 0 0;
+  background:linear-gradient(180deg,#faf8ff,#f4f1fc) left 20px center/26px 26px no-repeat,linear-gradient(180deg,#faf8ff,#f4f1fc)}
+.modal-container:has(.message-composer)::after{content:"";position:absolute;left:20px;top:14px;width:26px;height:26px;border-radius:8px;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='4.5' width='19' height='15' rx='3'/%3E%3Cpath d='m3 7 8.1 5.6a1.6 1.6 0 0 0 1.8 0L21 7'/%3E%3C/svg%3E") center/15px no-repeat,linear-gradient(160deg,#6aa8ff,#3b6ff0);
+  box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 4px 10px -4px rgba(59,111,240,.6)}
+/* window buttons in the title bar */
+.modal-container:has(.message-composer) .modal-container__close{position:absolute!important;top:9px!important;right:12px!important}
+.modal-content:has(.message-composer) .maximize-button,.modal-content:has(.message-composer) .minimize-button{position:absolute!important;top:9px!important;z-index:2}
+.modal-content:has(.message-composer) .maximize-button{right:56px!important}.modal-content:has(.message-composer) .minimize-button{right:100px!important}
+.modal-container:has(.message-composer) .modal-container__close,.modal-content:has(.message-composer) .maximize-button,.modal-content:has(.message-composer) .minimize-button{
+  width:36px!important;height:36px!important;min-height:36px!important;border-radius:10px!important;background:transparent!important;color:#5b6070!important;transition:background .15s}
+.modal-container:has(.message-composer) .modal-container__close:hover{background:#fde8eb!important;color:#c0262d!important}
+.modal-content:has(.message-composer) .maximize-button:hover,.modal-content:has(.message-composer) .minimize-button:hover{background:#f0edf9!important}
+/* fields: one clean row each, label on the left, hairline between rows */
+.message-composer{padding:0!important}
+.message-composer .composer-fields{display:flex!important;align-items:center;gap:12px;margin:0!important;padding:6px 22px!important;border-bottom:1px solid #f0eef6;min-height:52px}
+.message-composer .composer-fields__label{display:contents}
+.message-composer .from-label,.message-composer .to-label,.message-composer .cc-label,.message-composer .bcc-label{flex:0 0 52px;font-size:13.5px;font-weight:600;color:#7a7f8e;margin:0!important;order:0}
+.message-composer .composer-fields--custom{flex:1;min-width:0;order:1}
+.message-composer .composer-fields__label .button-vue{order:2;color:#6b3fd4!important;font-weight:600}
+.message-composer .vs__dropdown-toggle,.message-composer .v-select .vs__dropdown-toggle{border:0!important;background:transparent!important;box-shadow:none!important;min-height:38px!important;padding:0!important}
+.message-composer .vs__selected{border-radius:999px!important;background:#f1edfc!important;border:0!important;color:#3f2a86!important;padding:2px 10px!important}
+.message-composer .vs__search,.message-composer .vs__search::placeholder{font-size:14.5px!important}
+.message-composer input.subject{flex:1;border:0!important;background:transparent!important;box-shadow:none!important;height:40px!important;padding:0!important;font:600 16px Inter,sans-serif!important;color:#1f2330}
+.message-composer input.subject::placeholder{color:#9aa0ad;font-weight:500}
+.message-composer .composer-fields:has(input.subject)::before{content:"Subject";flex:0 0 52px;font-size:13.5px;font-weight:600;color:#7a7f8e}
+/* body: toolbar as a slim tray, writing area clean */
+.message-composer .message-editor{display:block!important;padding:0!important;border:0;min-height:0}
+.message-composer .editor-wrapper{display:flex;flex-direction:column}
+.message-composer .toolbar{order:-1;padding:8px 18px!important;border-bottom:1px solid #f0eef6}
+.message-composer .ck.ck-toolbar{border:0!important;background:#f7f6fc!important;border-radius:12px!important;padding:2px 6px!important;box-shadow:none!important}
+.message-composer .ck.ck-button{border-radius:8px!important}
+.message-composer .ck.ck-button:hover{background:#ece7fb!important}
+.message-composer .editable,.message-composer .ck-editor__editable{padding:16px 22px!important;font-size:15px;line-height:1.6;min-height:260px;border:0!important;box-shadow:none!important}
+/* footer: attach etc. as soft round buttons, Send as the strong pill */
+.message-composer .composer-actions{padding:12px 18px!important;border-top:1px solid #f0eef6;background:linear-gradient(180deg,rgba(250,248,255,0),#faf8ff);display:flex;align-items:center;gap:8px}
+.message-composer .composer-actions .button-vue--vue-tertiary,.message-composer .composer-actions .action-item .button-vue{border-radius:12px!important}
+.message-composer .composer-actions .button-vue--vue-primary{min-width:118px;height:42px!important;border-radius:999px!important;padding:0 22px!important;opacity:1!important}
+.message-composer .composer-actions .button-vue--vue-primary:disabled{filter:saturate(.6);opacity:.65!important}
+body[data-themes*="dark"] .modal-container:has(.message-composer){background:rgba(26,22,38,.94)!important;border-color:rgba(255,255,255,.08)!important}
+body[data-themes*="dark"] .modal-container:has(.message-composer)::before{background:#211b31;color:#f2effa;border-color:#2e2842}
+body[data-themes*="dark"] .message-composer .composer-fields,body[data-themes*="dark"] .message-composer .toolbar,body[data-themes*="dark"] .message-composer .composer-actions{border-color:#2e2842;background:transparent}
+body[data-themes*="dark"] .message-composer .ck.ck-toolbar{background:#241e36!important}
+body[data-themes*="dark"] .message-composer input.subject{color:#f2effa}
+@media (max-width:700px){.modal-container:has(.message-composer){width:100vw!important;max-height:100vh!important;height:100%!important;border-radius:0!important}.modal-container:has(.message-composer)::before{border-radius:0}}
+.message-composer .vs__search,.message-composer .vs__search:focus{border:0!important;box-shadow:none!important;background:transparent!important;padding:0 4px!important;height:36px!important}
+.message-composer .vs__dropdown-menu{border:1px solid #eeecf5!important;border-radius:14px!important;margin-top:6px!important;padding:6px!important;background:rgba(255,255,255,.97)!important;box-shadow:0 18px 40px -14px rgba(60,30,140,.3)!important}
+.message-composer .vs__no-options{color:#9aa0ad;font-size:13.5px;padding:8px}
+.message-composer .ck.ck-toolbar{background:transparent!important}
+.message-composer .toolbar{padding:4px 18px!important}
+.message-composer .editable{background:transparent!important}
+.modal-container:has(.message-composer) .modal-container__content{overflow:auto}
