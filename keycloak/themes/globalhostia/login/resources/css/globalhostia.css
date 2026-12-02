@@ -90,3 +90,30 @@ a:hover{color:#4b1fae!important}
   input:-webkit-autofill{-webkit-text-fill-color:#fff!important;-webkit-box-shadow:0 0 0 40px #33255e inset!important}
   .alert,.pf-c-alert{background:rgba(255,255,255,.10)!important}.alert *,.pf-c-alert *{color:#fff!important}
 }
+
+/* ================= liquid-glass polish layer ================= */
+:root{--gh-ease:cubic-bezier(.2,.8,.2,1);--gh-spring:cubic-bezier(.34,1.56,.64,1)}
+html::before,html::after{content:"";position:fixed;z-index:0;border-radius:50%;filter:blur(70px);opacity:.55;pointer-events:none;animation:gh-drift 26s var(--gh-ease) infinite alternate}
+html::before{width:46vmax;height:46vmax;left:-14vmax;top:-16vmax;background:radial-gradient(circle,#b59bff,transparent 65%)}
+html::after{width:40vmax;height:40vmax;right:-12vmax;bottom:-16vmax;background:radial-gradient(circle,#ffa6c9,transparent 65%);animation-delay:-13s}
+@keyframes gh-drift{to{transform:translate3d(6vmax,4vmax,0) scale(1.08)}}
+@keyframes gh-rise{from{opacity:0;transform:translateY(14px) scale(.985)}}
+@keyframes gh-float{to{transform:translateY(-4px)}}
+.card-pf{position:relative;-webkit-backdrop-filter:blur(28px) saturate(180%)!important;backdrop-filter:blur(28px) saturate(180%)!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.95) inset,0 -1px 0 rgba(255,255,255,.3) inset,0 30px 70px -20px rgba(76,45,170,.28),0 2px 8px rgba(76,45,170,.06)!important;
+  animation:gh-rise .55s var(--gh-ease) both}
+.card-pf::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.75),transparent 40%);opacity:.6}
+.card-pf>*{position:relative}
+#kc-header{animation:gh-rise .5s var(--gh-ease) both}
+#kc-header-wrapper::before{box-shadow:0 1px 0 #fff inset,0 14px 30px -8px rgba(80,50,160,.35)!important;animation:gh-float 5s var(--gh-ease) infinite alternate}
+.form-control,#username,#password{background:rgba(255,255,255,.65)!important;transition:border-color .2s,box-shadow .2s,background .2s!important}
+#kc-login,.btn-primary,.pf-c-button.pf-m-primary,input[type=submit]{position:relative;overflow:hidden;
+  background:linear-gradient(180deg,#9a63ff 0%,#7a45ea 52%,#6531d6 100%)!important;
+  box-shadow:0 1px 0 rgba(255,255,255,.45) inset,0 -2px 0 rgba(40,10,110,.25) inset,0 12px 26px -8px rgba(107,47,214,.6)!important;
+  transition:transform .22s var(--gh-spring),box-shadow .22s var(--gh-ease),filter .2s!important}
+#kc-login:hover,.btn-primary:hover{transform:translateY(-2px)!important;filter:brightness(1.05)!important}
+#kc-login:active,.btn-primary:active{transform:scale(.97)!important;transition-duration:.08s!important}
+#kc-login:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid rgba(138,79,240,.5);outline-offset:3px}
+@media (prefers-color-scheme:dark){html::before,html::after{opacity:.3}.form-control,#username,#password{background:rgba(255,255,255,.07)!important}.card-pf::before{opacity:.15}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}}
+@media (prefers-reduced-transparency:reduce){.card-pf{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:#fff!important}}
