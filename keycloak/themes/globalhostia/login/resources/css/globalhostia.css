@@ -117,3 +117,12 @@ html::after{width:40vmax;height:40vmax;right:-12vmax;bottom:-16vmax;background:r
 @media (prefers-color-scheme:dark){html::before,html::after{opacity:.3}.form-control,#username,#password{background:rgba(255,255,255,.07)!important}.card-pf::before{opacity:.15}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}}
 @media (prefers-reduced-transparency:reduce){.card-pf{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:#fff!important}}
+
+/* browser autofill: keep our field colours and readable text (light + dark) */
+input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus,input:-webkit-autofill:active{
+  -webkit-text-fill-color:#171a26!important;caret-color:#171a26;-webkit-box-shadow:0 0 0 1000px #f7f6fc inset!important;box-shadow:0 0 0 1000px #f7f6fc inset!important;transition:background-color 9999s ease-out 0s}
+@media (prefers-color-scheme:dark){
+  input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus,input:-webkit-autofill:active{
+    -webkit-text-fill-color:#f2f2f2!important;caret-color:#f2f2f2;-webkit-box-shadow:0 0 0 1000px #1a1a1a inset!important;box-shadow:0 0 0 1000px #1a1a1a inset!important}
+  .form-group label,.pf-c-form__label,.pf-c-form__label-text{color:#a3a3a3!important}
+}
