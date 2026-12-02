@@ -36,4 +36,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
   side.appendChild(brand); side.appendChild(story); side.appendChild(app);
   page.insertBefore(side, page.firstChild);
+
+  // signed-in-as row on the password step: avatar, name, "Change" back to the first step
+  var row = document.getElementById('kc-username'), nm = document.getElementById('kc-attempted-username'), back = document.getElementById('reset-login');
+  if (row && nm && !row.querySelector('.gh-who')) {
+    var n = (nm.textContent || '').trim(), who = el('span', 'gh-who', (n.replace(/[^A-Za-z0-9]/g, '').slice(0, 2) || '?').toUpperCase());
+    var t = el('span', 'gh-whot'); t.appendChild(el('small', null, 'Signing in as')); row.insertBefore(t, nm); t.appendChild(nm); row.insertBefore(who, t);
+    if (back) { var s2 = svg('M15 18l-6-6 6-6'); back.insertBefore(s2, back.firstChild); back.appendChild(document.createTextNode('Change')); back.title = 'Use another account'; }
+  }
 });
