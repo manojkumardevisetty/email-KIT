@@ -167,6 +167,8 @@ services:
       PORTAL_ADMIN_SECRET: "${PORTAL_ADMIN_SECRET}"               # sign-in admin service account (scripts/portal.sh)
       WORKSPACE_LINK_SECRET: "${WORKSPACE_LINK_SECRET}"           # AI connector link with globalhostia.com (same value in the website's env)
       LINK_RETURN_HOSTS: "${LINK_RETURN_HOSTS:-globalhostia.com,www.globalhostia.com}"
+      MOBILE_REDIRECTS: "${MOBILE_REDIRECTS:-globalhostia-workspace://auth}"
+      PRIVACY_EMAIL: "${PRIVACY_EMAIL:-support@globalhostia.com}"
       STALWART_ADMIN_USER: "${STALWART_ADMIN_USER:-admin}"         # mail server admin, for the company admin page
       DKIM_SELECTORS: "${DKIM_SELECTORS:-}"                       # optional, e.g. 202501r,202501e (mail admin → Domains → DKIM)
       STALWART_ADMIN_PASSWORD: "${STALWART_ADMIN_PASSWORD}"

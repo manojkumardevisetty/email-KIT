@@ -10,6 +10,8 @@ import * as Admin from './admin.js';
 import * as W from './work.js';
 import * as AI from './ai.js';
 import * as Link from './link.js';
+import * as Mobile from './mobile.js';
+import * as Legal from './legal.js';
 import { createReadStream, statSync } from 'node:fs';
 import { Readable } from 'node:stream';
 
@@ -102,6 +104,13 @@ app.get('/auth/callback', async (req, res) => {
     if (!p) return res.redirect('/auth/login');
     const tokens = await c.callback(`${p.base}/auth/callback`, params, { state: params.state, nonce: p.nonce, code_verifier: p.verifier });
     const cl = tokens.claims();
+    if (p.mobile) {                                   // mobile app: keep the sign-in for this device, hand the app a one-time code
+      const user = { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || '', first: cl.given_name || (cl.name || '').split(' ')[0] || '', email: String(cl.email || '').toLowerCase() };
+      if (!user.email || !tokens.refresh_token) return res.status(400).send('This sign-in cannot be used in the app. Ask your company admin.');
+      const code = await Mobile.begin(tokens, user, p.mobile);
+      const u = new URL(p.mobile.redirect); u.searchParams.set('code', code); u.searchParams.set('state', p.mobile.state);
+      return res.redirect(u.toString());
+    }
     if (p.link) {                                     // AI link (Claude / ChatGPT connector): keep the sign-in, hand back a one-time code
       const user = { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || '', email: String(cl.email || '').toLowerCase() };
       if (!user.email || !tokens.refresh_token) return res.status(400).send('This sign-in cannot be used for an AI connection. Ask GlobalHostia support.');
@@ -117,6 +126,34 @@ app.get('/auth/callback', async (req, res) => {
     res.redirect(p.back);
   } catch (e) { console.error('callback', e.message); res.redirect('/auth/login'); }
 });
+// ---------- public legal pages (store listings link here) ----------
+app.get('/legal/:page', (req, res, next) => {
+  const html = Legal.page(req.params.page); if (!html) return next();
+  res.set({ 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", 'Cache-Control': 'public, max-age=3600' }).type('html').send(html);
+});
+// ---------- mobile app (iPhone, iPad, Android) ----------
+app.get('/m/start', async (req, res) => {
+  const q = req.query, redirect = String(q.redirect_uri || ''), st = String(q.state || ''), challenge = String(q.code_challenge || '');
+  if (!Mobile.redirectAllowed(redirect) || !/^[\w.-]{8,200}$/.test(st) || !Mobile.challengeOk(challenge) || (q.code_challenge_method && q.code_challenge_method !== 'S256'))
+    return res.status(400).send('This sign-in link is not valid. Open the GlobalHostia Workspace app and try again.');
+  try {
+    const c = await oidc();
+    const state = generators.state(), nonce = generators.nonce(), verifier = generators.codeVerifier();
+    pending.set(state, { nonce, verifier, base: APP_URL, at: Date.now(), back: '/', mobile: { redirect, state: st, challenge, device: String(q.device || 'Phone').slice(0, 60) } });
+    const hint = String(q.login_hint || '').slice(0, 254);
+    res.redirect(c.authorizationUrl({ scope: 'openid email profile offline_access', state, nonce, redirect_uri: `${APP_URL}/auth/callback`, prompt: 'login',
+      ...(hint ? { login_hint: hint } : {}), code_challenge: generators.codeChallenge(verifier), code_challenge_method: 'S256' }));
+  } catch (e) { console.error('mobile start', e.message); res.status(503).send('Sign-in is not available right now. Try again in a minute.'); }
+});
+const mobileTries = new Map();
+setInterval(() => mobileTries.clear(), 60_000).unref();
+app.post('/api/m/token', express.json({ limit: '4kb' }), (req, res) => {
+  const ip = req.ip || ''; const n = (mobileTries.get(ip) || 0) + 1; mobileTries.set(ip, n);
+  if (n > 20) return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
+  const r = Mobile.exchange(req.body?.code, req.body?.code_verifier);
+  return r ? res.set('Cache-Control', 'no-store').json(r) : res.status(400).json({ error: 'invalid_code' });
+});
+
 // ---------- AI link (globalhostia.com connector) ----------
 app.get('/link/start', async (req, res) => {
   const ret = String(req.query.return || ''), st = String(req.query.state || '');
@@ -162,7 +199,13 @@ app.get('/brand/for', async (req, res) => {             // ?domain=acme.ae or ?h
 // everything below needs a session
 app.use(async (req, res, next) => {
   if (req.path === '/healthz' || req.path.startsWith('/assets/') || /\.(css|js|svg|png|ico|webmanifest)$/.test(req.path)) return next();
-  const s = await session(req);
+  const bearer = String(req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  let s;
+  if (bearer.startsWith('ghm_')) {                     // mobile app device token
+    try { s = await Mobile.session(bearer, oidc); }
+    catch (e) { console.warn('mobile session', e.message); return res.status(503).json({ error: 'Sign-in is not available right now. Try again in a minute.' }); }
+    if (!s) return res.status(401).json({ error: 'signin' });
+  } else s = await session(req);
   if (!s) return req.path.startsWith('/api/') ? res.status(401).json({ error: 'signin' }) : res.redirect(`/auth/login?back=${encodeURIComponent(req.path)}`);
   req.s = s; next();
 });
@@ -209,6 +252,22 @@ async function me(req) {
   return { user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: LINKS, assistant: AI.enabled() && plan.features.includes('assistant') };
 }
 app.get('/api/me', async (req, res) => res.set('Cache-Control', 'no-store').json(await me(req)));
+// mobile: sign out, signed-in devices, account deletion request (App Store / Google Play requirement)
+app.use('/api/m', (req, res, next) => (req.method !== 'GET' && req.get('x-gh') !== '1') ? res.status(403).json({ error: 'Bad request' }) : next());
+app.post('/api/m/signout', async (req, res) => { await Mobile.signOut(String(req.get('authorization') || '').replace(/^Bearer\s+/i, ''), oidc); res.json({ ok: true }); });
+app.get('/api/m/devices', async (req, res) => res.set('Cache-Control', 'no-store').json({ devices: (await Mobile.devicesOf(req.s.user.email)).map((d) => ({ ...d, current: d.id === req.s.mobile })) }));
+app.post('/api/m/devices/:id/remove', async (req, res) => res.json({ ok: await Mobile.removeDevice(req.s.user.email, req.params.id, oidc) }));
+app.post('/api/m/delete-request', express.json({ limit: '8kb' }), async (req, res) => {
+  const email = String(req.s.user.email || '').toLowerCase(), b = await Brands.byEmail(email);
+  const admins = (b?.admins || []).filter((a) => a !== email);
+  const to = [...admins, env.PRIVACY_EMAIL || 'support@globalhostia.com'].join(',');
+  const reason = String(req.body?.reason || '').slice(0, 1000);
+  try {
+    await W.send(req.s.tokens.access_token, { to, cc: '', bcc: '', subject: `Account deletion request: ${email}`,
+      text: `${req.s.user.name || email} (${email}) asked to delete their GlobalHostia Workspace account and its data (mail, calendar, files, chat, recordings).\n\nCompany: ${b?.name || '-'}\nSent from the mobile app on ${new Date().toISOString()}.\n${reason ? `\nReason: ${reason}\n` : ''}\nCompany admins: remove the user in Workspace → Admin → Users. GlobalHostia completes deletion within 30 days and confirms by email.` });
+    res.json({ ok: true, notified: admins.length ? 'admins' : 'globalhostia' });
+  } catch (e) { console.warn('delete request', e.message); res.status(502).json({ error: 'The request could not be sent. Email support@globalhostia.com instead.' }); }
+});
 
 // ---------- mail, calendar, files, recordings ----------
 app.use('/api/w', (req, res, next) => (req.method !== 'GET' && req.method !== 'HEAD' && req.get('x-gh') !== '1') ? res.status(403).json({ error: 'Bad request' }) : next());
