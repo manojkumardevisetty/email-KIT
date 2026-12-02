@@ -1,8 +1,8 @@
 /* GlobalHostia Workspace - enterprise look (left app rail, floating light panel, violet accents). Loaded through theming_customcss. */
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap");
 
-/* ---- one light theme for everyone (overrides system dark) ---- */
-:root,body,body[data-themes]{
+/* ---- light by default (also when the device is dark); users can pick Dark in Settings > Appearance ---- */
+body:not([data-themes*="dark"]){
   --gh-accent:#6b3fd4;--gh-accent-2:#c5386f;--gh-ink:#1f2330;--gh-muted:#6b7280;--gh-line:#eceef3;--gh-soft:#f4f2fb;
   --font-face:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important;
   --color-main-background:#ffffff!important;--color-main-background-rgb:255,255,255!important;
@@ -17,7 +17,7 @@
   --color-background-plain:transparent!important;--color-background-plain-text:#1f2330!important;
   --border-radius-large:14px!important;--border-radius-element:10px!important;--border-radius-container-large:16px!important;
   --header-height:56px!important;color-scheme:light!important}
-body{font-family:var(--font-face)!important;color:var(--gh-ink)!important;
+body:not([data-themes*="dark"]){color:var(--gh-ink)!important;
   background:radial-gradient(1000px 600px at 0% 0%,#e9e2ff 0,transparent 60%),radial-gradient(900px 600px at 100% 100%,#ffe3ee 0,transparent 55%),
     linear-gradient(135deg,#eef1f8,#f6f3fb)!important;background-attachment:fixed!important}
 h1,h2,.app-navigation__header{font-family:Manrope,Inter,sans-serif!important}
@@ -90,3 +90,15 @@ footer .info .entity-name,a[href*="nextcloud.com"],#body-login .v-align>p.info,.
   .app-menu-entry,.app-menu-entry__link{width:40px!important;height:40px!important}
   #content,#content-vue{margin:56px 0 64px!important;width:100%!important;height:calc(100% - 120px)!important;border-radius:0!important}
 }
+
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important}
+/* ---- dark (chosen by the user) ---- */
+body[data-themes*="dark"]{--gh-line:#2e2842;--gh-soft:#2a2340;--color-primary-element:#8a5cf0!important;--color-primary-element-light:#2c2446!important;
+  background:radial-gradient(60% 50% at 10% 15%,rgba(255,120,190,.18),transparent 70%),radial-gradient(70% 60% at 85% 10%,rgba(150,90,255,.25),transparent 70%),linear-gradient(150deg,#141022,#1d1633 55%,#24152e)!important;background-attachment:fixed!important}
+body[data-themes*="dark"] #content,body[data-themes*="dark"] #content-vue{background:#1a1626!important;box-shadow:0 10px 40px rgba(0,0,0,.4)!important}
+body[data-themes*="dark"] .app-navigation,body[data-themes*="dark"] .app-content-list{background:#1f1a2e!important}
+body[data-themes*="dark"] .no-message-selected--themed{background:#1a1626!important}
+body[data-themes*="dark"] #content-vue .app-navigation-entry.active,body[data-themes*="dark"] #content .app-navigation-entry.active{background:#2c2446!important}
+body[data-themes*="dark"] #content-vue .app-navigation-entry.active *,body[data-themes*="dark"] #content .app-navigation-entry.active *{color:#d9ccff!important}
+body[data-themes*="dark"] #header .header-end *{color:#e8e4f4!important}
+body[data-themes*="dark"] .app-menu-entry--active .app-menu-entry__link{outline-color:#1a1626}

@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
+<script>try{var t=localStorage.getItem("gh-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -19,11 +20,12 @@
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.6 13.4a1 1 0 0 1 0-1.4l3-3a1 1 0 1 1 1.4 1.4l-3 3a1 1 0 0 1-1.4 0Zm-1.8 4.8a3 3 0 0 1-4.2-4.2l2.1-2.1-1.4-1.4L3.2 12.6a5 5 0 0 0 7.1 7.1l2.1-2.1-1.4-1.4-2.2 2Zm6.4-14.4-2.1 2.1 1.4 1.4 2.1-2.1a3 3 0 0 1 4.2 4.2l-2.1 2.1 1.4 1.4 2.1-2.1a5 5 0 0 0-7-7Z"/></symbol>
   <symbol id="i-end" viewBox="0 0 24 24"><path d="M12 9c-3.2 0-6.2.9-8.6 2.6a1.5 1.5 0 0 0-.4 2l1.4 2.2a1.5 1.5 0 0 0 1.9.5l2.6-1.2a1.5 1.5 0 0 0 .8-1.4v-1.5a12 12 0 0 1 4.6 0v1.5c0 .6.3 1.1.8 1.4l2.6 1.2c.7.3 1.5 0 1.9-.5l1.4-2.2c.4-.7.2-1.5-.4-2C18.2 9.9 15.2 9 12 9Z"/></symbol>
   <symbol id="i-video" viewBox="0 0 24 24"><path d="M15 8a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2.2l4.4 2.9A1 1 0 0 0 21 15.9V8.1a1 1 0 0 0-1.6-.8L15 10.2V8Zm-6 1h2v2h2v2h-2v2H9v-2H7v-2h2V9Z"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 14.5A8.5 8.5 0 0 1 9.5 3a.6.6 0 0 0-.8-.7A10 10 0 1 0 21.7 15.3a.6.6 0 0 0-.7-.8Z"/></symbol>
 </svg>
 
 <header class="top">
   <a class="brand" href="/"><img src="/logo.svg" alt="" width="30" height="30"><span id="brand">GlobalHostia Workspace</span><small>Meet</small></a>
-  <div class="top__r"><span id="clock"></span></div>
+  <div class="top__r"><span id="clock"></span><button class="theme" id="theme" title="Light / dark" aria-label="Switch light or dark"><svg><use href="#i-moon"/></svg></button></div>
 </header>
 
 <!-- lobby -->
@@ -69,5 +71,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.5.7/dist/livekit-client.umd.min.js"></script>
 <script src="/app.js"></script>
+<script>document.getElementById("theme").onclick=function(){var r=document.documentElement,t=r.dataset.theme==="dark"?"light":"dark";r.dataset.theme=t;try{localStorage.setItem("gh-theme",t)}catch(e){}}</script>
 </body>
 </html>

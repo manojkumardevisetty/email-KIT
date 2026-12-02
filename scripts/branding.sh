@@ -15,7 +15,7 @@ $OCC theming:config logo /branding/logo.svg
 $OCC theming:config logoheader /branding/logo.svg
 $OCC theming:config favicon /branding/logo.svg
 [ -f branding/background.jpg ] && $OCC theming:config background /branding/background.jpg || $OCC theming:config background backgroundColor
-$OCC theming:config disable-user-theming yes
+$OCC theming:config disable-user-theming no   # users may switch to Dark in Settings > Appearance; light is the default
 # Remove remaining upstream wording and links, enterprise typography
 $OCC config:app:set theming_customcss customcss --value="$(cat branding/workspace.css)"
 $OCC config:app:set theming_customcss cachebuster --value="$(date +%s)"
