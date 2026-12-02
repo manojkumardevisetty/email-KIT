@@ -6,6 +6,45 @@ declare(strict_types=1);
 namespace OCA\GhMail;
 
 class EMailTemplate extends \OC\Mail\EMailTemplate {
+
+	/** detail rows of invitations: own icons, label above value, a "Join meeting" button for online meetings, the event title as a large row */
+	public function addBodyListItem(string $text, string $metaInfo = '', string $icon = '', $plainText = '', $plainMetaInfo = '', $plainIndent = 0): void {
+		$kind = $icon !== '' && preg_match('~caldav/(\w+)\.png~', $icon, $m) ? $m[1] : '';
+		if ($kind === '') {
+			parent::addBodyListItem($text, $metaInfo, $icon, $plainText, $plainMetaInfo, $plainIndent);
+			return;
+		}
+		$plainSave = $this->plainBody;
+		parent::addBodyListItem($text, $metaInfo, $icon, $plainText, $plainMetaInfo, $plainIndent);   // keeps the plain-text part exactly as upstream
+		$htmlBefore = $this->htmlBody;
+		$this->htmlBody = substr($this->htmlBody, 0, strrpos($this->htmlBody, '<tr><td style="width:22px'));
+		$html = ($plainText === '' || $plainText === true) ? nl2br(htmlspecialchars($text)) : $text;
+		$label = ($plainMetaInfo === '' || $plainMetaInfo === true) ? htmlspecialchars(rtrim($metaInfo, ': ')) : rtrim((string)$metaInfo, ': ');
+		$img = $this->urlGenerator->getAbsoluteURL($this->urlGenerator->imagePath('ghmail', $kind . '.png'));
+		if ($kind === 'title') {
+			$this->htmlBody .= '<tr><td colspan="2" style="padding:18px 18px 14px;border-bottom:1px solid #f0eef7;font-family:Inter,-apple-system,\'Segoe UI\',Roboto,Arial,sans-serif;font-size:20px;line-height:1.3;font-weight:800;color:#171a26">' . $html . '</td></tr>';
+			return;
+		}
+		$join = '';
+		if (preg_match('~https://meet\.[^\s"<>]+~', strip_tags(html_entity_decode($html)), $u)) {
+			$join = '<div style="margin-top:10px"><a href="' . htmlspecialchars($u[0]) . '" style="display:inline-block;padding:9px 16px;border-radius:10px;background:#5b34d0;background-image:linear-gradient(180deg,#7c4dff,#5b34d0);color:#ffffff;font-size:14px;font-weight:700;text-decoration:none">Join meeting</a></div>';
+		}
+		$this->htmlBody .= '<tr><td style="width:36px;padding:14px 0 14px 18px;vertical-align:top"><img src="' . htmlspecialchars($img) . '" width="32" height="32" alt="" style="display:block;border:0;width:32px;height:32px"></td>'
+			. '<td style="padding:13px 18px 13px 12px;vertical-align:top;border-bottom:1px solid #f0eef7;font-family:Inter,-apple-system,\'Segoe UI\',Roboto,Arial,sans-serif">'
+			. ($label !== '' ? '<div style="font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8a8ea0;margin-bottom:3px">' . $label . '</div>' : '')
+			. '<div style="font-size:15px;line-height:1.5;color:#171a26">' . $html . '</div>' . $join . '</td></tr>';
+		unset($htmlBefore, $plainSave);
+	}
+
+	/** links inside text in the brand colour; the invitation "More options" link reads as a clear third choice */
+	public function addBodyText(string $text, $plainText = ''): void {
+		if ($plainText !== '' && str_contains($text, '<a ')) {
+			$text = preg_replace('~<a href="([^"]+)">\s*[^<]*…\s*</a>~u', '<a href="$1" style="color:#5b34d0;font-weight:600;text-decoration:none">Maybe, or reply with a note &rarr;</a>', $text, 1);
+			$text = str_replace('<a href=', '<a style="color:#5b34d0;font-weight:600;text-decoration:none" href=', preg_replace('~<a style="[^"]*" href=~', '<a href=', $text));
+		}
+		parent::addBodyText($text, $plainText);
+	}
+
 	/** PNG logo (most mail apps do not show SVG) from this app's img folder */
 	public function addHeader(): void {
 		if ($this->headerAdded) {
@@ -61,8 +100,8 @@ EOF;
 
 	protected string $buttonGroup = <<<'EOF'
 <table role="presentation" class="gh-btn" cellpadding="0" cellspacing="0" style="margin:8px 0 22px"><tr>
-<td style="padding:0 8px 8px 0"><a href="%3$s" style="display:inline-block;padding:13px 26px;border-radius:12px;background:#5b34d0;background-image:linear-gradient(180deg,#7c4dff,#5b34d0);color:#ffffff;font-family:Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;font-weight:700;text-decoration:none">%7$s</a></td>
-<td style="padding:0 0 8px 0"><a href="%8$s" style="display:inline-block;padding:12px 24px;border-radius:12px;border:1.5px solid #e2def0;background:#ffffff;color:#171a26;font-family:Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;font-weight:600;text-decoration:none">%9$s</a></td>
+<td style="padding:0 8px 8px 0"><a href="%3$s" style="display:inline-block;min-width:120px;text-align:center;padding:13px 26px;border-radius:12px;background:#5b34d0;background-image:linear-gradient(180deg,#7c4dff,#5b34d0);color:#ffffff;font-family:Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;font-weight:700;text-decoration:none">%7$s</a></td>
+<td style="padding:0 0 8px 0"><a href="%8$s" style="display:inline-block;min-width:120px;text-align:center;padding:12px 24px;border-radius:12px;border:1.5px solid #e2def0;background:#ffffff;color:#171a26;font-family:Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;font-weight:600;text-decoration:none">%9$s</a></td>
 </tr></table>
 EOF;
 

@@ -289,7 +289,8 @@ a[href*="f-droid.org"][href*="nextcloud"],#mobile-apps,.settings-section:has(a[h
 /* ---- meeting invitation pages (Accept / Tentative / Decline links in invitation emails) ---- */
 #body-login #header{margin-bottom:18px!important}
 #body-login #header .logo{width:60px!important;height:60px!important;margin:0 auto!important;border-radius:16px;background-color:#fff!important;background-size:36px!important;box-shadow:0 10px 30px -10px rgba(91,52,208,.45)}
-#body-login .guest-box:has(>.icon-checkmark),#body-login .guest-box:has(#partStat),#body-login .guest-box:has(.notecard.error){width:440px!important;max-width:calc(100vw - 32px);padding:34px 32px 28px!important;text-align:center;border:1px solid #ece9f6!important;animation:ghRise .45s cubic-bezier(.2,.8,.2,1) both}
+#body-login .guest-box:has(>.icon-checkmark),#body-login .guest-box:has(#partStat),#body-login .guest-box:has(.notecard.error){position:relative;overflow:hidden;width:440px!important;max-width:calc(100vw - 32px);padding:34px 32px 28px!important;text-align:center;border:1px solid #ece9f6!important;animation:ghRise .45s cubic-bezier(.2,.8,.2,1) both}
+#body-login .guest-box:has(>.icon-checkmark)::before,#body-login .guest-box:has(#partStat)::before,#body-login .guest-box:has(.notecard.error)::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:linear-gradient(90deg,#7c4dff,#c5386f)}
 @keyframes ghRise{from{opacity:0;transform:translateY(10px) scale(.98)}}
 #body-login .guest-box>.icon-checkmark{width:68px!important;height:68px!important;margin:0 auto 16px!important;border-radius:50%;opacity:1!important;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E") center/34px no-repeat,linear-gradient(135deg,#7c4dff,#c5386f)!important;
