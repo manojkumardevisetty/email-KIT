@@ -55,6 +55,10 @@ $OCC config:system:set overwriteprotocol --value=https >/dev/null
 
 setenv PORTAL_OIDC_SECRET "$CSECRET"
 setenv PORTAL_ADMIN_SECRET "$ASECRET"
+# AI connector link (globalhostia.com connector ↔ this portal): shared secret + long-lived sign-in (offline_access) for the link
+grep -q '^WORKSPACE_LINK_SECRET=.\{32,\}' .env || setenv WORKSPACE_LINK_SECRET "$(gen 48)"
+OFF="$($KC get client-scopes -r workspace | jq -r '.[] | select(.name=="offline_access") | .id')"
+[ -n "$OFF" ] && $KC update "clients/$CID/optional-client-scopes/$OFF" -r workspace >/dev/null 2>&1 || true
 grep -q '^PORTAL_SESSION_SECRET=..........' .env && ! grep -q '^PORTAL_SESSION_SECRET=change-me' .env || setenv PORTAL_SESSION_SECRET "$(gen 48)"
 grep -q '^PORTAL_PORT=' .env || setenv PORTAL_PORT 3010
 chmod 600 .env

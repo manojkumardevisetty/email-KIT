@@ -9,6 +9,7 @@ import * as Brands from './brands.js';
 import * as Admin from './admin.js';
 import * as W from './work.js';
 import * as AI from './ai.js';
+import * as Link from './link.js';
 import { createReadStream, statSync } from 'node:fs';
 import { Readable } from 'node:stream';
 
@@ -101,6 +102,14 @@ app.get('/auth/callback', async (req, res) => {
     if (!p) return res.redirect('/auth/login');
     const tokens = await c.callback(`${p.base}/auth/callback`, params, { state: params.state, nonce: p.nonce, code_verifier: p.verifier });
     const cl = tokens.claims();
+    if (p.link) {                                     // AI link (Claude / ChatGPT connector): keep the sign-in, hand back a one-time code
+      const user = { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || '', email: String(cl.email || '').toLowerCase() };
+      if (!user.email || !tokens.refresh_token) return res.status(400).send('This sign-in cannot be used for an AI connection. Ask GlobalHostia support.');
+      await Link.saveLink(tokens, user);
+      const b = await Brands.byEmail(user.email);
+      const u = new URL(p.link.ret); u.searchParams.set('code', Link.makeCode({ ...user, company: b?.name || '', slug: b?.slug || '' })); u.searchParams.set('state', p.link.state);
+      return res.redirect(u.toString());
+    }
     const sid = randomBytes(24).toString('base64url');
     sessions.set(sid, { tokens, until: Date.now() + 12 * 3600_000,
       user: { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || 'there', first: cl.given_name || (cl.name || '').split(' ')[0] || '', email: cl.email || '' } });
@@ -108,6 +117,30 @@ app.get('/auth/callback', async (req, res) => {
     res.redirect(p.back);
   } catch (e) { console.error('callback', e.message); res.redirect('/auth/login'); }
 });
+// ---------- AI link (globalhostia.com connector) ----------
+app.get('/link/start', async (req, res) => {
+  const ret = String(req.query.return || ''), st = String(req.query.state || '');
+  if (!Link.returnAllowed(ret) || !/^[\w.-]{16,600}$/.test(st)) return res.status(400).send('This connection link is not valid. Start again from your assistant.');
+  try {
+    const c = await oidc();
+    const state = generators.state(), nonce = generators.nonce(), verifier = generators.codeVerifier();
+    pending.set(state, { nonce, verifier, base: APP_URL, at: Date.now(), back: '/', link: { ret, state: st } });
+    const hint = String(req.query.login_hint || '').slice(0, 254);
+    res.redirect(c.authorizationUrl({ scope: 'openid email profile offline_access', state, nonce, redirect_uri: `${APP_URL}/auth/callback`, prompt: 'login',
+      ...(hint ? { login_hint: hint } : {}), code_challenge: generators.codeChallenge(verifier), code_challenge_method: 'S256' }));
+  } catch (e) { console.error('link start', e.message); res.status(503).send('Sign-in is not available right now. Try again in a minute.'); }
+});
+const linkApi = [express.json({ limit: '200kb' }), (req, res, next) => (Link.secretOk(req) ? next() : res.status(401).json({ error: 'unauthorized' }))];
+app.post('/api/link/exchange', ...linkApi, (req, res) => {
+  const u = Link.takeCode(req.body?.code);
+  return u ? res.json(u) : res.status(400).json({ error: 'invalid_code' });
+});
+app.post('/api/link/call', ...linkApi, async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json(await Link.call(String(req.body?.email || ''), String(req.body?.tool || ''), req.body?.args || {}, { oidc, links: LINKS })); }
+  catch (e) { if (!e.status) console.error('link call', e); res.status(e.status || 500).json({ error: e.message || 'error', code: e.code || 'error' }); }
+});
+app.post('/api/link/forget', ...linkApi, async (req, res) => { await Link.dropLink(String(req.body?.email || '')); res.json({ ok: true }); });
+
 app.get('/auth/logout', async (req, res) => {
   const sid = unsign(cookies(req).ghs); const s = sid && sessions.get(sid);
   if (sid) sessions.delete(sid);
@@ -326,6 +359,13 @@ app.get('/api/admin/audit', A((c) => Admin.auditLog(c)));
 app.get('/api/admin/companies', A((c) => Admin.companies(c), false));
 app.post('/api/admin/companies', A((c, r) => Admin.saveCompany(c, r.body), false));
 app.get('/api/admin/me', A((c) => ({ super: c.isSuper, company: c.b ? { slug: c.b.slug, name: c.b.name, domains: c.b.domains, plan: c.b.plan, hosts: c.b.hosts || [], color: c.b.color, logo: Brands.publicView(c.b).logo } : null }), false));
+app.get('/admin/reveal/:k', (req, res) => {             // temporary password from an AI admin action, shown once
+  const r = Link.takeReveal(req.params.k, String(req.s.user.email || '').toLowerCase());
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  res.set('Cache-Control', 'no-store').type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Temporary password</title><link rel="stylesheet" href="/style.css"><script src="/theme.js"></script>
+<body><main class="main" style="max-width:520px;margin:60px auto"><div class="panel" style="padding:22px">${r ? `<h1 style="font-size:19px;margin-bottom:8px">Temporary password for ${esc(r.email)}</h1><p class="dim">Give it to them privately. They choose their own password at first sign-in. This page works only once.</p><p style="font:700 22px ui-monospace,monospace;letter-spacing:.05em;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--field);user-select:all">${esc(r.password)}</p>`
+    : '<h1 style="font-size:19px">This link has expired or was already used</h1><p class="dim">Reset the password again from Company admin.</p>'}<p><a class="btn" href="/admin">Company admin</a></p></div></main></body>`);
+});
 app.get('/admin', (_req, res) => res.sendFile('admin.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 
 app.use(express.static('public', { maxAge: '1h', index: false }));
