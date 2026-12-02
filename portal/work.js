@@ -37,6 +37,8 @@ export async function messages(t, box, { cursor, q, limit = 40 } = {}) {
   const p = new URLSearchParams({ mailboxId: box, limit: String(Math.min(60, limit)) });
   if (/^\d+$/.test(String(cursor || ''))) p.set('cursor', cursor);
   if (q) p.set('filter', clean(q, 120));
+  // pull new mail from the server into the workspace's cache first (first time: init), or the list stays stale / 400 for unsynced folders
+  if (!cursor) await nc(t, `/apps/mail/api/mailboxes/${box}/sync`, json('POST', { ids: [], init: true, sortOrder: 'newest', query: q ? clean(q, 120) : null }), ).catch(() => {});
   const d = await j(await nc(t, `/apps/mail/api/messages?${p}`));
   const arr = Array.isArray(d) ? d : (d?.messages || []);
   return { messages: arr.map(slim), next: arr.length ? arr[arr.length - 1].dateInt : null };
@@ -112,6 +114,8 @@ export function ics({ uid, title, start, end, allDay, location, description, org
   if (organizer?.email) L.push(`ORGANIZER;CN=${icsText(organizer.name || organizer.email)}:mailto:${organizer.email}`);
   for (const a of attendees) L.push(`ATTENDEE;CN=${icsText(a)};CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${a}`);
   if (alarmMin >= 0) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Reminder', `TRIGGER:-PT${Math.round(alarmMin)}M`, 'END:VALARM');
+  // the workspace only emails reminders for EMAIL alarms (DISPLAY = app/phone notification only)
+  if (alarmMin >= 0) L.push('BEGIN:VALARM', 'ACTION:EMAIL', `SUMMARY:${icsText(title)}`, 'DESCRIPTION:Reminder', `TRIGGER:-PT${Math.round(alarmMin)}M`, 'END:VALARM');
   L.push('END:VEVENT', 'END:VCALENDAR');
   return L.map(fold).join('\r\n') + '\r\n';
 }

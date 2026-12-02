@@ -306,6 +306,7 @@
   $('reactBtn').onclick = (e) => {
     e.stopPropagation(); const m = $('reactMenu');
     if (!m.hidden) return closeReact();
+    if (m.parentNode !== document.body) document.body.appendChild(m);   // the dock's transform/blur would trap a fixed menu inside its scroll area
     const r = $('reactBtn').getBoundingClientRect(); m.hidden = false;
     m.style.left = `${Math.max(8, r.left + r.width / 2 - m.offsetWidth / 2)}px`; m.style.top = `${r.top - m.offsetHeight - 10}px`;
     $('reactBtn').setAttribute('aria-expanded', 'true');

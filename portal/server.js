@@ -197,9 +197,18 @@ app.get('/api/w/mail/message/:id', W_((t, r) => W.message(t, r.params.id)));
 app.get('/api/w/mail/message/:id/view', async (req, res) => {           // the email itself, shown in a locked-down frame (no scripts, remote images only on request)
   try {
     const m = await W.message(req.s.tokens.access_token, req.params.id);
-    const imgs = req.query.img === '1' ? 'https: data: cid:' : 'data:';
+    const imgs = 'https: data: cid:';   // pictures always shown (local choice on this server)
     const css = '<style>html{font:14px/1.55 Inter,system-ui,sans-serif;color:#1d2030;background:#fff;word-wrap:break-word}body{margin:0;padding:4px 2px}img{max-width:100%;height:auto}pre{white-space:pre-wrap}a{color:#5b34d0}blockquote{margin:0 0 0 6px;padding-left:10px;border-left:3px solid #ddd;color:#555}</style>';
-    const html = m.html ? m.html : `<pre style="font:inherit">${m.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`;
+    // the workspace Mail app replaces pictures with a 'blocked' placeholder and keeps the real address in data-original-src
+    // (often wrapped in its own /apps/mail/proxy?...&src=URL); put the real picture back (local choice: always show pictures)
+    const unblock = (h) => h.replace(/<img\b[^>]*>/gi, (tag) => {
+      const o = /\bdata-original-src="([^"]+)"/i.exec(tag); if (!o) return tag;
+      let real = o[1].replace(/&amp;/g, '&');
+      try { const u = new URL(real); if (/\/apps\/mail\/proxy$/.test(u.pathname) && u.searchParams.get('src')) real = u.searchParams.get('src'); } catch { return tag; }
+      if (!/^https:\/\//i.test(real)) return tag;
+      return tag.replace(/\bsrc="[^"]*"/i, `src="${real.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).replace(/display:\s*none;?/i, '');
+    });
+    const html = m.html ? unblock(m.html) : `<pre style="font:inherit">${m.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`;
     res.set({ 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN',
       'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src ${imgs}; frame-ancestors 'self'; base-uri 'none'; form-action 'none'` })
       .type('html').send(`<!doctype html><meta charset="utf-8"><base target="_blank">${css}${html}`);

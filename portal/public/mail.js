@@ -104,10 +104,6 @@
     }
     const frame = el('iframe'); frame.title = 'Email'; frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); frame.referrerPolicy = 'no-referrer';
     frame.src = `/api/w/mail/message/${id}/view`;
-    if (m.html && /<img[^>]+src=["']?https?:/i.test(m.html)) {
-      const bar = el('div', 'imgbar', ico('image'), el('span', 'grow', 'Pictures from the internet are hidden to protect your privacy.'));
-      bar.append(btn('chip', null, 'Show pictures', () => { frame.src = `/api/w/mail/message/${id}/view?img=1`; bar.remove(); })); body.append(bar);
-    }
     body.append(frame);
     const quick = el('div', 'quick');
     read.replaceChildren(tb, head, body, quick);
