@@ -25,8 +25,21 @@ app.use(express.static('public', { maxAge: '1h' }));
 const ROOM = /^[a-z0-9][a-z0-9-]{2,62}$/;
 const clean = (s, n) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
-// room -> { emails:Set, egressId, file, title }
+// room -> { emails:Set, egressId, file, title, hostKey, open, waiting: Map(id -> { name, email, at, status, token }) }
 const rooms = new Map();
+const key = () => randomBytes(18).toString('base64url');
+const roomOf = (name) => { let r = rooms.get(name); if (!r) { r = { emails: new Set(), hostKey: null, open: false, waiting: new Map() }; rooms.set(name, r); } return r; };
+const isHost = (r, k) => !!(r && r.hostKey && k && k.length === r.hostKey.length && k === r.hostKey);
+async function tokenFor(room, name, host) {
+  const at = new AccessToken(KEY, SECRET, { identity: `${name}#${randomBytes(3).toString('hex')}`, name, ttl: '6h',
+    metadata: JSON.stringify({ host: !!host }) });
+  at.addGrant({ room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true, roomAdmin: !!host });
+  return at.toJwt();
+}
+setInterval(() => {                                // forget waiting-room requests after 15 minutes
+  const old = Date.now() - 15 * 60_000;
+  for (const r of rooms.values()) for (const [id, w] of r.waiting) if (w.at < old) r.waiting.delete(id);
+}, 60_000).unref();
 const hits = new Map();
 const limited = (ip, max = 30) => {               // simple per-IP limit: max requests per minute
   const now = Date.now(), w = (hits.get(ip) || []).filter((t) => now - t < 60_000);
@@ -35,9 +48,12 @@ const limited = (ip, max = 30) => {               // simple per-IP limit: max re
 
 app.get('/api/config', (_req, res) => res.json({ brand: BRAND, url: LIVEKIT_URL }));
 
-app.post('/api/room', (_req, res) => {             // a fresh, hard-to-guess room name: abc-defg-hij
+app.post('/api/room', (req, res) => {              // a fresh, hard-to-guess room name: abc-defg-hij; the creator is the host
+  if (limited(req.ip, 20)) return res.status(429).json({ error: 'Too many requests. Try again in a minute.' });
   const b = randomBytes(8).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, '');
-  res.json({ room: `${b.slice(0, 3)}-${b.slice(3, 7)}-${b.slice(7, 10)}`.padEnd(12, 'x') });
+  const room = `${b.slice(0, 3)}-${b.slice(3, 7)}-${b.slice(7, 10)}`.padEnd(12, 'x');
+  const r = roomOf(room); r.hostKey = key();
+  res.json({ room, hostKey: r.hostKey });
 });
 
 app.post('/api/token', async (req, res) => {
@@ -47,12 +63,44 @@ app.post('/api/token', async (req, res) => {
   const email = clean(req.body?.email, 254).toLowerCase();
   if (!ROOM.test(room) || !name) return res.status(400).json({ error: 'Enter your name and a valid meeting code.' });
   if (email && !EMAIL.test(email)) return res.status(400).json({ error: 'That email address does not look right.' });
-  const r = rooms.get(room) || { emails: new Set() };
-  if (email) r.emails.add(email);
-  rooms.set(room, r);
-  const at = new AccessToken(KEY, SECRET, { identity: `${name}#${randomBytes(3).toString('hex')}`, name, ttl: '6h' });
-  at.addGrant({ room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true });
-  res.json({ token: await at.toJwt(), url: LIVEKIT_URL, recording: !!r.egressId });
+  const r = roomOf(room);
+  if (email && r.emails.size < 200) r.emails.add(email);
+  let hostKey = String(req.body?.hostKey || '');
+  if (!r.hostKey) { r.hostKey = key(); hostKey = r.hostKey; }       // a link nobody has opened yet: the first person hosts
+  const host = isHost(r, hostKey);
+  if (host || r.open) {
+    return res.json({ token: await tokenFor(room, name, host), url: LIVEKIT_URL, recording: !!r.egressId, host, hostKey: host ? hostKey : undefined });
+  }
+  if (r.waiting.size >= 50) return res.status(429).json({ error: 'The waiting room is full. Try again shortly.' });
+  const id = key();
+  r.waiting.set(id, { name, email, at: Date.now(), status: 'waiting' });
+  res.json({ waiting: true, id });
+});
+
+// waiting room: the guest polls, the host lets people in
+app.get('/api/lobby/:room/:id', async (req, res) => {
+  const r = rooms.get(String(req.params.room).toLowerCase());
+  const w = r?.waiting.get(req.params.id);
+  if (!w) return res.json({ status: 'gone' });
+  w.at = Date.now();
+  if (w.status === 'admitted') { r.waiting.delete(req.params.id); return res.json({ status: 'admitted', token: w.token, url: LIVEKIT_URL, recording: !!r.egressId }); }
+  if (w.status === 'denied') { r.waiting.delete(req.params.id); return res.json({ status: 'denied' }); }
+  res.json({ status: 'waiting' });
+});
+app.delete('/api/lobby/:room/:id', (req, res) => { rooms.get(String(req.params.room).toLowerCase())?.waiting.delete(req.params.id); res.json({ ok: true }); });
+app.post('/api/host/:room', async (req, res) => {
+  const room = String(req.params.room).toLowerCase(), r = rooms.get(room);
+  if (!isHost(r, String(req.body?.hostKey || ''))) return res.status(403).json({ error: 'Only the host can do this.' });
+  const { action, id } = req.body || {};
+  if (action === 'admit' || action === 'deny') {
+    const w = r.waiting.get(String(id));
+    if (w && w.status === 'waiting') {
+      if (action === 'admit') { w.token = await tokenFor(room, w.name, false); w.status = 'admitted'; } else w.status = 'denied';
+    }
+  } else if (action === 'admitAll') {
+    for (const w of r.waiting.values()) if (w.status === 'waiting') { w.token = await tokenFor(room, w.name, false); w.status = 'admitted'; }
+  } else if (action === 'open') r.open = !!req.body?.open;
+  res.json({ ok: true, open: r.open, waiting: [...r.waiting].filter(([, w]) => w.status === 'waiting').map(([wid, w]) => ({ id: wid, name: w.name })) });
 });
 
 app.post('/api/record/start', async (req, res) => {
@@ -61,6 +109,7 @@ app.post('/api/record/start', async (req, res) => {
   if (!ROOM.test(room)) return res.status(400).json({ error: 'Bad meeting code.' });
   const r = rooms.get(room);
   if (!r) return res.status(404).json({ error: 'Join the meeting first.' });
+  if (!isHost(r, String(req.body?.hostKey || ''))) return res.status(403).json({ error: 'Only the host can record.' });
   if (r.egressId) return res.json({ ok: true, already: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const file = `${room}-${stamp}.mp4`;
@@ -80,6 +129,7 @@ app.post('/api/record/stop', async (req, res) => {
   const room = String(req.body?.room || '').toLowerCase();
   const r = rooms.get(room);
   if (!r?.egressId) return res.json({ ok: true });
+  if (!isHost(r, String(req.body?.hostKey || ''))) return res.status(403).json({ error: 'Only the host can stop the recording.' });
   try { await egress.stopEgress(r.egressId); } catch (e) { console.error('record stop', e?.message || e); }
   // sidecar for the transcriber: who gets the transcript + summary
   await writeFile(`/recordings/${r.file}.json`, JSON.stringify({ room, title: r.title, emails: [...r.emails], file: r.file }), 'utf8')
