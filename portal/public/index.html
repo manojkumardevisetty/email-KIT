@@ -31,7 +31,7 @@
 </svg>
 
 <header class="top">
-  <a class="brand" href="/"><span class="brand__mark"><img src="/logo.svg" alt="" width="18" height="18"></span><span>GlobalHostia <span class="dim">Workspace</span></span></a>
+  <a class="brand" href="/"><span class="brand__mark" id="brandMark"><img id="brandLogo" src="/logo.svg" alt="" width="18" height="18"></span><span id="brandName">GlobalHostia <span class="dim">Workspace</span></span></a>
   <form class="search" id="search" role="search">
     <svg><use href="#i-search"/></svg>
     <input id="q" placeholder="Search your mail, files and today" aria-label="Search" autocomplete="off">
@@ -45,7 +45,9 @@
         <div class="menu__h"><b id="meName"></b><span id="meEmail"></span></div>
         <a role="menuitem" id="lnkAccount" href="#"><svg><use href="#i-user"/></svg>Account and password</a>
         <a role="menuitem" id="lnkSettings" href="#"><svg><use href="#i-gear"/></svg>Settings</a>
+        <a role="menuitem" id="lnkAdmin" href="/admin" hidden><svg><use href="#i-people"/></svg>Company admin</a>
         <a role="menuitem" href="/auth/logout"><svg><use href="#i-out"/></svg>Sign out</a>
+        <div class="menu__f">Powered by GlobalHostia</div>
       </div>
     </div>
   </div>

@@ -5,6 +5,7 @@ import express from 'express';
 import { Issuer, generators } from 'openid-client';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import * as NC from './nextcloud.js';
+import * as Brands from './brands.js';
 
 const env = process.env;
 const BASE = env.BASE_DOMAIN;
@@ -19,6 +20,13 @@ const LINKS = {
   calendar: `https://workspace.${BASE}/apps/calendar/`, files: `https://workspace.${BASE}/apps/files/`, contacts: `https://workspace.${BASE}/apps/contacts/`,
   tasks: `https://workspace.${BASE}/apps/deck/`, settings: `https://workspace.${BASE}/settings/user`, account: `https://id.${BASE}/realms/workspace/account/`
 };
+
+const SUPERS = String(env.PORTAL_SUPER_ADMINS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
+async function baseUrl(req) {
+  const host = String(req.hostname || '').toLowerCase();
+  if (host && host !== new URL(APP_URL).hostname && await Brands.byHost(host)) return `https://${host}`;
+  return APP_URL;
+}
 
 // ---------- OIDC client (lazy, retried: the sign-in service may start after us) ----------
 let client = null;
@@ -72,8 +80,9 @@ app.get('/auth/login', async (req, res) => {
   try {
     const c = await oidc();
     const state = generators.state(), nonce = generators.nonce(), verifier = generators.codeVerifier();
-    pending.set(state, { nonce, verifier, at: Date.now(), back: /^\/[a-z0-9/_-]*$/i.test(req.query.back || '') ? req.query.back : '/' });
-    res.redirect(c.authorizationUrl({ scope: 'openid email profile', state, nonce,
+    const base = await baseUrl(req);
+    pending.set(state, { nonce, verifier, base, at: Date.now(), back: /^\/[a-z0-9/_-]*$/i.test(req.query.back || '') ? req.query.back : '/' });
+    res.redirect(c.authorizationUrl({ scope: 'openid email profile', state, nonce, redirect_uri: `${base}/auth/callback`,
       code_challenge: generators.codeChallenge(verifier), code_challenge_method: 'S256' }));
   } catch (e) { console.error('login', e.message); res.status(503).send('Sign-in is not available right now. Try again in a minute.'); }
 });
@@ -83,7 +92,7 @@ app.get('/auth/callback', async (req, res) => {
     const params = c.callbackParams(req);
     const p = pending.get(params.state); pending.delete(params.state);
     if (!p) return res.redirect('/auth/login');
-    const tokens = await c.callback(`${APP_URL}/auth/callback`, params, { state: params.state, nonce: p.nonce, code_verifier: p.verifier });
+    const tokens = await c.callback(`${p.base}/auth/callback`, params, { state: params.state, nonce: p.nonce, code_verifier: p.verifier });
     const cl = tokens.claims();
     const sid = randomBytes(24).toString('base64url');
     sessions.set(sid, { tokens, until: Date.now() + 12 * 3600_000,
@@ -96,8 +105,18 @@ app.get('/auth/logout', async (req, res) => {
   const sid = unsign(cookies(req).ghs); const s = sid && sessions.get(sid);
   if (sid) sessions.delete(sid);
   setCookie(res, 'ghs', '', 0);
-  try { const c = await oidc(); return res.redirect(c.endSessionUrl({ id_token_hint: s?.tokens.id_token, post_logout_redirect_uri: `${APP_URL}/` })); }
+  try { const c = await oidc(); return res.redirect(c.endSessionUrl({ id_token_hint: s?.tokens.id_token, post_logout_redirect_uri: `${await baseUrl(req)}/` })); }
   catch { res.redirect('/'); }
+});
+
+app.get('/brand/:slug/logo', async (req, res) => {
+  const f = await Brands.logoFile(await Brands.get(req.params.slug));
+  if (!f) return res.status(404).end();
+  res.set({ 'Cache-Control': 'public, max-age=86400', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" }).type(f.type).sendFile(f.path);
+});
+app.get('/brand/for', async (req, res) => {             // ?domain=acme.ae or ?host=workspace.acme.ae
+  const b = req.query.domain ? await Brands.byDomain(req.query.domain) : await Brands.byHost(req.query.host || req.hostname);
+  res.set('Cache-Control', 'public, max-age=300').json(Brands.publicView(b, APP_URL) || {});
 });
 
 // everything below needs a session
@@ -117,7 +136,10 @@ app.get('/api/home', async (req, res) => {
   const dayStart = startOfDay(now, tz), dayEnd = dayStart + 86_400_000;
   const [mail, events, files, storage] = await Promise.all([
     settle(NC.mail(t, 8)), settle(NC.agenda(t, user.id, dayStart, dayEnd)), settle(NC.recentFiles(t, user.id, 6)), settle(NC.storage(t, user.id))]);
-  res.set('Cache-Control', 'no-store').json({ user, links: LINKS, now, mail, events, files, storage, briefing: briefing({ mail, events, now }) });
+  const brand = (await Brands.byEmail(user.email)) || (await Brands.byHost(req.hostname));
+  const email = user.email.toLowerCase();
+  const role = SUPERS.includes(email) ? 'super' : (brand?.admins || []).includes(email) ? 'admin' : 'user';
+  res.set('Cache-Control', 'no-store').json({ user: { ...user, role }, brand: Brands.publicView(brand, ''), links: LINKS, now, mail, events, files, storage, briefing: briefing({ mail, events, now }) });
 });
 function startOfDay(t, tz) {
   const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })

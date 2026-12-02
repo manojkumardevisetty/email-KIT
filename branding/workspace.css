@@ -275,3 +275,13 @@ a[href*="nextcloud.com"],a[href*="github.com/nextcloud"],a[href*="apps.apple.com
 a[href*="f-droid.org"][href*="nextcloud"],#mobile-apps,.settings-section:has(a[href*="nextcloud.com/install"]),
 #app-navigation a[href*="/settings/help"],li[data-id="help"],li[data-id="settings-help"],#help,.app-navigation-entry:has(a[href*="/settings/help"]),
 #app-navigation-vue a[href*="/settings/user/sharing"]:has(.icon-help),.header-menu__wrapper a[href*="settings/help"]{display:none!important}
+
+/* ---- settings: keep only what a business user needs ---- */
+.personal-settings-setting-box:has(input[placeholder*="Twitter"]),.personal-settings-setting-box:has(input[placeholder="Your handle"]),
+.personal-settings-setting-box:has(input[placeholder*="pronouns"]),.personal-settings-setting-box:has(input[placeholder*="website"]),
+.personal-settings-setting-box:has(input[placeholder*="headline"]),#profile-visibility,
+#app-navigation a[href$="/settings/user/workflow"],.app-navigation-entry:has(a[href$="/settings/user/workflow"]){display:none!important}
+#app-content .section,#app-content-vue .section{border-bottom:1px solid var(--color-border)!important}
+#app-content h2,#app-content-vue h2{font-size:18px!important;font-weight:700!important}
+#app-content input:not([type=checkbox]):not([type=radio]),#app-content .v-select .vs__dropdown-toggle{border-radius:10px!important;border:1px solid #dfe2ea!important;min-height:40px!important}
+.personal-settings-setting-box{padding:8px 4px!important}

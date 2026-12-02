@@ -35,6 +35,21 @@
   };
   $('search').onsubmit = (e) => { e.preventDefault(); const first = document.querySelector('[data-find]:not([hidden])'); if (first?.href) location.href = first.href; };
 
+  // company look: name, logo and accent colour from the company admin page
+  function mix(hex, to, t) { const n = (h) => parseInt(h, 16); const c = [1, 3, 5].map((i) => n(hex.slice(i, i + 2))), d = [1, 3, 5].map((i) => n(to.slice(i, i + 2)));
+    return '#' + c.map((v, i) => Math.round(v + (d[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+  function applyBrand(b) {
+    if (!b || !b.name) return;
+    $('brandName').replaceChildren(document.createTextNode(`${b.name} `), el('span', 'dim', 'Workspace'));
+    document.title = `Home · ${b.name}`;
+    if (b.logo) { $('brandLogo').src = b.logo; $('brandMark').classList.add('has-logo'); }
+    if (/^#[0-9a-f]{6}$/i.test(b.color || '')) {
+      const r = document.documentElement.style;
+      r.setProperty('--violet', b.color); r.setProperty('--violet-2', mix(b.color, '#ffffff', .25));
+      r.setProperty('--soft', mix(b.color, '#ffffff', .9)); r.setProperty('--soft-ink', mix(b.color, '#000000', .15));
+    }
+  }
+
   function links(l) {
     L = l;
     document.querySelectorAll('[data-link]').forEach((a) => { if (l[a.dataset.link]) a.href = l[a.dataset.link]; });
@@ -121,7 +136,8 @@
       if (r.status === 401) { location.href = '/auth/login'; return; }
       d = await r.json();
     } catch { return toast('Could not refresh. Check your connection.'); }
-    links(d.links);
+    links(d.links); applyBrand(d.brand);
+    $('lnkAdmin').hidden = !(d.user.role === 'admin' || d.user.role === 'super');
     $('greet').textContent = `${hello}, ${d.user.first || d.user.name}`;
     $('meBtn').textContent = initials(d.user.name); $('meName').textContent = d.user.name; $('meEmail').textContent = d.user.email;
     renderMail(d.mail); renderAgenda(d.events, d.now); renderFiles(d.files); renderStorage(d.storage);
