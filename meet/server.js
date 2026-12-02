@@ -3,7 +3,7 @@
 // (room, title, who to email the transcript to), which the transcriber picks up when the file is complete.
 import express from 'express';
 import { AccessToken, EgressClient, EncodedFileOutput, EncodedFileType } from 'livekit-server-sdk';
-import { writeFile } from 'node:fs/promises';
+import { writeFile, stat } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 
 const { LIVEKIT_URL, LIVEKIT_API_KEY: KEY, LIVEKIT_API_SECRET: SECRET } = process.env;
@@ -143,15 +143,33 @@ app.post('/api/record/start', async (req, res) => {
   }
 });
 
+async function finishRecording(r, job) {
+  for (let i = 0; i < 90; i++) {                                    // up to ~3 minutes for the recorder to finish writing
+    await new Promise((ok) => setTimeout(ok, 2000));
+    let info; try { info = (await egress.listEgress({ egressId: job.id }))[0]; } catch (e) { console.error('record status', e?.message || e); continue; }
+    const st = Number(info?.status);                                 // 3 = complete, 4 = failed, 5 = aborted, 6 = limit reached
+    if (st === 3 || st === 6) {
+      const ok = await stat(`/recordings/${job.file}`).then((x) => x.size > 0).catch(() => false);
+      if (!ok) { r.lastRecording = { file: job.file, status: 'failed', error: 'The recording file is missing.' }; console.error('record missing file', job.file); return; }
+      await writeFile(`/recordings/${job.file}.json`, JSON.stringify(job.meta), 'utf8').catch((e) => console.error('sidecar', e?.message || e));
+      r.lastRecording = { file: job.file, status: 'saved' }; return;
+    }
+    if (st === 4 || st === 5) { r.lastRecording = { file: job.file, status: 'failed', error: String(info?.error || 'Recording failed').slice(0, 200) }; console.error('record failed', info?.error); return; }
+  }
+  r.lastRecording = { file: job.file, status: 'failed', error: 'The recorder did not finish in time.' };
+}
+app.get('/api/record/status/:room', (req, res) => res.json(rooms.get(String(req.params.room).toLowerCase())?.lastRecording || {}));
+
 app.post('/api/record/stop', async (req, res) => {
   const room = String(req.body?.room || '').toLowerCase();
   const r = rooms.get(room);
   if (!r?.egressId) return res.json({ ok: true });
   if (!isHost(r, String(req.body?.hostKey || ''))) return res.status(403).json({ error: 'Only the host can stop the recording.' });
   try { await egress.stopEgress(r.egressId); } catch (e) { console.error('record stop', e?.message || e); }
-  // sidecar for the transcriber: who gets the transcript + summary
-  await writeFile(`/recordings/${r.file}.json`, JSON.stringify({ room, title: r.title, emails: [...r.emails], file: r.file }), 'utf8')
-    .catch((e) => console.error('sidecar', e?.message || e));
+  // sidecar for the transcriber (who gets the transcript + summary), written only once the recording file is really complete
+  const job = { id: r.egressId, file: r.file, meta: { room, title: r.title, emails: [...r.emails], file: r.file } };
+  r.lastRecording = { file: r.file, status: 'saving' };
+  finishRecording(r, job);
   delete r.egressId;
   res.json({ ok: true });
 });

@@ -24,6 +24,9 @@ envsubst < livekit/livekit.yaml.template > livekit/livekit.yaml
 envsubst < egress/egress.yaml.template > egress/egress.yaml
 chmod 600 livekit/livekit.yaml egress/egress.yaml
 chown 1001 egress/egress.yaml        # the recording container runs as uid 1001
+# the recordings volume must be writable by the recorder (uid 1001) and readable by meet, transcriber and portal
+docker compose run --rm --no-deps -u 0 --entrypoint sh egress -c 'chown 1001:0 /out && chmod 2775 /out' >/dev/null 2>&1 || echo "Note: could not set recordings folder permissions (run again after the first start)"
+
 mkdir -p caddy/sites
 
 # ---------- 3. start ----------

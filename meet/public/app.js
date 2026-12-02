@@ -329,7 +329,12 @@
     const r = await post(S.recording ? '/api/record/stop' : '/api/record/start', { room: S.code, hostKey: S.hostKey, title: `Meeting ${S.code}` });
     $('rec').disabled = false;
     if (!r.ok) return toast(r.error || 'Recording failed');
-    toast(S.recording ? 'Recording stopped. The transcript and summary will be emailed shortly.' : 'Recording started. Everyone sees the recording sign.');
+    const stopping = S.recording;
+    toast(stopping ? 'Saving the recording…' : 'Recording started. Everyone sees the recording sign.');
+    if (stopping) (async () => { for (let i = 0; i < 70; i++) { await new Promise((ok) => setTimeout(ok, 3000));
+      const st = await fetch(`/api/record/status/${encodeURIComponent(S.code)}`).then((x) => x.json()).catch(() => ({}));
+      if (st.status === 'saved') return toast('Recording saved. The transcript and summary will be emailed shortly, and it is in Recordings.');
+      if (st.status === 'failed') return toast(`The recording could not be saved: ${st.error || 'unknown error'}`); } })();
   }
   $('rec').onclick = toggleRecording;
   $('copy').onclick = copyLink;
