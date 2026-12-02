@@ -20,7 +20,7 @@
     side.replaceChildren(btn('btn btn--pri', 'upload', 'Upload', () => picker.click()), btn('btn', 'plus', 'New folder', newFolder));
     side.lastChild.style.cssText = 'justify-content:center;margin-bottom:8px';
     for (const [k, i, l] of NAV) side.append(btn('nav-i' + (S.view === k ? ' on' : ''), i, l, () => { S.view = k; if (k === 'all') S.path = '/'; load(); }));
-    const rec = el('a', 'nav-i', ico('rec'), 'Meeting recordings'); rec.href = '/recordings'; side.append(rec);
+    if ((S.me?.plan?.apps || ['rec']).includes('rec')) { const rec = el('a', 'nav-i', ico('rec'), 'Meeting recordings'); rec.href = '/recordings'; side.append(rec); }
     side.append(el('span', 'grow'), store);
   }
   const bar = el('div', 'toolbar'); const crumbs = el('div', 'crumbs');
@@ -175,7 +175,7 @@
   GH.q.oninput = () => { if (!GH.q.value && S.view === 'search') { S.view = 'all'; load(); } };
   // ---------- start (after everything above is defined) ----------
   await (async () => {
-  try { await GH.ready; } catch { return; }
+  try { S.me = await GH.ready; } catch { return; }
   const p = new URLSearchParams(location.search); if (p.get('path')) S.path = p.get('path');
   renderSide(); load(); loadStore();
 

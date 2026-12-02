@@ -13,8 +13,12 @@ async function chat(system, user, max = 500) {
 
 // ---- built-in fallbacks ----
 const sentences = (t) => String(t).replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter((s) => s.length > 20 && s.length < 400);
+const SIGN = /^(--\s*$|best( regards)?|kind regards|regards|thanks|thank you|cheers|sent from my|sincerely)/i;
 function ruleSummary(text) {
-  const body = String(text).split(/\n(?:-- ?\n|On .{5,80} wrote:|From: )/)[0];
+  let body = String(text).split(/\n(?:-- ?\n|On .{5,80} wrote:|From: |-{3,} ?Forwarded)/)[0];
+  const lines = body.split('\n'); const cut = lines.findIndex((l, i) => i > 0 && SIGN.test(l.trim()));
+  if (cut > 0) body = lines.slice(0, cut).join('\n');
+  if (body.trim().split(/\s+/).length < 25) return { points: [], asks: /\?/.test(body) ? [body.trim().replace(/\s+/g, ' ').slice(0, 200)] : [] };
   const ss = sentences(body);
   const score = (s) => (/\?/.test(s) ? 3 : 0) + (/\b(please|could you|can you|need|deadline|by (mon|tue|wed|thu|fri|sat|sun|tomorrow|today|end of)|asap|urgent|confirm|approve)\b/i.test(s) ? 3 : 0)
     + (/\b\d{1,2}(:\d{2})?\s?(am|pm)\b|\b\d{1,2} (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(s) ? 2 : 0) + (/\b(AED|USD|\$|€|£)\s?\d/.test(s) ? 2 : 0);

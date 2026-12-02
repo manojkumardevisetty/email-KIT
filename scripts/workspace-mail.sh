@@ -25,3 +25,7 @@ $OCC config:app:set dav sendEventReminders --value=yes
 $OCC config:app:set dav sendEventRemindersPush --value=yes
 $OCC config:app:set dav sendEventRemindersToSharedUsers --value=yes
 echo "Workspace email is on: invites and reminders now send from ${WORKSPACE_SMTP_USER}."
+# Reminders on time: send them from a per-minute cron instead of the 5-minute background job. Add on the host:
+#   * * * * * cd /opt/gh-workspace && docker compose exec -T -u www-data nextcloud php occ dav:send-event-reminders >/dev/null 2>&1
+$OCC config:app:set dav sendEventRemindersMode --value=occ >/dev/null
+echo "Reminders: add the per-minute cron line printed in scripts/workspace-mail.sh"

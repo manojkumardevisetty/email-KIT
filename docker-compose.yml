@@ -148,7 +148,7 @@ services:
       LIVEKIT_API_KEY: "${LIVEKIT_API_KEY}"
       LIVEKIT_API_SECRET: "${LIVEKIT_API_SECRET}"
       BRAND_NAME: "${BRAND_NAME}"
-      LIVEKIT_HTTP: "http://host.docker.internal:7880"
+      LIVEKIT_HTTP: "${LIVEKIT_HTTP:-http://host.docker.internal:7880}"
       PORTAL_INTERNAL: http://portal:3000          # company name, colour and logo for meetings
       PORTAL_PUBLIC: "https://app.${BASE_DOMAIN}"
     extra_hosts: ["host.docker.internal:host-gateway"]

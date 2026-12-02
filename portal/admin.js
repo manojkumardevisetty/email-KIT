@@ -313,7 +313,7 @@ export async function saveCompany(ctx, body) {
   if (body.plan) {
     const tier = Brands.TIERS[body.plan.tier] ? body.plan.tier : (b.plan.tier || 'business'), T = Brands.TIERS[tier];
     const mailboxes = Math.max(1, +body.plan.mailboxes || b.plan.mailboxes);
-    b.plan = { tier, mailboxes, perUserGb: T.perUserGb, storageGb: Math.max(1, +body.plan.extraGb || 0) + mailboxes * T.perUserGb, extraGb: Math.max(0, +body.plan.extraGb || 0) };
+    b.plan = { tier, mailboxes, perUserGb: T.perUserGb, storageGb: Math.max(0, +body.plan.extraGb || 0) + mailboxes * T.perUserGb, extraGb: Math.max(0, +body.plan.extraGb || 0) };
   }
   if (Array.isArray(body.admins)) b.admins = body.admins.map((a) => clean(a, 254).toLowerCase()).filter((a) => a.includes('@'));
   if (Brands.DOMAIN.test(domain) && !b.domains.includes(domain)) b.domains.push(domain);

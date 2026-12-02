@@ -319,6 +319,6 @@ a[href*="f-droid.org"][href*="nextcloud"],#mobile-apps,.settings-section:has(a[h
 #body-login footer.guest-box{background:transparent!important;box-shadow:none!important;border:0!important}
 #body-login footer.guest-box .info{font-size:0!important}
 #body-login footer.guest-box .info::after{content:"GlobalHostia Workspace · Mail, meetings and files for your business";font:500 12px Inter,sans-serif;color:#8a8ea0}
-@media (prefers-color-scheme:dark){#body-login .guest-box:has(>.icon-checkmark),#body-login .guest-box:has(#partStat),#body-login .guest-box:has(.notecard.error){background:#121212!important;border-color:#262626!important}
-  #body-login .guest-box>.icon-checkmark+.message::before,#body-login #partStat h2,#body-login .guest-box .notecard.error p:first-child{color:#f2f2f2!important}
-  #body-login #selectPartStatForm label{background:#1a1a1a!important;border-color:#2a2a2a!important;color:#f2f2f2!important}#body-login #selectPartStatForm input:checked+label{background:#221a3d!important}}
+@supports (selector(:has(*))){body[data-themes*=dark]#body-login .guest-box:has(>.icon-checkmark),body[data-themes*=dark]#body-login .guest-box:has(#partStat),body[data-themes*=dark]#body-login .guest-box:has(.notecard.error){background:#121212!important;border-color:#262626!important}
+  body[data-themes*=dark]#body-login .guest-box>.icon-checkmark+.message::before,body[data-themes*=dark]#body-login #partStat h2,body[data-themes*=dark]#body-login .guest-box .notecard.error p:first-child{color:#f2f2f2!important}
+  body[data-themes*=dark]#body-login #selectPartStatForm label{background:#1a1a1a!important;border-color:#2a2a2a!important;color:#f2f2f2!important}#body-login #selectPartStatForm input:checked+label{background:#221a3d!important}}
