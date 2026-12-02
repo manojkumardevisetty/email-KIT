@@ -10,7 +10,7 @@ command -v docker >/dev/null || { echo "Docker missing: run scripts/install-dock
 [ -f .env ] || cp .env.example .env
 gen() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "${1:-32}"; }
 for k in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD NEXTCLOUD_DB_PASSWORD VALKEY_PASSWORD LISTMONK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD \
-         NEXTCLOUD_ADMIN_PASSWORD LIVEKIT_API_SECRET RESTIC_PASSWORD; do
+         NEXTCLOUD_ADMIN_PASSWORD LIVEKIT_API_SECRET PORTAL_SESSION_SECRET RESTIC_PASSWORD; do
   grep -q "^$k=change-me" .env && sed -i "s|^$k=change-me|$k=$(gen 40)|" .env
 done
 grep -q '^LIVEKIT_API_KEY=APIchange-me' .env && sed -i "s|^LIVEKIT_API_KEY=APIchange-me|LIVEKIT_API_KEY=API$(gen 12)|" .env
@@ -77,11 +77,14 @@ $OCC user_oidc:provider GlobalHostia --clientid=workspace-app --clientsecret="$C
   --discoveryuri="https://id.${BASE_DOMAIN}/realms/workspace/.well-known/openid-configuration" \
   --scope="openid email profile" --unique-uid=0 --mapping-uid=preferred_username --mapping-display-name=name --mapping-email=email >/dev/null
 $OCC config:app:set user_oidc allow_multiple_user_backends --value=0   # go straight to the GlobalHostia login
+# workspace home (app.BASE_DOMAIN)
+bash scripts/portal.sh
 
 # ---------- 6. done ----------
 cat <<TXT
 
   ${BRAND_NAME} is up.
+    Home (start page for everyone)           https://app.${BASE_DOMAIN}
     Workspace (mail, calendar, files, chat)  https://workspace.${BASE_DOMAIN}
     Meetings                                 https://meet.${BASE_DOMAIN}
     Sign-in / company & user admin           https://id.${BASE_DOMAIN}/admin   (user: ${KEYCLOAK_ADMIN})

@@ -22,6 +22,11 @@ workspace.{$BASE_DOMAIN} {
 	reverse_proxy nextcloud:80
 }
 
+app.{$BASE_DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	reverse_proxy portal:3000
+}
+
 meet.{$BASE_DOMAIN} {
 	reverse_proxy meet:3000
 }

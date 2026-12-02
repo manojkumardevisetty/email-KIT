@@ -1,0 +1,135 @@
+// Workspace home: loads /api/home and fills the page. No inline HTML from data: everything is built with textContent.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const COLORS = ['#3b6ff0', '#14a89c', '#e8475d', '#8a5cf0', '#f28a26', '#2492e6', '#c5386f', '#2fb35a'];
+  const colorFor = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+  const initials = (n) => String(n || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const hm = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const when = (t) => { const d = new Date(t), now = new Date();
+    if (d.toDateString() === now.toDateString()) return hm(t);
+    if (now - d < 6 * 864e5) return d.toLocaleDateString([], { weekday: 'short' });
+    return d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
+  const size = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`;
+  const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); if (m < 60) return `${Math.max(1, m)} min`; if (m < 1440) return `${Math.round(m / 60)} h`; return when(t); };
+  const EXT = { pdf: ['#fdeaf0', '#b4275c'], doc: ['#eaf1ff', '#2a5bd7'], docx: ['#eaf1ff', '#2a5bd7'], xls: ['#e6f6ec', '#1f7a3a'], xlsx: ['#e6f6ec', '#1f7a3a'], csv: ['#e6f6ec', '#1f7a3a'],
+    ppt: ['#fff2e5', '#a25410'], pptx: ['#fff2e5', '#a25410'], png: ['#f1edfd', '#5b34d0'], jpg: ['#f1edfd', '#5b34d0'], jpeg: ['#f1edfd', '#5b34d0'], mp4: ['#e3f6f3', '#0b5f58'], zip: ['#f1f1f5', '#4b5060'] };
+  let L = {};
+
+  // theme + menu + shortcuts
+  $('theme').onclick = () => { const r = document.documentElement, t = r.dataset.theme === 'dark' ? 'light' : 'dark'; r.dataset.theme = t; try { localStorage.setItem('gh-theme', t); } catch {} };
+  $('meBtn').onclick = (e) => { e.stopPropagation(); const m = $('meMenu'); m.hidden = !m.hidden; $('meBtn').setAttribute('aria-expanded', String(!m.hidden)); };
+  document.addEventListener('click', () => { $('meMenu').hidden = true; $('meBtn').setAttribute('aria-expanded', 'false'); });
+  document.addEventListener('keydown', (e) => { if (e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); $('q').focus(); } if (e.key === 'Escape') $('meMenu').hidden = true; });
+
+  // greeting
+  const h = new Date().getHours();
+  const hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  $('today').textContent = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+
+  // search filters what is on the page
+  $('q').oninput = () => {
+    const q = $('q').value.trim().toLowerCase();
+    document.querySelectorAll('[data-find]').forEach((n) => { n.hidden = q && !n.dataset.find.includes(q); });
+  };
+  $('search').onsubmit = (e) => { e.preventDefault(); const first = document.querySelector('[data-find]:not([hidden])'); if (first?.href) location.href = first.href; };
+
+  function links(l) {
+    L = l;
+    document.querySelectorAll('[data-link]').forEach((a) => { if (l[a.dataset.link]) a.href = l[a.dataset.link]; });
+    $('lnkAccount').href = l.account; $('lnkSettings').href = l.settings;
+  }
+
+  function renderMail(m) {
+    const box = $('mailList'); box.replaceChildren();
+    if (!m) { box.appendChild(el('div', 'empty', 'Mail could not be loaded right now.')); return; }
+    if (!m.connected) {
+      const e = el('div', 'empty', 'Add your mailbox once in Mail and your inbox will show here.');
+      const b = el('a', 'btn btn--pri', 'Open Mail'); b.href = L.mail; e.appendChild(el('br')); e.appendChild(b); box.appendChild(e); return;
+    }
+    $('sMail').textContent = String(m.unread); $('sMailN').textContent = m.email || '';
+    if (m.unread) { $('railMail').hidden = false; $('railMail').textContent = m.unread > 99 ? '99+' : String(m.unread); $('mailTag').hidden = false; $('mailTag').textContent = `${m.unread} unread`; }
+    if (!m.messages.length) { box.appendChild(el('div', 'empty', 'Your inbox is empty.')); return; }
+    for (const x of m.messages) {
+      const a = el('a', 'row'); a.href = `${L.mail}box/${m.mailboxId}/thread/${x.id}`;
+      a.dataset.find = `${x.from} ${x.subject} ${x.preview}`.toLowerCase();
+      const av = el('span', 'av', initials(x.from)); av.style.background = colorFor(x.fromEmail || x.from);
+      const from = el('span', 'ell' + (x.unread ? ' b' : ''), x.from);
+      const sub = el('span', 'ell sub'); sub.appendChild(el('span', x.unread ? 'b' : '', x.subject)); if (x.preview) sub.appendChild(el('span', 'dim', ` · ${x.preview}`));
+      a.append(av, from, sub, el('span', 'time', when(x.date)));
+      box.appendChild(a);
+    }
+  }
+
+  function renderAgenda(events, now) {
+    const box = $('agenda'); box.replaceChildren();
+    if (!events) { box.appendChild(el('div', 'empty', 'Calendar could not be loaded right now.')); return; }
+    const timed = events.filter((e) => !e.allDay), meetings = timed.filter((e) => e.meet);
+    $('sMeet').textContent = String(timed.length); $('meetCount').textContent = `${timed.length} event${timed.length === 1 ? '' : 's'}`;
+    const next = timed.find((e) => e.end > now);
+    $('sMeetN').textContent = next ? `next at ${hm(next.start)}` : 'nothing left today';
+    if (next) {
+      const c = el('div', 'next');
+      const mins = Math.round((next.start - now) / 60000);
+      const k = el('div', 'next__k'); k.append(el('i'), mins > 0 ? `Next · in ${mins < 60 ? mins + ' min' : Math.round(mins / 60) + ' h'}` : 'Happening now');
+      c.append(k, el('div', 'next__t', next.title), el('div', 'next__m', `${hm(next.start)} – ${hm(next.end)}${next.location && !next.meet ? ' · ' + next.location : ''}`));
+      if (next.meet) { const j = el('a', null, 'Join'); j.href = next.meet; c.appendChild(j); }
+      box.appendChild(c);
+    }
+    const rest = events.filter((e) => e !== next);
+    if (!events.length) box.appendChild(el('div', 'empty', 'No meetings today. Enjoy the focus time.'));
+    for (const e of rest) {
+      const a = el(e.meet ? 'a' : 'div', 'ev'); if (e.meet) a.href = e.meet;
+      a.dataset.find = `${e.title} ${e.location}`.toLowerCase();
+      const bar = el('span', 'ev__bar'); bar.style.background = e.color || '#5b34d0';
+      const t = el('span'); t.append(el('b', null, e.title), el('small', null, [e.calendar, e.location].filter(Boolean).join(' · ')));
+      a.append(el('span', 'ev__t', e.allDay ? 'All day' : hm(e.start)), bar, t);
+      if (e.end < now) a.style.opacity = '.5';
+      box.appendChild(a);
+    }
+    void meetings;
+  }
+
+  function renderFiles(files) {
+    const box = $('fileList'); box.replaceChildren();
+    if (!files) { box.appendChild(el('div', 'empty', 'Files could not be loaded right now.')); return; }
+    $('sFiles').textContent = String(files.length);
+    if (!files.length) { box.appendChild(el('div', 'empty', 'No files yet. Upload or share one in Files.')); return; }
+    for (const f of files) {
+      const ext = (f.name.split('.').pop() || '').toLowerCase().slice(0, 4);
+      const a = el('a', 'frow'); a.href = `${L.files}?dir=${encodeURIComponent(f.path.replace(/\/[^/]*$/, '') || '/')}&openfile=${encodeURIComponent(f.id)}`;
+      a.dataset.find = f.name.toLowerCase();
+      const x = el('span', 'ext', ext.toUpperCase() || 'FILE'); const c = EXT[ext] || ['#f1f1f5', '#4b5060']; x.style.background = c[0]; x.style.color = c[1];
+      const n = el('span', 'ell b grow', f.name); n.style.fontWeight = '600';
+      a.append(x, n, el('span', 'time', ago(f.modified)));
+      box.appendChild(a);
+    }
+  }
+
+  function renderStorage(s) {
+    if (!s) return;
+    $('sStore').textContent = size(s.used || 0);
+    $('sStoreN').textContent = s.total ? `of ${size(s.total)}` : 'used';
+    if (s.total) requestAnimationFrame(() => { $('sStoreBar').style.width = `${Math.min(100, (s.used / s.total) * 100).toFixed(1)}%`; });
+  }
+
+  async function load() {
+    let d;
+    try {
+      const r = await fetch(`/api/home?tz=${encodeURIComponent(tz)}`, { credentials: 'same-origin' });
+      if (r.status === 401) { location.href = '/auth/login'; return; }
+      d = await r.json();
+    } catch { return toast('Could not refresh. Check your connection.'); }
+    links(d.links);
+    $('greet').textContent = `${hello}, ${d.user.first || d.user.name}`;
+    $('meBtn').textContent = initials(d.user.name); $('meName').textContent = d.user.name; $('meEmail').textContent = d.user.email;
+    renderMail(d.mail); renderAgenda(d.events, d.now); renderFiles(d.files); renderStorage(d.storage);
+    const ol = $('brief'); ol.replaceChildren(...(d.briefing.length ? d.briefing : ['You are all caught up.']).map((t) => el('li', null, t)));
+  }
+  function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 3500); }
+
+  load();
+  setInterval(() => { if (!document.hidden) load(); }, 120000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+})();

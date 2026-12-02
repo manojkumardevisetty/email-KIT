@@ -153,6 +153,20 @@ services:
     volumes: [recordings:/recordings]
     mem_limit: 512m
 
+  portal:                               # GlobalHostia Workspace home (app.BASE_DOMAIN): sign-in + one home page for mail, meetings, files
+    <<: *restart
+    build: ./portal
+    environment:
+      BASE_DOMAIN: "${BASE_DOMAIN}"
+      OIDC_CLIENT_ID: workspace-app
+      OIDC_CLIENT_SECRET: "${PORTAL_OIDC_SECRET}"
+      PORTAL_SESSION_SECRET: "${PORTAL_SESSION_SECRET}"
+      NEXTCLOUD_URL: http://nextcloud
+      NEXTCLOUD_HOST: "workspace.${BASE_DOMAIN}"
+    ports: ["127.0.0.1:${PORTAL_PORT:-3010}:3000"]   # for a host nginx; Caddy reaches it on the internal network
+    depends_on: [nextcloud, keycloak]
+    mem_limit: 192m
+
   transcriber:                          # recording -> transcript -> AI summary -> email
     <<: *restart
     build: ./transcriber
