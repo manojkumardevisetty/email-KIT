@@ -1,0 +1,209 @@
+# GlobalHostia Workspace - one server (4 vCPU / 12 GB), ~150-200 users.
+# Memory limits add up to ~11 GB; see README "Capacity".
+name: gh-workspace
+
+x-restart: &restart
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+services:
+  # ---------- edge ----------
+  caddy:
+    <<: *restart
+    image: caddy:2
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: { BASE_DOMAIN: "${BASE_DOMAIN}", ACME_EMAIL: "${ACME_EMAIL}" }
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    extra_hosts: ["host.docker.internal:host-gateway"]   # LiveKit runs on the host network
+    mem_limit: 256m
+
+  # ---------- data ----------
+  postgres:
+    <<: *restart
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      KEYCLOAK_DB_PASSWORD: "${KEYCLOAK_DB_PASSWORD}"
+      NEXTCLOUD_DB_PASSWORD: "${NEXTCLOUD_DB_PASSWORD}"
+      LISTMONK_DB_PASSWORD: "${LISTMONK_DB_PASSWORD}"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 10s, retries: 10 }
+    mem_limit: 1g
+
+  valkey:
+    <<: *restart
+    image: valkey/valkey:8
+    command: ["valkey-server", "--requirepass", "${VALKEY_PASSWORD}", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports: ["127.0.0.1:6379:6379"]     # LiveKit/Egress (host network) reach it on localhost only
+    mem_limit: 320m
+
+  # ---------- mail ----------
+  stalwart:
+    <<: *restart
+    image: ${STALWART_IMAGE}
+    hostname: mail.${BASE_DOMAIN}
+    ports:
+      - "25:25"      # SMTP (server to server)
+      - "465:465"    # SMTP submission over TLS
+      - "587:587"    # SMTP submission (STARTTLS)
+      - "993:993"    # IMAP over TLS
+      - "4190:4190"  # ManageSieve (filters / vacation replies)
+    volumes:
+      - stalwart_data:/opt/stalwart
+      - caddy_data:/caddy:ro            # reuse Caddy's Let's Encrypt certificate for mail.BASE_DOMAIN
+    mem_limit: 1g
+
+  # ---------- identity ----------
+  keycloak:
+    <<: *restart
+    image: ${KEYCLOAK_IMAGE}
+    command: ["start"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: "${KEYCLOAK_DB_PASSWORD}"
+      KC_HOSTNAME: "https://id.${BASE_DOMAIN}"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_BOOTSTRAP_ADMIN_USERNAME: "${KEYCLOAK_ADMIN}"
+      KC_BOOTSTRAP_ADMIN_PASSWORD: "${KEYCLOAK_ADMIN_PASSWORD}"
+      JAVA_OPTS_KC_HEAP: "-XX:MaxRAMPercentage=70"
+    volumes: ["./keycloak/themes/globalhostia:/opt/keycloak/themes/globalhostia:ro"]
+    depends_on: { postgres: { condition: service_healthy } }
+    mem_limit: 1g
+
+  # ---------- the workspace app: mail, calendar, contacts, files, chat (white-labelled as GlobalHostia Workspace) ----------
+  nextcloud:
+    <<: *restart
+    image: ${NEXTCLOUD_IMAGE}
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: "${NEXTCLOUD_DB_PASSWORD}"
+      REDIS_HOST: valkey
+      REDIS_HOST_PASSWORD: "${VALKEY_PASSWORD}"
+      NEXTCLOUD_ADMIN_USER: "${NEXTCLOUD_ADMIN_USER}"
+      NEXTCLOUD_ADMIN_PASSWORD: "${NEXTCLOUD_ADMIN_PASSWORD}"
+      NEXTCLOUD_TRUSTED_DOMAINS: "workspace.${BASE_DOMAIN}"
+      OVERWRITEPROTOCOL: https
+      OVERWRITECLIURL: "https://workspace.${BASE_DOMAIN}"
+      TRUSTED_PROXIES: "172.16.0.0/12"
+      PHP_MEMORY_LIMIT: 512M
+      PHP_UPLOAD_LIMIT: 4G
+      # files go to object storage, so the server disk only holds mail + databases
+      OBJECTSTORE_S3_HOST: "${S3_ENDPOINT}"
+      OBJECTSTORE_S3_BUCKET: "${S3_BUCKET_FILES}"
+      OBJECTSTORE_S3_REGION: "${S3_REGION}"
+      OBJECTSTORE_S3_KEY: "${S3_ACCESS_KEY}"
+      OBJECTSTORE_S3_SECRET: "${S3_SECRET_KEY}"
+      OBJECTSTORE_S3_SSL: "true"
+      OBJECTSTORE_S3_USEPATH_STYLE: "true"
+      OBJECTSTORE_S3_AUTOCREATE: "true"
+    volumes:
+      - nextcloud_html:/var/www/html
+      - ./branding:/branding:ro
+    depends_on: { postgres: { condition: service_healthy }, valkey: { condition: service_started } }
+    mem_limit: 2500m
+
+  nextcloud-cron:
+    <<: *restart
+    image: ${NEXTCLOUD_IMAGE}
+    entrypoint: /cron.sh
+    volumes: [nextcloud_html:/var/www/html]
+    depends_on: [nextcloud]
+    mem_limit: 256m
+
+  # ---------- meetings ----------
+  livekit:
+    <<: *restart
+    image: ${LIVEKIT_IMAGE}
+    network_mode: host                  # WebRTC needs the real IP and UDP ports
+    command: ["--config", "/etc/livekit.yaml"]
+    volumes: ["./livekit/livekit.yaml:/etc/livekit.yaml:ro"]
+    mem_limit: 1g
+
+  egress:                               # recordings (one at a time on this server size)
+    <<: *restart
+    image: ${EGRESS_IMAGE}
+    network_mode: host
+    cap_add: [SYS_ADMIN]
+    environment: { EGRESS_CONFIG_FILE: /etc/egress.yaml }
+    volumes:
+      - ./egress/egress.yaml:/etc/egress.yaml:ro
+      - recordings:/out
+    mem_limit: 2g
+
+  meet:                                 # meeting web app (meet.BASE_DOMAIN)
+    <<: *restart
+    build: ./meet
+    environment:
+      LIVEKIT_URL: "wss://livekit.${BASE_DOMAIN}"
+      LIVEKIT_API_KEY: "${LIVEKIT_API_KEY}"
+      LIVEKIT_API_SECRET: "${LIVEKIT_API_SECRET}"
+      BRAND_NAME: "${BRAND_NAME}"
+      LIVEKIT_HTTP: "http://host.docker.internal:7880"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: [recordings:/recordings]
+    mem_limit: 512m
+
+  transcriber:                          # recording -> transcript -> AI summary -> email
+    <<: *restart
+    build: ./transcriber
+    environment:
+      WHISPER_MODEL: "${WHISPER_MODEL}"
+      WHISPER_THREADS: "${WHISPER_THREADS}"
+      SUMMARY_API_URL: "${SUMMARY_API_URL}"
+      SUMMARY_API_KEY: "${SUMMARY_API_KEY}"
+      SUMMARY_MODEL: "${SUMMARY_MODEL}"
+      SMTP_HOST: stalwart
+      SMTP_PORT: "587"
+      SMTP_USER: "${TRANSCRIPT_SMTP_USER}"
+      SMTP_PASSWORD: "${TRANSCRIPT_SMTP_PASSWORD}"
+      MAIL_FROM: "${TRANSCRIPT_FROM}"
+    volumes:
+      - recordings:/recordings
+      - whisper_models:/models
+    cpus: 2
+    mem_limit: 1500m
+
+  # ---------- marketing (OFF by default; enable when the separate marketing IP is ready - README "Marketing") ----------
+  campaigns:
+    <<: *restart
+    image: listmonk/listmonk:v4.1.0
+    profiles: ["marketing"]
+    command: [sh, -c, "./listmonk --install --idempotent --yes && ./listmonk --upgrade --yes && ./listmonk"]
+    environment:
+      LISTMONK_app__address: "0.0.0.0:9000"
+      LISTMONK_db__host: postgres
+      LISTMONK_db__port: "5432"
+      LISTMONK_db__user: listmonk
+      LISTMONK_db__password: "${LISTMONK_DB_PASSWORD}"
+      LISTMONK_db__database: listmonk
+      LISTMONK_db__ssl_mode: disable
+      TZ: "${TZ}"
+    depends_on: { postgres: { condition: service_healthy } }
+    mem_limit: 256m
+
+  # ---------- monitoring ----------
+  status:
+    <<: *restart
+    image: louislam/uptime-kuma:1
+    volumes: [kuma_data:/app/data]
+    mem_limit: 256m
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
+  pg_data: {}
+  stalwart_data: {}
+  nextcloud_html: {}
+  recordings: {}
+  whisper_models: {}
+  kuma_data: {}

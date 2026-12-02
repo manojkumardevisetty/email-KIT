@@ -1,0 +1,4 @@
+# Enable: cp caddy/sites/marketing.caddy.example caddy/sites/marketing.caddy && docker compose --profile marketing up -d && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+campaigns.{$BASE_DOMAIN} {
+	reverse_proxy campaigns:9000
+}

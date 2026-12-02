@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meet · GlobalHostia Workspace</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/logo.svg" alt="" width="28" height="28"><span id="brand">GlobalHostia Workspace</span><small>Meet</small></a>
+  <div class="top__r"><span id="clock" class="muted"></span></div>
+</header>
+
+<!-- lobby -->
+<main id="lobby" class="lobby">
+  <section class="lobby__intro">
+    <h1>Video meetings for your whole team</h1>
+    <p class="muted">Secure, encrypted calls with screen sharing, recording and an automatic transcript and summary sent to every attendee.</p>
+    <div class="lobby__actions">
+      <button id="new" class="btn btn--primary">New meeting</button>
+      <form id="codeForm" class="code"><input id="code" placeholder="Enter a meeting code" autocomplete="off" aria-label="Meeting code"><button class="btn btn--ghost">Join</button></form>
+    </div>
+  </section>
+  <section class="lobby__card" id="joinCard" hidden>
+    <div class="preview"><video id="preview" autoplay muted playsinline></video><div class="preview__off" id="previewOff">Camera is off</div></div>
+    <form id="joinForm" class="join">
+      <p class="muted">Meeting <b id="roomLabel"></b></p>
+      <label>Your name<input id="name" required maxlength="60" autocomplete="name"></label>
+      <label>Email <small class="muted">(to receive the transcript and summary)</small><input id="email" type="email" maxlength="254" autocomplete="email"></label>
+      <div class="toggles">
+        <label class="chk"><input type="checkbox" id="camOn" checked> Camera</label>
+        <label class="chk"><input type="checkbox" id="micOn" checked> Microphone</label>
+      </div>
+      <button class="btn btn--primary btn--block">Join now</button>
+      <p class="err" id="joinErr" role="alert"></p>
+    </form>
+  </section>
+</main>
+
+<!-- in call -->
+<main id="call" class="call" hidden>
+  <div id="grid" class="grid" aria-live="polite"></div>
+  <div class="bar">
+    <span class="bar__room" id="callRoom"></span>
+    <span class="rec" id="recBadge" hidden>● Recording</span>
+    <div class="bar__mid">
+      <button class="ctl" id="mic" title="Microphone" aria-pressed="true">Mic</button>
+      <button class="ctl" id="cam" title="Camera" aria-pressed="true">Camera</button>
+      <button class="ctl" id="share" title="Share screen">Share</button>
+      <button class="ctl" id="rec" title="Record and transcribe">Record</button>
+      <button class="ctl" id="copy" title="Copy invite link">Invite</button>
+      <button class="ctl ctl--end" id="leave" title="Leave">Leave</button>
+    </div>
+    <span class="muted" id="count"></span>
+  </div>
+  <div class="toast" id="toast" role="status" hidden></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.5.7/dist/livekit-client.umd.min.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

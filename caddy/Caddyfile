@@ -1,0 +1,39 @@
+# GlobalHostia Workspace - HTTPS for every service (Let's Encrypt, automatic).
+{
+	email {$ACME_EMAIL}
+}
+
+# Mail server admin + JMAP + autoconfig. Its certificate is also reused by Stalwart for SMTP/IMAP (see README step 5).
+mail.{$BASE_DOMAIN}, autoconfig.{$BASE_DOMAIN}, autodiscover.{$BASE_DOMAIN}, mta-sts.{$BASE_DOMAIN} {
+	reverse_proxy stalwart:8080
+}
+
+id.{$BASE_DOMAIN} {
+	reverse_proxy keycloak:8080
+}
+
+workspace.{$BASE_DOMAIN} {
+	request_body {
+		max_size 4GB
+	}
+	redir /.well-known/carddav /remote.php/dav 301
+	redir /.well-known/caldav /remote.php/dav 301
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	reverse_proxy nextcloud:80
+}
+
+meet.{$BASE_DOMAIN} {
+	reverse_proxy meet:3000
+}
+
+# LiveKit signalling (WebSocket); media goes direct over UDP/TCP to the server IP.
+livekit.{$BASE_DOMAIN} {
+	reverse_proxy host.docker.internal:7880
+}
+
+status.{$BASE_DOMAIN} {
+	reverse_proxy status:3001
+}
+
+# Optional sites (e.g. marketing.caddy) - copy from sites/*.example and reload Caddy
+import sites/*.caddy

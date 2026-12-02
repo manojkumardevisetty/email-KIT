@@ -1,0 +1,17 @@
+/* GlobalHostia Workspace - enterprise look for the workspace app (loaded through theming_customcss) */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap");
+:root{--font-face:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--border-radius-large:12px;--border-radius-element:10px}
+body{font-family:var(--font-face)!important}
+h1,h2,.app-navigation__header,.guest-box h2{font-family:Manrope,Inter,sans-serif!important}
+/* hide upstream product mentions, help links and "get your own" prompts */
+footer .info .entity-name,footer a[href*="nextcloud.com"],a[href*="nextcloud.com"],
+#body-login .v-align>p.info,.guest-box .info a,#app-dashboard .app-dashboard__footer,
+.settings-section a[href*="docs.nextcloud"],#help .section a[href*="nextcloud"],
+li[data-id="help"],#settings-help,.about-dialog,.app-menu-entry[data-app-id="help"],
+.header-menu__wrapper .user-status-menu-item__header a[href*="nextcloud"]{display:none!important}
+/* login screen: centred white card on deep brand gradient */
+#body-login{background:radial-gradient(1200px 600px at 80% -10%,rgba(197,56,111,.35),transparent 60%),#0f1720!important}
+#body-login .guest-box,#body-login .wrapper .login-box{border-radius:16px!important;box-shadow:0 20px 60px rgba(0,0,0,.35)!important}
+/* calmer chrome */
+#header{box-shadow:0 1px 0 rgba(0,0,0,.08)}
+.app-navigation-entry.active{border-radius:10px!important}

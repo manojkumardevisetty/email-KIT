@@ -1,0 +1,23 @@
+# Generated from livekit.yaml.template by scripts/setup.sh - do not commit livekit.yaml.
+port: 7880
+bind_addresses: ["127.0.0.1"]        # only Caddy talks to the API/WebSocket port
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50200               # ~ 100 participants; widen for more
+  use_external_ip: true
+  node_ip: ${PUBLIC_IP}
+redis:
+  address: 127.0.0.1:6379
+  password: ${VALKEY_PASSWORD}
+keys:
+  ${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}
+turn:                                 # lets calls work from office/hotel networks that block UDP
+  enabled: true
+  domain: livekit.${BASE_DOMAIN}
+  udp_port: 3478
+room:
+  empty_timeout: 300
+  max_participants: 50
+logging:
+  level: info

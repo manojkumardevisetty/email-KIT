@@ -1,0 +1,6 @@
+.env
+livekit/livekit.yaml
+egress/egress.yaml
+caddy/sites/*.caddy
+*.log
+!caddy/sites/_empty.caddy

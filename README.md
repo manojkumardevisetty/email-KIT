@@ -1,0 +1,126 @@
+# GlobalHostia Workspace
+
+Business email, calendar, contacts, files, chat and video meetings with recording, transcripts and AI summaries,
+under the GlobalHostia brand, on your own server. One company = one tenant. Separate from the mail that comes
+with DirectAdmin hosting.
+
+## What runs where
+
+```
+ Users (browser · phone · Outlook · Claude/ChatGPT connector)
+        │ 443 HTTPS · 25/465/587 SMTP · 993 IMAP · 3478 + 50000-50200/udp + 7881 meetings
+ ┌──────▼──────────────────────────────────────────────────────────────┐
+ │ Caddy                automatic HTTPS for every sub-domain            │
+ ├───────────────┬───────────────┬────────────────┬────────────────────┤
+ │ Stalwart      │ Workspace app │ Meet + LiveKit │ Keycloak           │
+ │ mail server   │ mail, calendar│ video calls,   │ GlobalHostia login,│
+ │ SMTP/IMAP,    │ contacts,     │ screen share,  │ one Organization   │
+ │ spam filter,  │ files, chat,  │ recording      │ per client company │
+ │ DKIM, groups  │ tasks         │ (Egress)       │                    │
+ ├───────────────┴───────────────┴───────┬────────┴────────────────────┤
+ │ Transcriber: recording → transcript → AI summary → email attendees  │
+ ├─────────────────────────────────────────────────────────────────────┤
+ │ PostgreSQL · Valkey · Uptime status · nightly encrypted backups     │
+ └──────────────────────┬──────────────────────────────────────────────┘
+                        │ files + recordings
+               Object storage (S3)  ── keeps the server disk for mail + databases
+```
+
+| Address | What it is |
+|---|---|
+| `workspace.BASE_DOMAIN` | The GlobalHostia Workspace app (Mail opens first) |
+| `meet.BASE_DOMAIN` | Meetings |
+| `id.BASE_DOMAIN` | Sign-in for everything; `/admin` to manage companies and users |
+| `mail.BASE_DOMAIN` | Mail server (SMTP/IMAP host for clients' apps) and mail admin |
+| `status.BASE_DOMAIN` | Uptime / status page |
+| `campaigns.BASE_DOMAIN` | Marketing (off until the marketing IP exists) |
+
+## Capacity: 4 vCPU / 12 GB
+
+| Part | Memory limit | Handles |
+|---|---|---|
+| Caddy, PostgreSQL, Valkey, status | ~1.8 GB | – |
+| Mail | 1 GB | 1,000+ mailboxes |
+| Workspace app (+cron) | 2.75 GB | 150–200 users, 40–60 active at once |
+| Sign-in | 1 GB | – |
+| Meetings | 1 GB + 0.5 GB | 30–40 people in calls at once |
+| Recording | 2 GB | 1 recording at a time |
+| Transcriber | 1.5 GB, 2 CPUs | 1 h meeting ≈ 25–40 min, queued after the call |
+
+About **150–200 users** in total, for example 20–30 companies of 5–10 people. Mail stays on the server disk
+(plan ≥ 300 GB SSD); files and recordings go to object storage. Above that, move meetings and recording to a
+second server first.
+
+## Deploy
+
+```bash
+# 0. on the server, as root
+git clone <this repo> /opt/gh-workspace && cd /opt/gh-workspace
+bash scripts/install-docker.sh
+cp .env.example .env && nano .env        # BASE_DOMAIN, PUBLIC_IP, S3_*, TRANSCRIPT_*, SUMMARY_* (secrets are generated)
+
+# 1. DNS: A records for mail, workspace, meet, livekit, id, status (.BASE_DOMAIN) -> PUBLIC_IP
+# 2. OVH panel -> IP -> Reverse: PUBLIC_IP -> mail.BASE_DOMAIN
+bash scripts/preflight.sh                # port 25, reverse DNS, blacklists, CPU/RAM - fix every FIX first
+bash scripts/firewall.sh
+bash scripts/setup.sh                    # starts everything, sets up sign-in and branding
+```
+
+### After setup.sh
+
+5. **Mail certificate.** Open `https://mail.BASE_DOMAIN` (admin password: `docker compose logs stalwart | grep -i password`).
+   Settings → Server → TLS → Certificates → add `mail`, with
+   certificate `%{file:/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/mail.BASE_DOMAIN/mail.BASE_DOMAIN.crt}%`
+   and key `%{file:/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/mail.BASE_DOMAIN/mail.BASE_DOMAIN.key}%`
+   (Caddy renews it; Stalwart reloads it). Settings → Server → Hostname: `mail.BASE_DOMAIN`.
+   Also set a daily send limit per account (Settings → SMTP → Outbound → Throttling, e.g. 500/day) so a hacked mailbox cannot spam.
+6. **Your own domain first.** Mail admin → Management → Domains → add `BASE_DOMAIN`, copy its DNS records,
+   then `scripts/dns-records.sh BASE_DOMAIN` for the full checklist. Create `meetings@BASE_DOMAIN` (put its password in
+   `.env` → `TRANSCRIPT_SMTP_PASSWORD`, then `docker compose up -d transcriber`).
+7. **First client company.**
+   - Sign-in admin (`id.BASE_DOMAIN/admin`, realm *workspace*) → Organizations → *Create* → name + domain → add members.
+   - Mail admin → add the client domain (+ tenant and quota with the Enterprise licence) → create mailboxes and group
+     addresses (sales@, team@).
+   - Workspace → Administration → Groups: a group per company; Team folders: one shared folder per company.
+   - Send the client `scripts/dns-records.sh their-domain.com` output.
+8. **Warm up the IP.** Weeks 1–2: under 100 emails/day; weeks 3–4: a few hundred; then normal. Register the domain in
+   Google Postmaster Tools and Microsoft SNDS. DMARC `p=none` → `quarantine` → `reject` over 4–6 weeks.
+
+Backups: `crontab -e` → `30 2 * * * /opt/gh-workspace/scripts/backup.sh >> /var/log/gh-backup.log 2>&1`
+
+## Inbox delivery checklist
+
+- [ ] Outbound port 25 open (preflight)
+- [ ] Reverse DNS `PUBLIC_IP → mail.BASE_DOMAIN`, and `mail.BASE_DOMAIN → PUBLIC_IP`
+- [ ] IP not on Spamhaus / Barracuda / SpamCop / SORBS (preflight)
+- [ ] SPF, DKIM (2048-bit), DMARC on every domain; MTA-STS + TLS-RPT
+- [ ] Per-user sending limits; no bulk mail from mailboxes (marketing goes through Campaigns on its own IP)
+- [ ] IP warmed up; Postmaster Tools + SNDS watched weekly
+
+## Marketing (later, one command)
+
+Never send campaigns from the business-mail IP. When the second IP is ready:
+1. Add it to the server, set its reverse DNS to `bulk.BASE_DOMAIN`, put it in `.env` → `MARKETING_IP`.
+2. Mail admin → Settings → SMTP → Outbound → route mail from the *campaigns* account through `MARKETING_IP` (source IP).
+3. `cp caddy/sites/marketing.caddy.example caddy/sites/marketing.caddy && docker compose --profile marketing up -d`
+4. Clients send from a sub-domain (`news.client.com`) with its own SPF/DKIM/DMARC, opt-in lists and one-click unsubscribe.
+
+## Branding
+
+Everything users see is GlobalHostia: the workspace (`scripts/branding.sh`, `branding/`), the sign-in page
+(`keycloak/themes/globalhostia`) and Meet (`meet/public`). Replace `branding/logo.svg` (and add `branding/background.jpg`)
+and run `bash scripts/branding.sh`.
+
+## Licences
+
+All components are open source (Stalwart AGPL-3.0, workspace app AGPL-3.0, LiveKit Apache-2.0, Keycloak Apache-2.0,
+faster-whisper MIT, Caddy Apache-2.0, listmonk AGPL-3.0). Re-branding and configuration are fine; if you change their
+source code you must publish those changes. **Stalwart Enterprise** (per mailbox) adds per-company tenants, quotas and
+branding inside the mail server: recommended once you sell mail to many companies.
+
+## Roadmap (not in this version yet)
+
+- Mail single sign-on: today users add their mailbox password once in the workspace Mail app.
+- Company admin portal in the GlobalHostia account (users, groups, quotas, DNS status) and WHMCS provisioning module.
+- Meet sign-in through the GlobalHostia login and per-company meeting rooms.
+- Workspace tools in the GlobalHostia Claude/ChatGPT connector (send mail, book meetings).
