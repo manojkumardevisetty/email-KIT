@@ -5,3 +5,4 @@ caddy/sites/*.caddy
 *.log
 !caddy/sites/_empty.caddy
 meet/effects/node_modules/
+meet/public/vendor/

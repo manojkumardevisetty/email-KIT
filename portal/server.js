@@ -305,7 +305,7 @@ app.get('/api/w/mail/message/:id/view', async (req, res) => {           // the e
     const html = m.html ? unblock(m.html) : `<pre style="font:inherit">${m.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`;
     res.set({ 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN',
       'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src ${imgs}; frame-ancestors 'self'; base-uri 'none'; form-action 'none'` })
-      .type('html').send(`<!doctype html><meta charset="utf-8"><base target="_blank">${css}${html}`);
+      .type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank">${css}${html}`);
   } catch (e) { res.status(e.status || 502).type('text').send('Could not load this email.'); }
 });
 app.get('/api/w/mail/message/:id/attachment/:aid', async (req, res) => {

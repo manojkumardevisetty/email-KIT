@@ -1,0 +1,28 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+jobs:
+  portal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Portal tests (mobile sign-in, push)
+        working-directory: portal
+        run: npm install --no-audit --no-fund && npm test
+      - name: Syntax check (portal, meet)
+        run: for f in portal/*.js meet/server.js meet/public/app.js; do node --check "$f"; done
+  meet-effects:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Build background effects bundle
+        working-directory: meet/effects
+        run: npm install --no-audit --no-fund && node build.mjs /tmp/vendor && test -s /tmp/vendor/effects.js && test -s /tmp/vendor/mediapipe/vision_wasm_internal.wasm
+      - name: Docker build (meet)
+        run: docker build -t gh-meet-ci meet
