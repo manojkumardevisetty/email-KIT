@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>ghinvite</id>
+	<name>GlobalHostia guest invitation replies</name>
+	<summary>Lets outside guests Accept / Maybe / Decline from the invitation email while sharing stays limited to each company</summary>
+	<description>With "share only with group members" on, Nextcloud cannot find the organizer when a logged-out guest answers. For those requests only, this resolves the organizer from the invitation token for the length of the request.</description>
+	<version>1.0.0</version>
+	<licence>agpl</licence>
+	<author>GlobalHostia</author>
+	<namespace>GhInvite</namespace>
+	<category>integration</category>
+	<dependencies><nextcloud min-version="30" max-version="33"/></dependencies>
+</info>

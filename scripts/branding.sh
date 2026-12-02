@@ -27,4 +27,7 @@ $OCC maintenance:theme:update >/dev/null 2>&1 || true
 docker compose exec -T nextcloud sh -c 'rm -rf /var/www/html/custom_apps/ghmail && cp -r /branding/ghmail /var/www/html/custom_apps/ghmail && chown -R www-data:www-data /var/www/html/custom_apps/ghmail'
 $OCC app:enable ghmail >/dev/null
 $OCC config:system:set mail_template_class --value='\OCA\GhMail\EMailTemplate'
+# Guests answer invitations (Accept / Maybe / Decline) from the email while sharing stays limited to each company
+docker compose exec -T nextcloud sh -c 'rm -rf /var/www/html/custom_apps/ghinvite && cp -r /branding/ghinvite /var/www/html/custom_apps/ghinvite && chown -R www-data:www-data /var/www/html/custom_apps/ghinvite'
+$OCC app:enable ghinvite >/dev/null
 echo "Branding applied: $BRAND_NAME"
