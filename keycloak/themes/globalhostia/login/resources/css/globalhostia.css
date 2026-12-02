@@ -83,11 +83,11 @@ a:hover{color:#4b1fae!important}
 
 /* dark (only when the device is set to dark) */
 @media (prefers-color-scheme:dark){
-  :root{--gh-card:rgba(28,18,56,.66);--gh-field:rgba(255,255,255,.08);--gh-field-b:rgba(255,255,255,.16);--gh-text:#fff;--gh-sub:rgba(255,255,255,.7);--gh-link:#c9b5ff}
-  html,body,.login-pf body{background:radial-gradient(60% 50% at 10% 15%,rgba(255,120,190,.35),transparent 70%),radial-gradient(70% 60% at 85% 10%,rgba(150,90,255,.45),transparent 70%),linear-gradient(150deg,#1d0f3d,#3a1a78 55%,#5a1f55)!important}
+  :root{--gh-card:rgba(18,18,18,.9);--gh-field:rgba(255,255,255,.08);--gh-field-b:rgba(255,255,255,.16);--gh-text:#fff;--gh-sub:rgba(255,255,255,.7);--gh-link:#c9b5ff}
+  html,body,.login-pf body{background:#000!important}
   .card-pf{border-color:rgba(255,255,255,.12)!important}
   .form-control:focus,#username:focus,#password:focus{background:rgba(255,255,255,.12)!important}
-  input:-webkit-autofill{-webkit-text-fill-color:#fff!important;-webkit-box-shadow:0 0 0 40px #33255e inset!important}
+  input:-webkit-autofill{-webkit-text-fill-color:#fff!important;-webkit-box-shadow:0 0 0 40px #1a1a1a inset!important}
   .alert,.pf-c-alert{background:rgba(255,255,255,.10)!important}.alert *,.pf-c-alert *{color:#fff!important}
 }
 

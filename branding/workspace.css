@@ -93,15 +93,17 @@ footer .info .entity-name,a[href*="nextcloud.com"],#body-login .v-align>p.info,.
 
 body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important}
 /* ---- dark (chosen by the user) ---- */
-body[data-themes*="dark"]{--gh-line:#2e2842;--gh-soft:#2a2340;--color-primary-element:#8a5cf0!important;--color-primary-element-light:#2c2446!important;
-  background:radial-gradient(60% 50% at 10% 15%,rgba(255,120,190,.18),transparent 70%),radial-gradient(70% 60% at 85% 10%,rgba(150,90,255,.25),transparent 70%),linear-gradient(150deg,#141022,#1d1633 55%,#24152e)!important;background-attachment:fixed!important}
-body[data-themes*="dark"] #content,body[data-themes*="dark"] #content-vue{background:#1a1626!important;box-shadow:0 10px 40px rgba(0,0,0,.4)!important}
-body[data-themes*="dark"] .app-navigation,body[data-themes*="dark"] .app-content-list{background:#1f1a2e!important}
-body[data-themes*="dark"] .no-message-selected--themed{background:#1a1626!important}
-body[data-themes*="dark"] #content-vue .app-navigation-entry.active,body[data-themes*="dark"] #content .app-navigation-entry.active{background:#2c2446!important}
-body[data-themes*="dark"] #content-vue .app-navigation-entry.active *,body[data-themes*="dark"] #content .app-navigation-entry.active *{color:#d9ccff!important}
+body[data-themes*="dark"]{--gh-line:#262626;--gh-soft:#1c1c1c;--color-primary-element:#8b5cf6!important;--color-primary-element-light:#232323!important;
+  --color-main-background:#121212!important;--color-main-background-rgb:18,18,18!important;--color-background-hover:#1c1c1c!important;--color-background-dark:#1a1a1a!important;
+  --color-background-darker:#262626!important;--color-main-text:#f2f2f2!important;--color-text-maxcontrast:#a3a3a3!important;--color-border:#262626!important;--color-border-dark:#333!important;
+  background:#000!important}
+body[data-themes*="dark"] #content,body[data-themes*="dark"] #content-vue{background:#121212!important;box-shadow:0 10px 40px rgba(0,0,0,.6)!important}
+body[data-themes*="dark"] .app-navigation,body[data-themes*="dark"] .app-content-list{background:#0f0f0f!important}
+body[data-themes*="dark"] .no-message-selected--themed{background:#121212!important}
+body[data-themes*="dark"] #content-vue .app-navigation-entry.active,body[data-themes*="dark"] #content .app-navigation-entry.active{background:#232323!important}
+body[data-themes*="dark"] #content-vue .app-navigation-entry.active *,body[data-themes*="dark"] #content .app-navigation-entry.active *{color:#e5e5e5!important}
 body[data-themes*="dark"] #header .header-end *{color:#e8e4f4!important}
-body[data-themes*="dark"] .app-menu-entry--active .app-menu-entry__link{outline-color:#1a1626}
+body[data-themes*="dark"] .app-menu-entry--active .app-menu-entry__link{outline-color:#121212}
 
 /* ================= liquid-glass polish layer ================= */
 body{--gh-ease:cubic-bezier(.2,.8,.2,1);--gh-spring:cubic-bezier(.34,1.56,.64,1)}
@@ -160,11 +162,11 @@ body::after{width:40vmax;height:40vmax;right:-12vmax;bottom:-16vmax;background:r
   border:1px solid rgba(255,255,255,.8)!important;box-shadow:0 24px 60px -18px rgba(76,45,170,.3)!important;border-radius:16px!important}
 
 /* dark versions of the glass */
-body[data-themes*="dark"] .app-menu__list{background:rgba(34,28,52,.55);border-color:rgba(255,255,255,.1);box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 18px 40px -14px rgba(0,0,0,.6)}
-body[data-themes*="dark"] #content,body[data-themes*="dark"] #content-vue{background:rgba(26,22,38,.82)!important;border-color:rgba(255,255,255,.08)}
-body[data-themes*="dark"] .app-navigation,body[data-themes*="dark"] .app-content-list{background:rgba(31,26,46,.6)!important}
-body[data-themes*="dark"] #content-vue .app-navigation-entry.active{background:linear-gradient(90deg,#2f2550,#2a2340)!important;box-shadow:none}
-body[data-themes*="dark"] .v-popper__inner,body[data-themes*="dark"] .modal-container,body[data-themes*="dark"] .app-sidebar{background:rgba(30,25,44,.9)!important;border-color:rgba(255,255,255,.08)!important}
+body[data-themes*="dark"] .app-menu__list{background:rgba(18,18,18,.7);border-color:rgba(255,255,255,.1);box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 18px 40px -14px rgba(0,0,0,.6)}
+body[data-themes*="dark"] #content,body[data-themes*="dark"] #content-vue{background:rgba(18,18,18,.92)!important;border-color:rgba(255,255,255,.08)}
+body[data-themes*="dark"] .app-navigation,body[data-themes*="dark"] .app-content-list{background:rgba(12,12,12,.7)!important}
+body[data-themes*="dark"] #content-vue .app-navigation-entry.active{background:#232323!important;box-shadow:none}
+body[data-themes*="dark"] .v-popper__inner,body[data-themes*="dark"] .modal-container,body[data-themes*="dark"] .app-sidebar{background:rgba(20,20,20,.95)!important;border-color:rgba(255,255,255,.08)!important}
 body[data-themes*="dark"]::before,body[data-themes*="dark"]::after{opacity:.25}
 
 /* accessibility */
@@ -194,7 +196,7 @@ body[data-themes*="dark"]::before,body[data-themes*="dark"]::after{opacity:.25}
 #content-vue .app-navigation-entry.active .material-design-icon,#content .app-navigation-entry.active .material-design-icon{color:#6b3fd4!important}
 #header .header-end .material-design-icon svg{width:19px!important;height:19px!important}
 #header .header-end .header-menu__trigger,#header .header-end>div>button{width:38px!important;height:38px!important;background:rgba(255,255,255,.55)!important;border:1px solid rgba(255,255,255,.8)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 1px 0 #fff inset,0 4px 10px -4px rgba(76,45,170,.2)}
-body[data-themes*='dark'] #header .header-end .header-menu__trigger,body[data-themes*='dark'] #header .header-end>div>button{background:rgba(40,34,58,.6)!important;border-color:rgba(255,255,255,.1)!important}
+body[data-themes*='dark'] #header .header-end .header-menu__trigger,body[data-themes*='dark'] #header .header-end>div>button{background:rgba(24,24,24,.7)!important;border-color:rgba(255,255,255,.1)!important}
 /* phones and tablets: rail becomes a glass bottom dock, panel goes full width */
 @media (max-width:1024px){
   .app-menu{position:fixed!important;left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;height:auto!important;padding:0 10px max(10px,env(safe-area-inset-bottom))!important;background:transparent!important;box-shadow:none!important;pointer-events:none}
@@ -252,10 +254,10 @@ body[data-themes*='dark'] #header .header-end .header-menu__trigger,body[data-th
 .message-composer .composer-actions .button-vue--vue-tertiary,.message-composer .composer-actions .action-item .button-vue{border-radius:12px!important}
 .message-composer .composer-actions .button-vue--vue-primary{min-width:118px;height:42px!important;border-radius:999px!important;padding:0 22px!important;opacity:1!important}
 .message-composer .composer-actions .button-vue--vue-primary:disabled{filter:saturate(.6);opacity:.65!important}
-body[data-themes*="dark"] .modal-container:has(.message-composer){background:rgba(26,22,38,.94)!important;border-color:rgba(255,255,255,.08)!important}
-body[data-themes*="dark"] .modal-container:has(.message-composer)::before{background:#211b31;color:#f2effa;border-color:#2e2842}
-body[data-themes*="dark"] .message-composer .composer-fields,body[data-themes*="dark"] .message-composer .toolbar,body[data-themes*="dark"] .message-composer .composer-actions{border-color:#2e2842;background:transparent}
-body[data-themes*="dark"] .message-composer .ck.ck-toolbar{background:#241e36!important}
+body[data-themes*="dark"] .modal-container:has(.message-composer){background:rgba(18,18,18,.96)!important;border-color:rgba(255,255,255,.08)!important}
+body[data-themes*="dark"] .modal-container:has(.message-composer)::before{background:#161616;color:#f2effa;border-color:#262626}
+body[data-themes*="dark"] .message-composer .composer-fields,body[data-themes*="dark"] .message-composer .toolbar,body[data-themes*="dark"] .message-composer .composer-actions{border-color:#262626;background:transparent}
+body[data-themes*="dark"] .message-composer .ck.ck-toolbar{background:#1a1a1a!important}
 body[data-themes*="dark"] .message-composer input.subject{color:#f2effa}
 @media (max-width:700px){.modal-container:has(.message-composer){width:100vw!important;max-height:100vh!important;height:100%!important;border-radius:0!important}.modal-container:has(.message-composer)::before{border-radius:0}}
 .message-composer .vs__search,.message-composer .vs__search:focus{border:0!important;box-shadow:none!important;background:transparent!important;padding:0 4px!important;height:36px!important}
