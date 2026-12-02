@@ -53,6 +53,8 @@ if ! $KC get clients -r workspace -q clientId=workspace-app --fields id | grep -
 fi
 CID="$($KC get clients -r workspace -q clientId=workspace-app --fields id | jq -r '.[0].id')"
 CSECRET="$($KC get "clients/$CID/client-secret" -r workspace | jq -r .value)"
+# allow sign-out to return to the workspace (otherwise "Invalid redirect uri" on logout)
+$KC update "clients/$CID" -r workspace -s 'attributes."post.logout.redirect.uris"="https://workspace.'"${BASE_DOMAIN}"'/*"' >/dev/null
 
 # ---------- 5. GlobalHostia Workspace (mail, calendar, contacts, files, chat) ----------
 OCC="docker compose exec -T -u www-data nextcloud php occ"

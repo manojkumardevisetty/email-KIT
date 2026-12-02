@@ -81,7 +81,7 @@
       E.LocalTrackUnpublished, E.TrackMuted, E.TrackUnmuted, E.ActiveSpeakersChanged].forEach((ev) => room.on(ev, render));
     room.on(E.RoomMetadataChanged, () => {});
     room.on(E.Disconnected, () => location.assign(`/${code}`));
-    room.on(E.RecordingStatusChanged, (on) => { recording = on; $('recBadge').hidden = !on; $('rec').textContent = on ? 'Stop recording' : 'Record'; });
+    room.on(E.RecordingStatusChanged, (on) => { recording = on; $('recBadge').hidden = !on; $('rec').setAttribute('aria-pressed', String(on)); $('rec').title = on ? 'Stop recording' : 'Record and transcribe'; });
     try {
       await room.connect(t.url, t.token);
     } catch { $('joinErr').textContent = 'Could not connect to the meeting server.'; return; }

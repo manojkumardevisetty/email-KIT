@@ -11,30 +11,40 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2Z"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M15 8a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2.2l4.4 2.9A1 1 0 0 0 21 15.9V8.1a1 1 0 0 0-1.6-.8L15 10.2V8Z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h6v2H8v2h8v-2h-2v-2h6a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Zm-8 3 4 4h-3v3h-2v-3H8l4-4Z"/></symbol>
+  <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.6 13.4a1 1 0 0 1 0-1.4l3-3a1 1 0 1 1 1.4 1.4l-3 3a1 1 0 0 1-1.4 0Zm-1.8 4.8a3 3 0 0 1-4.2-4.2l2.1-2.1-1.4-1.4L3.2 12.6a5 5 0 0 0 7.1 7.1l2.1-2.1-1.4-1.4-2.2 2Zm6.4-14.4-2.1 2.1 1.4 1.4 2.1-2.1a3 3 0 0 1 4.2 4.2l-2.1 2.1 1.4 1.4 2.1-2.1a5 5 0 0 0-7-7Z"/></symbol>
+  <symbol id="i-end" viewBox="0 0 24 24"><path d="M12 9c-3.2 0-6.2.9-8.6 2.6a1.5 1.5 0 0 0-.4 2l1.4 2.2a1.5 1.5 0 0 0 1.9.5l2.6-1.2a1.5 1.5 0 0 0 .8-1.4v-1.5a12 12 0 0 1 4.6 0v1.5c0 .6.3 1.1.8 1.4l2.6 1.2c.7.3 1.5 0 1.9-.5l1.4-2.2c.4-.7.2-1.5-.4-2C18.2 9.9 15.2 9 12 9Z"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path d="M15 8a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2.2l4.4 2.9A1 1 0 0 0 21 15.9V8.1a1 1 0 0 0-1.6-.8L15 10.2V8Zm-6 1h2v2h2v2h-2v2H9v-2H7v-2h2V9Z"/></symbol>
+</svg>
+
 <header class="top">
-  <a class="brand" href="/"><img src="/logo.svg" alt="" width="28" height="28"><span id="brand">GlobalHostia Workspace</span><small>Meet</small></a>
-  <div class="top__r"><span id="clock" class="muted"></span></div>
+  <a class="brand" href="/"><img src="/logo.svg" alt="" width="30" height="30"><span id="brand">GlobalHostia Workspace</span><small>Meet</small></a>
+  <div class="top__r"><span id="clock"></span></div>
 </header>
 
 <!-- lobby -->
 <main id="lobby" class="lobby">
-  <section class="lobby__intro">
-    <h1>Video meetings for your whole team</h1>
-    <p class="muted">Secure, encrypted calls with screen sharing, recording and an automatic transcript and summary sent to every attendee.</p>
-    <div class="lobby__actions">
-      <button id="new" class="btn btn--primary">New meeting</button>
-      <form id="codeForm" class="code"><input id="code" placeholder="Enter a meeting code" autocomplete="off" aria-label="Meeting code"><button class="btn btn--ghost">Join</button></form>
-    </div>
+  <section class="panel lobby__intro">
+    <div class="badge"><svg><use href="#i-video"/></svg></div>
+    <h1>Conference</h1>
+    <p class="sub">Secure video meetings with screen sharing, recording, and a transcript and summary emailed to every attendee.</p>
+    <button id="new" class="btn btn--primary btn--block">Meet now</button>
+    <div class="or"><span>or join with a code</span></div>
+    <form id="codeForm" class="code"><input id="code" placeholder="Meeting code" autocomplete="off" aria-label="Meeting code"><button class="btn btn--soft">Join</button></form>
   </section>
-  <section class="lobby__card" id="joinCard" hidden>
+  <section class="panel lobby__card" id="joinCard" hidden>
     <div class="preview"><video id="preview" autoplay muted playsinline></video><div class="preview__off" id="previewOff">Camera is off</div></div>
     <form id="joinForm" class="join">
-      <p class="muted">Meeting <b id="roomLabel"></b></p>
-      <label>Your name<input id="name" required maxlength="60" autocomplete="name"></label>
-      <label>Email <small class="muted">(to receive the transcript and summary)</small><input id="email" type="email" maxlength="254" autocomplete="email"></label>
+      <p class="sub">Joining meeting <b id="roomLabel"></b></p>
+      <label><span>Your name</span><input id="name" required maxlength="60" autocomplete="name"></label>
+      <label><span>Email · for the transcript and summary</span><input id="email" type="email" maxlength="254" autocomplete="email"></label>
       <div class="toggles">
-        <label class="chk"><input type="checkbox" id="camOn" checked> Camera</label>
-        <label class="chk"><input type="checkbox" id="micOn" checked> Microphone</label>
+        <label class="sw"><input type="checkbox" id="camOn" checked><i></i> Camera</label>
+        <label class="sw"><input type="checkbox" id="micOn" checked><i></i> Microphone</label>
       </div>
       <button class="btn btn--primary btn--block">Join now</button>
       <p class="err" id="joinErr" role="alert"></p>
@@ -44,19 +54,15 @@
 
 <!-- in call -->
 <main id="call" class="call" hidden>
+  <div class="call__head"><span class="pill" id="callRoom"></span><span class="pill pill--rec" id="recBadge" hidden>● Recording</span><span class="pill" id="count"></span></div>
   <div id="grid" class="grid" aria-live="polite"></div>
   <div class="bar">
-    <span class="bar__room" id="callRoom"></span>
-    <span class="rec" id="recBadge" hidden>● Recording</span>
-    <div class="bar__mid">
-      <button class="ctl" id="mic" title="Microphone" aria-pressed="true">Mic</button>
-      <button class="ctl" id="cam" title="Camera" aria-pressed="true">Camera</button>
-      <button class="ctl" id="share" title="Share screen">Share</button>
-      <button class="ctl" id="rec" title="Record and transcribe">Record</button>
-      <button class="ctl" id="copy" title="Copy invite link">Invite</button>
-      <button class="ctl ctl--end" id="leave" title="Leave">Leave</button>
-    </div>
-    <span class="muted" id="count"></span>
+    <button class="ctl" id="mic" title="Microphone" aria-label="Microphone" aria-pressed="true"><svg><use href="#i-mic"/></svg></button>
+    <button class="ctl" id="cam" title="Camera" aria-label="Camera" aria-pressed="true"><svg><use href="#i-cam"/></svg></button>
+    <button class="ctl" id="share" title="Share screen" aria-label="Share screen"><svg><use href="#i-share"/></svg></button>
+    <button class="ctl ctl--rec" id="rec" title="Record and transcribe" aria-label="Record and transcribe" aria-pressed="false"><svg><use href="#i-rec"/></svg></button>
+    <button class="ctl" id="copy" title="Copy invite link" aria-label="Copy invite link"><svg><use href="#i-link"/></svg></button>
+    <button class="ctl ctl--end" id="leave" title="Leave" aria-label="Leave"><svg><use href="#i-end"/></svg><span>Leave</span></button>
   </div>
   <div class="toast" id="toast" role="status" hidden></div>
 </main>
