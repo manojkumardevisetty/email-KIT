@@ -1,0 +1,39 @@
+// GlobalHostia sign-in: adds the product story on the left (same look as the workspace). Built with DOM calls only.
+document.addEventListener('DOMContentLoaded', function () {
+  var page = document.querySelector('.login-pf-page');
+  if (!page || document.querySelector('.gh-side')) return;
+  var logo = (document.querySelector('link[href*="globalhostia.css"]') || {}).href;
+  logo = logo ? logo.replace(/css\/globalhostia\.css.*$/, 'img/logo.svg') : '';
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function svg(d) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.appendChild(p); return s; }
+
+  var side = el('section', 'gh-side');
+  var brand = el('div', 'gh-brand'), mark = el('span', 'gh-mark'), img = el('img'); img.src = logo; img.alt = '';
+  mark.appendChild(img); brand.appendChild(mark); brand.appendChild(document.createTextNode('GlobalHostia ')); brand.appendChild(el('span', 'dim', 'Workspace'));
+  var story = el('div');
+  story.appendChild(el('h2', null, 'Mail, meetings, calendar and files for your whole company.'));
+  story.appendChild(el('p', null, 'Hosted in the UAE. An assistant writes your meeting notes and summarises long emails.'));
+  var chips = el('div', 'gh-chips');
+  [['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', 'Encrypted'], ['M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z', 'Data stays in the UAE'], ['M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2', 'Phone and desktop']]
+    .forEach(function (c) { var ch = el('span', 'gh-chip'); ch.appendChild(svg(c[0])); ch.appendChild(document.createTextNode(c[1])); chips.appendChild(ch); });
+  story.appendChild(chips);
+
+  // a small picture of the workspace
+  var app = el('div', 'gh-app'), bar = el('div', 'gh-app__bar');
+  bar.appendChild(el('i')); bar.appendChild(el('i')); bar.appendChild(el('i')); bar.appendChild(el('b'));
+  var body = el('div', 'gh-app__body'), rail = el('div', 'gh-app__rail');
+  for (var i = 0; i < 5; i++) rail.appendChild(el('i'));
+  var list = el('div', 'gh-app__list'); list.appendChild(el('h4', null, 'Priority inbox'));
+  [['RA', '#14a89c', 'Rania Aziz', 'Revised quote for 40 mailboxes'], ['CL', '#2492e6', 'Cloudline', 'Invoice INV-2041 is ready'], ['LN', '#e8475d', 'Layla Nasser', 'Design review notes'], ['MK', '#3b6ff0', 'Manoj Kumar', 'Onboarding checklist']]
+    .forEach(function (m) { var r = el('div', 'gh-row'), a = el('em', null, m[0]); a.style.background = m[1]; r.appendChild(a); r.appendChild(el('b', null, m[2])); r.appendChild(el('span', null, m[3])); list.appendChild(r); });
+  var right = el('div', 'gh-app__side'), next = el('div', 'gh-next');
+  next.appendChild(el('small', null, 'Next · in 12 min')); next.appendChild(el('b', null, 'Weekly sync with Acme')); next.appendChild(el('u', null, 'Join'));
+  var tip = el('div', 'gh-tip'); tip.appendChild(el('b', null, 'Assistant')); tip.appendChild(document.createTextNode(' · Acme wants the revised quote before Thursday.'));
+  right.appendChild(next); right.appendChild(tip);
+  body.appendChild(rail); body.appendChild(list); body.appendChild(right);
+  app.appendChild(bar); app.appendChild(body);
+
+  side.appendChild(brand); side.appendChild(story); side.appendChild(app);
+  page.insertBefore(side, page.firstChild);
+});
