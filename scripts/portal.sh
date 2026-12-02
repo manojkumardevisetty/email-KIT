@@ -47,7 +47,7 @@ OCC="docker compose exec -T -u www-data nextcloud php occ"
 $OCC user_oidc:provider GlobalHostia --clientid=workspace-app --clientsecret="$CSECRET" \
   --discoveryuri="https://id.${BASE_DOMAIN}/realms/workspace/.well-known/openid-configuration" \
   --scope="openid email profile" --unique-uid=0 --mapping-uid=preferred_username --mapping-display-name=name --mapping-email=email \
-  --check-bearer=1 --bearer-provisioning=0 --group-provisioning=1 --mapping-groups=company >/dev/null
+  --check-bearer=1 --bearer-provisioning=0 --group-provisioning=1 --mapping-groups=company --group-whitelist-regex='/^(?!admin$)/' >/dev/null
 # the home page talks to the workspace over the internal network as "nextcloud"
 $OCC config:system:get trusted_domains | grep -qx nextcloud || $OCC config:system:set trusted_domains 9 --value=nextcloud >/dev/null
 

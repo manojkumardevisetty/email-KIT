@@ -166,6 +166,7 @@ services:
       NEXTCLOUD_URL: http://nextcloud
       PORTAL_ADMIN_SECRET: "${PORTAL_ADMIN_SECRET}"               # sign-in admin service account (scripts/portal.sh)
       STALWART_ADMIN_USER: "${STALWART_ADMIN_USER:-admin}"         # mail server admin, for the company admin page
+      DKIM_SELECTORS: "${DKIM_SELECTORS:-}"                       # optional, e.g. 202501r,202501e (mail admin → Domains → DKIM)
       STALWART_ADMIN_PASSWORD: "${STALWART_ADMIN_PASSWORD}"
       PORTAL_SUPER_ADMINS: "${PORTAL_SUPER_ADMINS}"               # GlobalHostia staff emails, comma separated
     ports: ["127.0.0.1:${PORTAL_PORT:-3010}:3000"]   # for a host nginx; Caddy reaches it on the internal network

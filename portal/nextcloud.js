@@ -3,7 +3,7 @@
 const NC = (process.env.NEXTCLOUD_URL || 'http://nextcloud').replace(/\/$/, '');
 // Note: Node's fetch cannot set the Host header; the workspace trusts the internal name "nextcloud" (scripts/portal.sh).
 
-async function nc(token, path, { method = 'GET', body, headers = {}, timeout = 8000 } = {}) {
+export async function nc(token, path, { method = 'GET', body, headers = {}, timeout = 8000 } = {}) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
   try {
     const r = await fetch(NC + path, { method, body, signal: ctl.signal, redirect: 'manual',
@@ -12,9 +12,10 @@ async function nc(token, path, { method = 'GET', body, headers = {}, timeout = 8
     return r;
   } finally { clearTimeout(t); }
 }
-const enc = encodeURIComponent;
-const tag = (xml, name) => [...xml.matchAll(new RegExp(`<(?:[a-z0-9]+:)?${name}[^>]*>([\\s\\S]*?)</(?:[a-z0-9]+:)?${name}>`, 'gi'))].map((m) => m[1]);
-const unxml = (s) => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+export const enc = encodeURIComponent;
+export const NC_URL = NC;
+export const tag = (xml, name) => [...xml.matchAll(new RegExp(`<(?:[a-z0-9]+:)?${name}[^>]*>([\\s\\S]*?)</(?:[a-z0-9]+:)?${name}>`, 'gi'))].map((m) => m[1]);
+export const unxml = (s) => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
 // ---------- storage ----------
 export async function storage(token, uid) {
@@ -63,7 +64,7 @@ function icsDate(v, params) {
   } catch {} }
   return { t: guess - off, allDay: !m[4] };
 }
-function parseEvents(ics, calName, color) {
+function parseEvents(ics, calName, color, href = '', calHref = '') {
   const out = [];
   const text = ics.replace(/\r?\n[ \t]/g, '');
   for (const block of text.split('BEGIN:VEVENT').slice(1)) {
@@ -76,26 +77,32 @@ function parseEvents(ics, calName, color) {
     const text2 = (k) => (get(k)?.value || '').replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1');
     const blob = `${text2('LOCATION')} ${text2('DESCRIPTION')} ${text2('URL')}`;
     const meet = /https:\/\/meet\.[^\s"<>]+/.exec(blob)?.[0] || '';
+    const attendees = [...body.matchAll(/^ATTENDEE[^\n]*?mailto:([^\s\n]+)/gim)].map((m) => m[1].toLowerCase());
     out.push({ title: text2('SUMMARY') || '(no title)', start: start.t, end: end ? end.t : start.t + 3600_000, allDay: start.allDay,
-      location: text2('LOCATION'), meet, calendar: calName, color, recurring: /RRULE/.test(body) });
+      location: text2('LOCATION'), description: text2('DESCRIPTION').slice(0, 2000), meet, calendar: calName, calHref, color, href, uid: text2('UID'),
+      organizer: (/^ORGANIZER[^\n]*?mailto:([^\s\n]+)/im.exec(body)?.[1] || '').toLowerCase(), attendees, recurring: /RRULE|RECURRENCE-ID/.test(body) });
   }
   return out;
 }
 const icsStamp = (t) => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-export async function agenda(token, uid, from, to) {
+export async function calendars(token, uid) {
   const home = `/remote.php/dav/calendars/${enc(uid)}/`;
   const r = await nc(token, home, { method: 'PROPFIND', headers: { Depth: '1', 'Content-Type': 'application/xml' },
     body: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:x1="http://apple.com/ns/ical/"><d:prop><d:displayname/><d:resourcetype/><x1:calendar-color/></d:prop></d:propfind>' });
   const x = await r.text();
   const cals = tag(x, 'response').filter((resp) => /<(?:[a-z0-9]+:)?calendar\s*\/>/i.test(resp)).map((resp) => ({
-    href: unxml(tag(resp, 'href')[0]), name: unxml(tag(resp, 'displayname')[0] || 'Calendar'), color: (tag(resp, 'calendar-color')[0] || '#5b34d0').slice(0, 7) }));
+    href: unxml(tag(resp, 'href')[0]).replace(/^https?:\/\/[^/]+/, ''), name: unxml(tag(resp, 'displayname')[0] || 'Calendar'), color: (tag(resp, 'calendar-color')[0] || '#5b34d0').slice(0, 7) }))
+    .filter((c) => !/\/(inbox|outbox|trashbin)\/?$/.test(c.href));
+}
+export async function agenda(token, uid, from, to) {
+  const cals = await calendars(token, uid);
   const query = `<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
 <d:prop><c:calendar-data><c:expand start="${icsStamp(from)}" end="${icsStamp(to)}"/></c:calendar-data></d:prop>
 <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${icsStamp(from)}" end="${icsStamp(to)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`;
   const lists = await Promise.all(cals.slice(0, 12).map(async (c) => {
     try {
-      const rr = await nc(token, c.href.replace(/^https?:\/\/[^/]+/, ''), { method: 'REPORT', headers: { Depth: '1', 'Content-Type': 'application/xml' }, body: query });
-      return tag(await rr.text(), 'calendar-data').flatMap((d) => parseEvents(unxml(d), c.name, c.color));
+      const rr = await nc(token, c.href, { method: 'REPORT', headers: { Depth: '1', 'Content-Type': 'application/xml' }, body: query });
+      return tag(await rr.text(), 'response').flatMap((resp) => parseEvents(unxml(tag(resp, 'calendar-data')[0] || ''), c.name, c.color, unxml(tag(resp, 'href')[0] || ''), c.href));
     } catch { return []; }
   }));
   return lists.flat().filter((e) => e.end > from && e.start < to).sort((a, b) => a.start - b.start);

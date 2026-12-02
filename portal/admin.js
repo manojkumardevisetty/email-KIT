@@ -38,23 +38,46 @@ async function kc(path, { method = 'GET', body } = {}) {
 }
 const kcFind = async (email) => (await kc(`/users?email=${encodeURIComponent(email)}&exact=true&briefRepresentation=false`))[0] || null;
 
-// ---------- mail server API ----------
-async function st(path, { method = 'GET', body } = {}) {
+// ---------- mail server API (Stalwart 1.2+ management over JMAP: x:Domain, x:Account, x:MailingList) ----------
+async function jmap(method, args) {
   if (!env.STALWART_ADMIN_PASSWORD) throw new Http(503, 'Mail admin is not set up (STALWART_ADMIN_PASSWORD in .env)');
-  const r = await fetch(`${ST}/api${path}`, { method, headers: { Authorization: ST_AUTH, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error) throw new Http(r.status >= 400 && r.status < 500 ? 400 : 502, `Mail server: ${j.details || j.error || r.status}`);
-  return j.data ?? j;
+  const r = await fetch(`${ST}/jmap/`, { method: 'POST', headers: { Authorization: ST_AUTH, 'content-type': 'application/json' },
+    body: JSON.stringify({ using: ['urn:ietf:params:jmap:core'], methodCalls: [[method, args, '0']] }) });
+  if (!r.ok) throw new Http(502, `Mail server: ${r.status}`);
+  const [name, res] = (await r.json()).methodResponses?.[0] || [];
+  if (name === 'error') throw new Http(400, `Mail server: ${res?.description || res?.type || 'error'}`);
+  const fail = Object.values({ ...(res?.notCreated || {}), ...(res?.notUpdated || {}), ...(res?.notDestroyed || {}) })[0];
+  if (fail) throw new Http(400, `Mail server: ${fail.description || fail.type || 'not saved'}`);
+  return res || {};
 }
-async function principals(type, domain) {
-  const out = []; let page = 1;
-  for (;;) {
-    const d = await st(`/principal?types=${type}&filter=${encodeURIComponent('@' + domain)}&page=${page}&limit=200`);
-    const items = d.items || [];
-    for (const p of items) if ((p.emails || []).some((e) => e.toLowerCase().endsWith('@' + domain)) || String(p.name).endsWith('@' + domain)) out.push(p);
-    if (items.length < 200) return out;
-    page++;
-  }
+const domainIds = new Map();
+async function domainId(domain, create = false, description = '') {
+  if (domainIds.has(domain)) return domainIds.get(domain);
+  const q = await jmap('x:Domain/query', { filter: { name: domain } });
+  let id = q.ids?.[0];
+  if (!id && create) id = (await jmap('x:Domain/set', { create: { d1: { name: domain, description } } })).created?.d1?.id;
+  if (!id) throw bad(`The mail server does not have ${domain} yet. Ask GlobalHostia to add it.`);
+  domainIds.set(domain, id); return id;
+}
+const ACC_PROPS = ['name', 'emailAddress', 'description', 'usedDiskQuota', 'quotas', 'permissions', 'aliases'];
+async function accounts(domain) {
+  const ids = (await jmap('x:Account/query', { filter: { domainId: await domainId(domain) } })).ids || [];
+  if (!ids.length) return [];
+  return ((await jmap('x:Account/get', { ids, properties: ACC_PROPS })).list || []).map((a) => ({ ...a,
+    email: String(a.emailAddress || `${a.name}@${domain}`).toLowerCase(), quota: Number(a.quotas?.maxDiskQuota || 0), used: Number(a.usedDiskQuota || 0),
+    suspended: !!a.permissions?.disabledPermissions?.authenticate }));
+}
+async function accountId(email) {
+  const [local, domain] = email.split('@');
+  const ids = (await jmap('x:Account/query', { filter: { domainId: await domainId(domain), name: local } })).ids || [];
+  if (!ids[0]) throw new Http(404, 'That mailbox was not found on the mail server');
+  return ids[0];
+}
+const accUpdate = async (email, patch) => jmap('x:Account/set', { update: { [await accountId(email)]: patch } });
+async function mailingLists(domain) {
+  const did = await domainId(domain);
+  return ((await jmap('x:MailingList/get', { ids: null })).list || []).filter((l) => l.domainId === did)
+    .map((l) => ({ ...l, email: String(l.emailAddress || `${l.name}@${domain}`).toLowerCase() }));
 }
 
 // ---------- helpers ----------
@@ -82,22 +105,22 @@ export async function context(user, slugParam) {
 
 // ---------- overview ----------
 export async function overview({ b }) {
-  const boxes = (await Promise.all(b.domains.map((d) => principals('individual', d).catch(() => [])))).flat();
-  const used = boxes.reduce((a, p) => a + Number(p.usedQuota || 0), 0);
-  const quota = boxes.reduce((a, p) => a + Number(p.quota || 0), 0);
+  const boxes = (await Promise.all(b.domains.map((d) => accounts(d).catch(() => [])))).flat();
+  const used = boxes.reduce((a, p) => a + p.used, 0);
+  const quota = boxes.reduce((a, p) => a + p.quota, 0);
   return { company: b, mailboxes: boxes.length, usedBytes: used, allocatedBytes: quota, plan: b.plan };
 }
 
 // ---------- users ----------
 export async function users({ b }) {
-  const boxes = (await Promise.all(b.domains.map((d) => principals('individual', d)))).flat();
+  const boxes = (await Promise.all(b.domains.map((d) => accounts(d)))).flat();
   const kcUsers = (await Promise.all(b.domains.map((d) => kc(`/users?search=${encodeURIComponent('@' + d)}&max=1000&briefRepresentation=true`)))).flat();
   const byEmail = new Map(kcUsers.map((u) => [String(u.email || '').toLowerCase(), u]));
   return boxes.map((p) => {
-    const email = (p.emails?.[0] || p.name).toLowerCase(), u = byEmail.get(email);
+    const email = p.email, u = byEmail.get(email);
     return { email, name: p.description || [u?.firstName, u?.lastName].filter(Boolean).join(' ') || email.split('@')[0],
-      quota: Number(p.quota || 0), used: Number(p.usedQuota || 0), aliases: (p.emails || []).slice(1),
-      signIn: !!u, enabled: u ? u.enabled !== false : true, admin: b.admins.includes(email), created: u?.createdTimestamp || null };
+      quota: p.quota, used: p.used, aliases: Object.values(p.aliases || {}).map((a) => `${a.name}@${email.split('@')[1]}`),
+      signIn: !!u, enabled: !p.suspended && (u ? u.enabled !== false : true), admin: b.admins.includes(email), created: u?.createdTimestamp || null };
   }).sort((x, y) => x.email.localeCompare(y.email));
 }
 export async function createUser(ctx, body) {
@@ -112,17 +135,19 @@ export async function createUser(ctx, body) {
   if (current.mailboxes >= b.plan.mailboxes) throw forbid(`Your plan includes ${b.plan.mailboxes} mailboxes. Ask GlobalHostia to add more.`);
   if (current.allocatedBytes + quotaGb * GB > b.plan.storageGb * GB) throw forbid(`Your plan has ${b.plan.storageGb} GB in total. Lower the size or ask for more storage.`);
   const email = `${local}@${domain}`, pw = password();
-  await st('/principal', { method: 'POST', body: { type: 'individual', name: email, description: `${first} ${last}`.trim(), emails: [email], secrets: [pw], quota: quotaGb * GB, roles: ['user'] } });
+  const made = await jmap('x:Account/set', { create: { u1: { '@type': 'User', name: local, domainId: await domainId(domain), description: `${first} ${last}`.trim(),
+    credentials: { 0: { '@type': 'Password', secret: pw } }, quotas: { maxDiskQuota: quotaGb * GB } } } });
+  const newId = made.created?.u1?.id;
   try {
     await kc('/users', { method: 'POST', body: { username: email, email, emailVerified: true, firstName: first, lastName: last, enabled: true,
       attributes: { company: [b.slug] }, credentials: [{ type: 'password', value: pw, temporary: true }] } });
-  } catch (e) { await st(`/principal/${encodeURIComponent(email)}`, { method: 'DELETE' }).catch(() => {}); throw e; }
+  } catch (e) { if (newId) await jmap('x:Account/set', { destroy: [newId] }).catch(() => {}); throw e; }
   await audit(b, ctx.who, `created ${email}`);
   return { email, password: pw };
 }
 export async function resetPassword(ctx, email) {
   domainOf(ctx.b, email); const pw = password();
-  await st(`/principal/${encodeURIComponent(email)}`, { method: 'PATCH', body: [{ action: 'set', field: 'secrets', value: [pw] }] });
+  await accUpdate(email, { credentials: { 0: { '@type': 'Password', secret: pw } } });
   const u = await kcFind(email);
   if (u) await kc(`/users/${u.id}/reset-password`, { method: 'PUT', body: { type: 'password', value: pw, temporary: true } });
   await audit(ctx.b, ctx.who, `reset password ${email}`);
@@ -133,21 +158,21 @@ export async function setEnabled(ctx, email, enabled) {
   if (!enabled && email === ctx.who) throw bad('You cannot suspend your own account');
   const u = await kcFind(email);
   if (u) await kc(`/users/${u.id}`, { method: 'PUT', body: { enabled: !!enabled } });
-  if (!enabled) await st(`/principal/${encodeURIComponent(email)}`, { method: 'PATCH', body: [{ action: 'set', field: 'secrets', value: [password() + password()] }] });
+  await accUpdate(email, { permissions: enabled ? { '@type': 'Inherit' } : { '@type': 'Merge', enabledPermissions: {}, disabledPermissions: { authenticate: true } } });
   await audit(ctx.b, ctx.who, `${enabled ? 'restored' : 'suspended'} ${email}`);
-  return { ok: true, note: enabled ? 'Sign-in restored. Reset the password to give them mail access again.' : 'Sign-in and mail access stopped. Mail they receive is kept.' };
+  return { ok: true, note: enabled ? 'Sign-in and mail access restored.' : 'Sign-in and mail access stopped. Mail they receive is kept.' };
 }
 export async function setQuota(ctx, email, gb) {
   domainOf(ctx.b, email);
   gb = Math.max(1, Math.min(Number(gb) || 1, ctx.b.plan.perUserGb));
-  await st(`/principal/${encodeURIComponent(email)}`, { method: 'PATCH', body: [{ action: 'set', field: 'quota', value: gb * GB }] });
+  await accUpdate(email, { quotas: { maxDiskQuota: gb * GB } });
   await audit(ctx.b, ctx.who, `quota ${email} ${gb} GB`);
   return { ok: true };
 }
 export async function removeUser(ctx, email) {
   domainOf(ctx.b, email);
   if (email === ctx.who) throw bad('You cannot delete your own account');
-  await st(`/principal/${encodeURIComponent(email)}`, { method: 'DELETE' });
+  await jmap('x:Account/set', { destroy: [await accountId(email)] });
   const u = await kcFind(email); if (u) await kc(`/users/${u.id}`, { method: 'DELETE' });
   ctx.b.admins = ctx.b.admins.filter((a) => a !== email); await Brands.save(ctx.b);
   await audit(ctx.b, ctx.who, `deleted ${email}`);
@@ -163,22 +188,26 @@ export async function setAdmin(ctx, email, on) {
 
 // ---------- shared addresses (sales@, support@) ----------
 export async function lists({ b }) {
-  const ls = (await Promise.all(b.domains.map((d) => principals('list', d)))).flat();
-  return ls.map((l) => ({ email: (l.emails?.[0] || l.name).toLowerCase(), name: l.description || '', members: l.members || [] }));
+  const ls = (await Promise.all(b.domains.map((d) => mailingLists(d)))).flat();
+  return ls.map((l) => ({ id: l.id, email: l.email, name: l.description || '', members: Object.keys(l.recipients || {}).filter((k) => l.recipients[k]) }));
 }
 export async function saveList(ctx, body) {
   const email = clean(body.email, 254).toLowerCase(); domainOf(ctx.b, email);
   const members = [...new Set((body.members || []).map((m) => clean(m, 254).toLowerCase()).filter(Boolean))];
   for (const m of members) domainOf(ctx.b, m);
-  const exists = (await lists(ctx)).some((l) => l.email === email);
-  if (exists) await st(`/principal/${encodeURIComponent(email)}`, { method: 'PATCH', body: [{ action: 'set', field: 'members', value: members }, { action: 'set', field: 'description', value: clean(body.name, 80) }] });
-  else await st('/principal', { method: 'POST', body: { type: 'list', name: email, description: clean(body.name, 80), emails: [email], members } });
+  if (!members.length) throw bad('Pick at least one person to receive it');
+  const [local, domain] = email.split('@'); if (!LOCAL.test(local)) throw bad('Use letters, numbers, dots or dashes for the address');
+  const found = (await lists(ctx)).find((l) => l.email === email), exists = !!found;
+  const recipients = Object.fromEntries(members.map((m) => [m, true]));
+  if (exists) await jmap('x:MailingList/set', { update: { [found.id]: { recipients, description: clean(body.name, 80) } } });
+  else await jmap('x:MailingList/set', { create: { l1: { name: local, domainId: await domainId(domain), description: clean(body.name, 80), recipients } } });
   await audit(ctx.b, ctx.who, `${exists ? 'updated' : 'created'} shared address ${email}`);
   return { ok: true };
 }
 export async function removeList(ctx, email) {
   domainOf(ctx.b, email);
-  await st(`/principal/${encodeURIComponent(email)}`, { method: 'DELETE' });
+  const found = (await lists(ctx)).find((l) => l.email === email); if (!found) throw new Http(404, 'Not found');
+  await jmap('x:MailingList/set', { destroy: [found.id] });
   await audit(ctx.b, ctx.who, `deleted shared address ${email}`);
   return { ok: true };
 }
@@ -205,13 +234,18 @@ export async function dns({ b }) {
     const mx = await resolveMx(d).catch(() => []);
     const spf = (await txt(d)).find((t) => t.startsWith('v=spf1')) || '';
     const dmarc = (await txt(`_dmarc.${d}`)).find((t) => t.startsWith('v=DMARC1')) || '';
-    let wanted = [];
-    try { wanted = await st(`/dns/records/${encodeURIComponent(d)}`); } catch {}
+    // DKIM: records the mail server publishes for the domain (any property holding *._domainkey), else the selectors in DKIM_SELECTORS
+    const wanted = [];
+    try { const dom = (await jmap('x:Domain/get', { ids: [await domainId(d)] })).list?.[0];
+      (function walk(o) { if (!o || typeof o !== 'object') return; const n = o.name || o.host || '', v = o.content || o.value || o.data;
+        if (/_domainkey/.test(n) && typeof v === 'string') wanted.push({ name: n.replace(/\.$/, ''), content: v }); Object.values(o).forEach(walk); })(dom);
+    } catch {}
     const dkim = [];
-    for (const r of (Array.isArray(wanted) ? wanted : []).filter((x) => /_domainkey/.test(x.name || ''))) {
-      const name = r.name.replace(/\.$/, ''); const got = (await txt(name)).join('');
-      dkim.push({ name, value: r.content, ok: !!got && got.replace(/\s/g, '').includes(String(r.content).replace(/\s/g, '').slice(-40)) });
-    }
+    for (const r of wanted) { const got = (await txt(r.name)).join('');
+      dkim.push({ name: r.name, value: r.content, ok: !!got && got.replace(/\s/g, '').includes(String(r.content).replace(/\s/g, '').slice(-40)) }); }
+    if (!wanted.length) for (const sel of String(env.DKIM_SELECTORS || '').split(/[\s,]+/).filter(Boolean)) {
+      const name = `${sel}._domainkey.${d}`, got = (await txt(name)).join('');
+      dkim.push({ name, value: 'the DKIM key from the mail admin (Domains → DKIM)', ok: /p=/.test(got) }); }
     const mxHost = `mx.${BASE}`;
     out.push({ domain: d, checks: [
       { key: 'MX', ok: mx.some((m) => m.exchange.toLowerCase() === mxHost), want: `${d}  MX 10  ${mxHost}`, have: mx.map((m) => `${m.priority} ${m.exchange}`).join(', ') },
@@ -269,7 +303,7 @@ export async function saveCompany(ctx, body) {
     if (!Brands.DOMAIN.test(domain)) throw bad('Enter the company email domain');
     if (await Brands.byDomain(domain)) throw bad('That domain already belongs to a company');
     b = Brands.defaults(slug, name || slug, domain);
-    await st('/principal', { method: 'POST', body: { type: 'domain', name: domain, description: name } }).catch((e) => { if (!/exist/i.test(e.message)) throw e; });
+    await domainId(domain, true, name);
   }
   if (name) b.name = name;
   if (body.plan) b.plan = { mailboxes: Math.max(1, +body.plan.mailboxes || b.plan.mailboxes), storageGb: Math.max(1, +body.plan.storageGb || b.plan.storageGb), perUserGb: Math.max(1, +body.plan.perUserGb || b.plan.perUserGb) };
