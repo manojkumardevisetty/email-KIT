@@ -11,9 +11,9 @@ $OCC theming:config url "https://${BASE_DOMAIN}"
 $OCC theming:config privacyUrl "https://${BASE_DOMAIN}/privacy"
 $OCC theming:config imprintUrl "https://${BASE_DOMAIN}/terms"
 $OCC theming:config color "${BRAND_COLOR:-#c5386f}"
-$OCC theming:config logo /branding/logo.svg
-$OCC theming:config logoheader /branding/logo.svg
-$OCC theming:config favicon /branding/logo.svg
+$OCC theming:config logo /branding/logo.png
+$OCC theming:config logoheader /branding/logo.png
+$OCC theming:config favicon /branding/logo.png
 [ -f branding/background.jpg ] && $OCC theming:config background /branding/background.jpg || $OCC theming:config background backgroundColor
 $OCC config:app:set theming disable-user-theming --value=false --type=boolean   # users may pick Dark in Settings > Appearance; light is the default
 # business accounts: no public profile pages, no automation editor
