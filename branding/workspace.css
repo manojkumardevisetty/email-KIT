@@ -1,17 +1,92 @@
-/* GlobalHostia Workspace - enterprise look for the workspace app (loaded through theming_customcss) */
+/* GlobalHostia Workspace - enterprise look (left app rail, floating light panel, violet accents). Loaded through theming_customcss. */
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap");
-:root{--font-face:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--border-radius-large:12px;--border-radius-element:10px}
-body{font-family:var(--font-face)!important}
-h1,h2,.app-navigation__header,.guest-box h2{font-family:Manrope,Inter,sans-serif!important}
-/* hide upstream product mentions, help links and "get your own" prompts */
-footer .info .entity-name,footer a[href*="nextcloud.com"],a[href*="nextcloud.com"],
-#body-login .v-align>p.info,.guest-box .info a,#app-dashboard .app-dashboard__footer,
-.settings-section a[href*="docs.nextcloud"],#help .section a[href*="nextcloud"],
-li[data-id="help"],#settings-help,.about-dialog,.app-menu-entry[data-app-id="help"],
+
+/* ---- one light theme for everyone (overrides system dark) ---- */
+:root,body,body[data-themes]{
+  --gh-accent:#6b3fd4;--gh-accent-2:#c5386f;--gh-ink:#1f2330;--gh-muted:#6b7280;--gh-line:#eceef3;--gh-soft:#f4f2fb;
+  --font-face:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important;
+  --color-main-background:#ffffff!important;--color-main-background-rgb:255,255,255!important;
+  --color-main-background-translucent:rgba(255,255,255,.97)!important;--color-main-background-blur:rgba(255,255,255,.9)!important;
+  --color-background-hover:#f4f2fb!important;--color-background-dark:#eef0f5!important;--color-background-darker:#e3e6ee!important;
+  --color-main-text:#1f2330!important;--color-text-maxcontrast:#6b7280!important;--color-text-light:#1f2330!important;
+  --color-border:#eceef3!important;--color-border-dark:#d9dce5!important;--color-border-maxcontrast:#9aa0ad!important;
+  --color-primary:#6b3fd4!important;--color-primary-element:#6b3fd4!important;--color-primary-element-hover:#5a31bf!important;
+  --color-primary-text:#fff!important;--color-primary-element-text:#fff!important;
+  --color-primary-light:#efe9fc!important;--color-primary-element-light:#efe9fc!important;--color-primary-element-light-hover:#e4dafa!important;
+  --color-primary-light-text:#4b2a9e!important;--color-primary-element-light-text:#4b2a9e!important;
+  --color-background-plain:transparent!important;--color-background-plain-text:#1f2330!important;
+  --border-radius-large:14px!important;--border-radius-element:10px!important;--border-radius-container-large:16px!important;
+  --header-height:56px!important;color-scheme:light!important}
+body{font-family:var(--font-face)!important;color:var(--gh-ink)!important;
+  background:radial-gradient(1000px 600px at 0% 0%,#e9e2ff 0,transparent 60%),radial-gradient(900px 600px at 100% 100%,#ffe3ee 0,transparent 55%),
+    linear-gradient(135deg,#eef1f8,#f6f3fb)!important;background-attachment:fixed!important}
+h1,h2,.app-navigation__header{font-family:Manrope,Inter,sans-serif!important}
+
+/* ---- header: logo left, centred search, user right ---- */
+#header{background:transparent!important;height:56px!important;padding:0 16px 0 0!important;box-shadow:none!important}
+#header .logo{width:72px!important;background-size:34px!important;filter:none!important}
+#header .header-end *,#header .header-menu__trigger{color:var(--gh-ink)!important}
+#header .header-end .icon,#header .header-end svg{color:#4b5160!important;fill:#4b5160!important}
+
+/* ---- left app rail with colour tiles ---- */
+.app-menu{position:fixed!important;left:0;top:56px;bottom:0;width:640px!important;pointer-events:none;background:transparent!important;padding:6px 0 16px!important;z-index:1000;display:block!important}
+.app-menu>*{pointer-events:auto}
+.app-menu__list{position:absolute!important;left:0;top:0;flex-direction:column!important;align-items:center!important;gap:10px!important;height:auto!important;width:72px!important;overflow:visible!important}
+.app-menu-entry{width:46px!important;height:46px!important;--tile:linear-gradient(135deg,#8b6cf0,#6b3fd4)}
+.app-menu-entry__link{width:46px!important;height:46px!important;border-radius:14px!important;background:var(--tile)!important;
+  box-shadow:0 6px 14px rgba(40,30,90,.18),inset 0 1px 0 rgba(255,255,255,.35)!important;display:flex!important;align-items:center;justify-content:center;transition:transform .15s}
+.app-menu-entry__link:hover{transform:translateY(-2px)}
+.app-menu-entry__label{display:none!important}
+.app-menu-entry::before,.app-menu-entry--active::before,.app-menu-entry::after{display:none!important}
+.app-menu-entry img,.app-menu-entry svg,.app-menu-entry [role=img]{filter:brightness(0) invert(1)!important;opacity:1!important;width:22px!important;height:22px!important;margin:0!important}
+.app-menu-entry--active .app-menu-entry__link{outline:3px solid #fff;outline-offset:0;box-shadow:0 0 0 5px rgba(107,63,212,.35),0 6px 14px rgba(40,30,90,.2)!important}
+.app-menu-entry:has(a[href*="/apps/mail"]){--tile:linear-gradient(135deg,#5ba8ff,#2f6fe4)}
+.app-menu-entry:has(a[href*="/apps/spreed"]){--tile:linear-gradient(135deg,#4fd6c5,#13a39a)}
+.app-menu-entry:has(a[href*="/apps/files"]){--tile:linear-gradient(135deg,#5cc8ff,#1d8fe0)}
+.app-menu-entry:has(a[href*="/apps/activity"]){--tile:linear-gradient(135deg,#ffb35c,#f08a1d)}
+.app-menu-entry:has(a[href*="/apps/contacts"]){--tile:linear-gradient(135deg,#6fa8ff,#3c6be0)}
+.app-menu-entry:has(a[href*="/apps/calendar"]){--tile:linear-gradient(135deg,#ff7b8a,#e5485b)}
+.app-menu-entry:has(a[href*="/apps/deck"]){--tile:linear-gradient(135deg,#7ee08a,#2fb34a)}
+.app-menu-entry:has(a[href*="/apps/notes"]){--tile:linear-gradient(135deg,#ffd45c,#f0b31d)}
+.app-menu .app-menu__overflow,.app-menu .action-item{margin-top:6px}
+
+/* ---- floating white app panel ---- */
+#content,#content-vue,#content.app-dashboard{margin:56px 12px 12px 78px!important;width:calc(100% - 90px)!important;height:calc(100% - 68px)!important;
+  border-radius:16px!important;background:#fff!important;box-shadow:0 10px 40px rgba(40,30,90,.10)!important;overflow:hidden!important}
+.app-navigation,.app-navigation-new,.app-content-list{background:#fbfaff!important;border-color:var(--gh-line)!important}
+.app-navigation{border-right:1px solid var(--gh-line)!important}
+.app-content-list{border-right:1px solid var(--gh-line)!important}
+.app-navigation-entry{border-radius:10px!important}
+.app-navigation-entry.active,.app-navigation-entry--active,.list-item--active,.list-item.active{background:var(--color-primary-element-light)!important;color:#4b2a9e!important}
+.app-navigation-entry.active *,.app-navigation-entry--active *{color:#4b2a9e!important}
+
+#content-vue .app-navigation-entry.active,#content .app-navigation-entry.active{background:#efe9fc!important}
+#content-vue .app-navigation-entry.active *,#content .app-navigation-entry.active *{color:#4b2a9e!important}
+.no-message-selected--themed{background:#fff!important}
+
+/* primary actions ("New message", "New event", ...) as one violet pill */
+.mail-navigation__new-message-button .button-vue,.app-navigation-new .button-vue,.app-navigation-new button,.button-vue--vue-primary,button.primary{background:linear-gradient(135deg,#7a4fe6,#6b3fd4)!important;color:#fff!important;border:0!important;
+  border-radius:12px!important;box-shadow:0 6px 16px rgba(107,63,212,.28)!important;font-weight:600!important}
+.button-vue--vue-primary *,.mail-navigation__new-message-button .button-vue *,.app-navigation-new .button-vue *{color:#fff!important}
+input[type=text],input[type=search],input[type=email],input[type=password],textarea,.input-field__input{border-radius:10px!important;border-color:#dfe2ea!important}
+input:focus,textarea:focus,.input-field__input:focus{border-color:var(--gh-accent)!important;box-shadow:0 0 0 3px rgba(107,63,212,.15)!important}
+
+/* message list rows */
+.list-item{border-radius:12px!important}
+.list-item:hover{background:var(--gh-soft)!important}
+
+/* ---- hide upstream product mentions, help and "get your own" prompts ---- */
+footer .info .entity-name,a[href*="nextcloud.com"],#body-login .v-align>p.info,.guest-box .info a,#app-dashboard .app-dashboard__footer,
+.settings-section a[href*="docs.nextcloud"],li[data-id="help"],#settings-help,.about-dialog,.app-menu-entry:has(a[href*="/apps/dashboard"]),
 .header-menu__wrapper .user-status-menu-item__header a[href*="nextcloud"]{display:none!important}
-/* login screen: centred white card on deep brand gradient */
-#body-login{background:radial-gradient(1200px 600px at 80% -10%,rgba(197,56,111,.35),transparent 60%),#0f1720!important}
-#body-login .guest-box,#body-login .wrapper .login-box{border-radius:16px!important;box-shadow:0 20px 60px rgba(0,0,0,.35)!important}
-/* calmer chrome */
-#header{box-shadow:0 1px 0 rgba(0,0,0,.08)}
-.app-navigation-entry.active{border-radius:10px!important}
+
+/* ---- login fallback (normally users go straight to the GlobalHostia sign-in) ---- */
+#body-login .guest-box{border-radius:16px!important;box-shadow:0 20px 60px rgba(40,30,90,.18)!important;background:#fff!important;color:var(--gh-ink)!important}
+
+/* ---- phones: rail becomes a bottom bar ---- */
+@media (max-width:1024px){
+  .app-menu{top:auto;bottom:0;left:0;right:0;width:auto!important;pointer-events:auto;height:64px;padding:8px!important;background:rgba(255,255,255,.95)!important;box-shadow:0 -4px 20px rgba(0,0,0,.06)}
+  .app-menu__list{position:static!important;flex-direction:row!important;justify-content:space-around!important;width:100%!important}
+  .app-menu-entry,.app-menu-entry__link{width:40px!important;height:40px!important}
+  #content,#content-vue{margin:56px 0 64px!important;width:100%!important;height:calc(100% - 120px)!important;border-radius:0!important}
+}
