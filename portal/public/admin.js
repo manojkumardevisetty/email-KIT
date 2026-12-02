@@ -1,0 +1,289 @@
+// Company admin page. Builds the DOM with createElement/textContent only (no HTML from data).
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const h = (tag, attrs, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v; else if (k === 'style') Object.assign(e.style, v);
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
+    }
+    for (const k of kids.flat()) if (k != null && k !== false) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+    return e;
+  };
+  const icon = (id) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', `#i-${id}`); s.append(u); return s; };
+  const COLORS = ['#3b6ff0', '#14a89c', '#e8475d', '#8a5cf0', '#f28a26', '#2492e6', '#c5386f', '#2fb35a'];
+  const colorFor = (s) => { let x = 0; for (const c of s) x = (x * 31 + c.charCodeAt(0)) >>> 0; return COLORS[x % COLORS.length]; };
+  const initials = (n) => n.split(/[\s.@_-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  const av = (name, key) => h('span', { class: 'av', style: { background: colorFor(key || name) } }, initials(name));
+  const gb = (b) => `${(b / 1024 ** 3).toFixed(b >= 10 * 1024 ** 3 ? 0 : 1)} GB`;
+  const toast = (m) => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 3800); };
+  let company = '', me = null, view = 'overview';
+  const q = () => (company ? `?company=${encodeURIComponent(company)}` : '');
+  async function api(path, opt = {}) {
+    const r = await fetch(`/api/admin${path}${q()}`, { method: opt.method || 'GET', headers: { 'x-gh': '1', ...(opt.type ? { 'content-type': opt.type } : opt.body ? { 'content-type': 'application/json' } : {}) },
+      body: opt.raw || (opt.body ? JSON.stringify(opt.body) : undefined), credentials: 'same-origin' });
+    if (r.status === 401) { location.href = '/auth/login?back=/admin'; throw new Error('signin'); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Something went wrong');
+    return j;
+  }
+  const busy = async (btn, fn) => { btn.disabled = true; try { return await fn(); } catch (e) { toast(e.message); } finally { btn.disabled = false; } };
+
+  // modal
+  function modal(title, body, actions) {
+    const box = $('modalBox'); box.replaceChildren(h('h2', null, title), body, h('div', { class: 'modal__f' }, actions || []));
+    $('modal').hidden = false; box.querySelector('input,button')?.focus();
+  }
+  const close = () => { $('modal').hidden = true; };
+  $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { close(); document.querySelectorAll('.dd').forEach((d) => d.remove()); } });
+  function showSecret(email, pw, intro) {
+    const copy = h('button', { class: 'btn', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(`${email}\n${pw}`); toast('Copied'); } catch { toast('Select and copy the password'); } } }, 'Copy');
+    modal('Give these details to the person', h('div', { class: 'form' },
+      h('p', { class: 'dim', style: { margin: 0 } }, intro),
+      h('div', { class: 'field' }, h('span', null, 'Email'), h('div', { class: 'code' }, email)),
+      h('div', { class: 'field' }, h('span', null, 'Temporary password (shown only once)'), h('div', { class: 'secret' }, h('div', { class: 'code' }, pw), copy)),
+      h('p', { class: 'dim small', style: { margin: 0 } }, 'They choose their own password the first time they sign in. Mail apps on phones use the same email and password.')),
+    [h('button', { class: 'btn btn--pri', type: 'button', onclick: () => { close(); render(); } }, 'Done')]);
+  }
+
+  // ---------- views ----------
+  const V = {};
+  V.overview = async () => {
+    const o = await api('/overview');
+    const p = o.plan, storePct = Math.min(100, (o.allocatedBytes / (p.storageGb * 1024 ** 3)) * 100);
+    const stat = (label, value, note, pct) => h('div', { class: 'panel stat' }, h('div', { class: 'stat__h' }, label), h('div', { class: 'stat__v' }, h('b', null, value), h('span', null, note)),
+      pct != null ? h('div', { class: 'bar' }, h('span', { style: { width: `${pct}%` } })) : null);
+    return [
+      h('div', { class: 'head' }, h('h1', null, o.company.name), h('button', { class: 'btn btn--pri', type: 'button', onclick: () => go('users', true) }, icon('plus'), 'Add user')),
+      h('section', { class: 'grid4' },
+        stat('Mailboxes', `${o.mailboxes}`, `of ${p.mailboxes} in your plan`, (o.mailboxes / p.mailboxes) * 100),
+        stat('Storage given out', gb(o.allocatedBytes), `of ${p.storageGb} GB`, storePct),
+        stat('Storage used', gb(o.usedBytes), 'mail on the server'),
+        stat('Domains', `${o.company.domains.length}`, o.company.domains.join(', '))),
+      h('section', { class: 'grid2' },
+        h('article', { class: 'panel' }, h('div', { class: 'ph' }, h('h2', null, 'Quick actions')),
+          h('div', { style: { padding: '12px 14px', display: 'flex', gap: '8px', flexWrap: 'wrap' } },
+            h('button', { class: 'btn', type: 'button', onclick: () => go('users', true) }, 'Add a user'),
+            h('button', { class: 'btn', type: 'button', onclick: () => go('lists') }, 'Create sales@ or support@'),
+            h('button', { class: 'btn', type: 'button', onclick: () => go('look') }, 'Upload your logo'),
+            h('button', { class: 'btn', type: 'button', onclick: () => go('dns') }, 'Check DNS'),
+            h('button', { class: 'btn', type: 'button', onclick: () => go('web') }, 'Use your own web address'))),
+        h('article', { class: 'panel' }, h('div', { class: 'ph' }, h('h2', null, 'Your plan')),
+          h('div', { style: { padding: '12px 14px', lineHeight: 1.7 } }, `${p.mailboxes} mailboxes · ${p.storageGb} GB in total · up to ${p.perUserGb} GB per person.`,
+            h('br'), h('span', { class: 'dim' }, 'Need more? Contact GlobalHostia and we will raise the limits.'))))
+    ];
+  };
+
+  V.users = async (openAdd) => {
+    const [list, o] = await Promise.all([api('/users'), api('/overview')]);
+    const add = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => addUser(o) }, icon('plus'), 'Add user');
+    if (openAdd) setTimeout(() => addUser(o), 50);
+    const rows = list.map((u) => {
+      const pct = u.quota ? Math.min(100, (u.used / u.quota) * 100) : 0;
+      const status = !u.enabled ? h('span', { class: 'pill pill--bad' }, 'Suspended') : u.signIn ? h('span', { class: 'pill pill--ok' }, 'Active') : h('span', { class: 'pill pill--warn' }, 'Mail only');
+      const more = h('button', { class: 'iconbtn', type: 'button', 'aria-label': `Actions for ${u.email}`, onclick: (e) => menu(e.currentTarget, u, o) }, icon('dots'));
+      return h('tr', null,
+        h('td', null, h('div', { class: 'who' }, av(u.name, u.email), h('div', { style: { minWidth: 0 } }, h('b', null, u.name, u.admin ? ' ' : '', u.admin ? h('span', { class: 'pill pill--you' }, 'Admin') : null), h('small', null, u.email)))),
+        h('td', null, status),
+        h('td', { class: 'hide-sm' }, h('div', { class: 'meter' }, h('span', { style: { width: `${pct}%` } })), h('small', { class: 'dim' }, `${gb(u.used)} of ${gb(u.quota)}`)),
+        h('td', { style: { textAlign: 'right' } }, h('div', { class: 'menu-wrap' }, more)));
+    });
+    return [
+      h('div', { class: 'head' }, h('h1', null, 'Users and mailboxes'), h('span', { class: 'dim' }, `${list.length} of ${o.plan.mailboxes}`), add),
+      h('article', { class: 'panel' }, list.length
+        ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Person'), h('th', null, 'Status'), h('th', { class: 'hide-sm' }, 'Mailbox'), h('th', null, ''))), h('tbody', null, rows))
+        : h('div', { class: 'empty' }, 'No mailboxes yet. Add the first person.'))
+    ];
+  };
+  function addUser(o) {
+    const domains = o.company.domains;
+    const f = { first: h('input', { required: true, autocomplete: 'off' }), last: h('input', { autocomplete: 'off' }), local: h('input', { required: true, autocomplete: 'off', placeholder: 'name' }),
+      domain: h('select', null, domains.map((d) => h('option', { value: d }, d))), quota: h('input', { type: 'number', min: 1, max: o.plan.perUserGb, value: Math.min(10, o.plan.perUserGb) }) };
+    f.first.oninput = () => { if (!f.local.dataset.touched) f.local.value = f.first.value.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, ''); };
+    f.local.oninput = () => { f.local.dataset.touched = '1'; };
+    const save = h('button', { class: 'btn btn--pri', type: 'submit' }, 'Create mailbox');
+    const form = h('form', { class: 'form', onsubmit: (e) => { e.preventDefault(); busy(save, async () => {
+      const r = await api('/users', { method: 'POST', body: { first: f.first.value, last: f.last.value, local: f.local.value, domain: f.domain.value, quotaGb: f.quota.value } });
+      showSecret(r.email, r.password, `${r.email} is ready: mailbox, calendar, files and meetings.`);
+    }); } },
+      h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'First name'), f.first), h('label', { class: 'field' }, h('span', null, 'Last name'), f.last)),
+      h('label', { class: 'field' }, h('span', null, 'Email address'), h('div', { class: 'split' }, f.local, h('span', null, '@'), f.domain)),
+      h('label', { class: 'field' }, h('span', null, `Mailbox size in GB (up to ${o.plan.perUserGb})`), f.quota),
+      h('div', { class: 'modal__f', style: { marginTop: 0 } }, h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), save));
+    modal('Add a user', form);
+  }
+  function menu(btn, u, o) {
+    document.querySelectorAll('.dd').forEach((d) => d.remove());
+    const act = (label, fn, cls) => h('button', { type: 'button', class: cls, onclick: async () => { dd.remove(); try { await fn(); } catch (e) { toast(e.message); } } }, label);
+    const e = encodeURIComponent(u.email);
+    const dd = h('div', { class: 'dd', role: 'menu' },
+      act('Reset password', async () => { const r = await api(`/users/${e}/password`, { method: 'POST', body: {} }); showSecret(r.email, r.password, 'The old password no longer works.'); }),
+      act('Change mailbox size', () => {
+        const inp = h('input', { type: 'number', min: 1, max: o.plan.perUserGb, value: Math.round(u.quota / 1024 ** 3) || 1 });
+        const s = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(s, async () => { await api(`/users/${e}/quota`, { method: 'POST', body: { gb: inp.value } }); close(); toast('Mailbox size saved'); render(); }) }, 'Save');
+        modal(`Mailbox size for ${u.email}`, h('label', { class: 'field' }, h('span', null, `GB (up to ${o.plan.perUserGb})`), inp), [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), s]);
+      }),
+      act(u.admin ? 'Remove admin rights' : 'Make company admin', async () => { await api(`/users/${e}/admin`, { method: 'POST', body: { on: !u.admin } }); toast('Saved'); render(); }),
+      act(u.enabled ? 'Suspend' : 'Restore', async () => { const r = await api(`/users/${e}/enabled`, { method: 'POST', body: { enabled: !u.enabled } }); toast(r.note); render(); }),
+      act('Delete user and mailbox', () => {
+        const typed = h('input', { placeholder: u.email, autocomplete: 'off' });
+        const del = h('button', { class: 'btn btn--danger', type: 'button', onclick: () => {
+          if (typed.value.trim().toLowerCase() !== u.email) return toast('Type the address exactly to confirm');
+          busy(del, async () => { await api(`/users/${e}`, { method: 'DELETE' }); close(); toast(`${u.email} deleted`); render(); }); } }, 'Delete for good');
+        modal('Delete this user?', h('div', { class: 'form' }, h('p', { style: { margin: 0 } }, `All mail in ${u.email} is deleted and cannot be brought back. Files they own stay until you remove them.`),
+          h('label', { class: 'field' }, h('span', null, 'Type the address to confirm'), typed)), [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), del]);
+      }, 'danger'));
+    btn.parentElement.append(dd);
+    setTimeout(() => document.addEventListener('click', function off(ev) { if (!dd.contains(ev.target)) { dd.remove(); document.removeEventListener('click', off); } }), 0);
+  }
+
+  V.lists = async () => {
+    const [ls, users, o] = await Promise.all([api('/lists'), api('/users'), api('/overview')]);
+    const edit = (l) => {
+      const local = h('input', { value: l ? l.email.split('@')[0] : '', placeholder: 'sales', disabled: !!l });
+      const dom = h('select', { disabled: !!l }, o.company.domains.map((d) => h('option', { value: d, selected: l && l.email.endsWith('@' + d) }, d)));
+      const name = h('input', { value: l?.name || '', placeholder: 'Sales team' });
+      const checks = users.map((u) => h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center', padding: '4px 0' } },
+        h('input', { type: 'checkbox', value: u.email, checked: !!l && l.members.includes(u.email) }), `${u.name} · ${u.email}`));
+      const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => {
+        await api('/lists', { method: 'POST', body: { email: l ? l.email : `${local.value.trim().toLowerCase()}@${dom.value}`, name: name.value, members: checks.map((c) => c.querySelector('input')).filter((i) => i.checked).map((i) => i.value) } });
+        close(); toast('Shared address saved'); render(); }) }, 'Save');
+      modal(l ? `Edit ${l.email}` : 'New shared address', h('div', { class: 'form' },
+        h('label', { class: 'field' }, h('span', null, 'Address'), h('div', { class: 'split' }, local, h('span', null, '@'), dom)),
+        h('label', { class: 'field' }, h('span', null, 'Name people see'), name),
+        h('div', { class: 'field' }, h('span', null, 'Who receives it'), h('div', { style: { maxHeight: '220px', overflow: 'auto' } }, checks))),
+      [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), save]);
+    };
+    const rows = ls.map((l) => h('tr', null,
+      h('td', null, h('div', { class: 'who' }, h('span', { class: 'av', style: { background: '#efeafd', color: '#5b34d0' } }, '@'), h('div', null, h('b', null, l.email), h('small', null, l.name || 'Shared address')))),
+      h('td', { class: 'hide-sm' }, `${l.members.length} ${l.members.length === 1 ? 'person' : 'people'}`),
+      h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } },
+        h('button', { class: 'btn', type: 'button', onclick: () => edit(l) }, 'Edit'), ' ',
+        h('button', { class: 'btn btn--danger', type: 'button', onclick: async () => { if (!window.confirm || true) { try { await api(`/lists/${encodeURIComponent(l.email)}`, { method: 'DELETE' }); toast('Removed'); render(); } catch (e) { toast(e.message); } } } }, 'Remove'))));
+    return [h('div', { class: 'head' }, h('h1', null, 'Shared addresses'), h('button', { class: 'btn btn--pri', type: 'button', onclick: () => edit(null) }, icon('plus'), 'New address')),
+      h('p', { class: 'dim', style: { margin: 0 } }, 'Addresses like sales@ or support@ that deliver to several people. Nobody needs a separate password.'),
+      h('article', { class: 'panel' }, ls.length ? h('table', { class: 'table' }, h('tbody', null, rows)) : h('div', { class: 'empty' }, 'No shared addresses yet.'))];
+  };
+
+  V.look = async () => {
+    const m = me.company; let color = m.color || '#5b34d0';
+    const name = h('input', { value: m.name, maxlength: 60 });
+    const pv = h('div', { class: 'preview' });
+    const paint = () => { const logo = m.logo ? h('img', { src: m.logo, alt: '', style: { maxHeight: '22px', maxWidth: '120px' } }) : h('span', { class: 'brand__mark' }, h('img', { src: '/logo.svg', alt: '', width: 18, height: 18 }));
+      pv.replaceChildren(h('div', { class: 'preview__bar' }, logo, h('b', null, `${name.value || m.name} `), h('span', { class: 'dim' }, 'Workspace')),
+        h('div', { class: 'preview__body' }, h('span', { class: 'btn btn--pri', style: { background: color } }, 'Start meeting'), h('span', { class: 'pill', style: { background: color + '22', color } }, '12 unread'))); };
+    const sw = h('div', { class: 'swatches' }, ['#5b34d0', '#2a5bd7', '#0f7f74', '#c5386f', '#e5485b', '#f28a26', '#1f7a3a', '#171a26'].map((c) => h('button', { type: 'button', class: 'sw' + (c === color ? ' on' : ''), style: { background: c }, 'aria-label': `Colour ${c}`,
+      onclick: (e) => { color = c; sw.querySelectorAll('.sw').forEach((s) => s.classList.remove('on')); e.currentTarget.classList.add('on'); pick.value = c; paint(); } })));
+    const pick = h('input', { type: 'color', value: color, oninput: (e) => { color = e.target.value; paint(); } });
+    name.oninput = paint;
+    const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', style: { display: 'none' } });
+    const logoBox = h('div', { class: 'logo-box' }, m.logo ? h('img', { src: m.logo, alt: 'Current logo' }) : h('span', { class: 'dim' }, 'No logo yet'));
+    file.onchange = async () => {
+      const f = file.files[0]; if (!f) return;
+      try { const r = await api('/logo', { method: 'POST', raw: f, type: f.type }); m.logo = r.logo; logoBox.replaceChildren(h('img', { src: r.logo, alt: 'Current logo' })); paint(); toast('Logo saved'); } catch (e) { toast(e.message); }
+    };
+    const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => { await api('/look', { method: 'POST', body: { name: name.value, color } }); m.name = name.value; m.color = color; toast('Saved. Everyone sees it on their next page load.'); }) }, 'Save');
+    paint();
+    return [h('div', { class: 'head' }, h('h1', null, 'Logo and colours'), save),
+      h('section', { class: 'grid2' },
+        h('article', { class: 'panel', style: { padding: '14px' } }, h('div', { class: 'form' },
+          h('label', { class: 'field' }, h('span', null, 'Company name (shown as "Name Workspace")'), name),
+          h('div', { class: 'field' }, h('span', null, 'Logo (PNG, JPG, WebP or SVG, under 512 KB; wide logos work best)'), logoBox, h('div', null, h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Upload logo'), file)),
+          h('div', { class: 'field' }, h('span', null, 'Main colour (buttons and highlights)'), h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center' } }, sw, pick)))),
+        h('article', { class: 'panel', style: { padding: '14px' } }, h('div', { class: 'field' }, h('span', null, 'Preview'), pv),
+          h('p', { class: 'dim small' }, 'Your logo and colour appear on Home, in meetings and on invitations. "Powered by GlobalHostia" stays small in the account menu.')))];
+  };
+
+  V.dns = async () => {
+    const list = await api('/dns');
+    return [h('div', { class: 'head' }, h('h1', null, 'Domain and DNS'), h('button', { class: 'btn', type: 'button', onclick: render }, 'Check again')),
+      h('p', { class: 'dim', style: { margin: 0 } }, 'These records make sure your email arrives in inboxes and nobody can send email pretending to be you. Add any red ones at your domain provider.'),
+      ...list.map((d) => h('article', { class: 'panel' }, h('div', { class: 'ph' }, h('h2', null, d.domain), h('span', { class: `pill ${d.checks.every((c) => c.ok) ? 'pill--ok' : 'pill--warn'}` }, d.checks.every((c) => c.ok) ? 'All good' : `${d.checks.filter((c) => !c.ok).length} to fix`)),
+        d.checks.map((c) => h('div', { class: 'check' }, h('b', null, c.key), h('div', { style: { minWidth: 0 } }, h('div', { class: 'code' }, c.want), c.have && !c.ok ? h('small', { class: 'dim' }, `Found now: ${c.have}`) : null),
+          h('span', { class: `pill ${c.ok ? 'pill--ok' : 'pill--bad'}` }, c.ok ? 'OK' : 'Missing')))))];
+  };
+
+  V.web = async () => {
+    const hosts = me.company.hosts || [];
+    const inp = h('input', { placeholder: `workspace.${me.company.domains[0] || 'yourcompany.com'}` });
+    const out = h('div');
+    const check = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(check, async () => {
+      const r = await api('/hosts', { method: 'POST', body: { host: inp.value } });
+      if (r.ok) { me.company.hosts = [...new Set([...(me.company.hosts || []), r.host])]; toast(r.note); render(); }
+      else out.replaceChildren(h('div', { class: 'panel', style: { padding: '12px 14px' } }, h('p', { style: { marginTop: 0 } }, r.note), h('div', { class: 'code' }, r.want)));
+    }) }, 'Check and add');
+    return [h('div', { class: 'head' }, h('h1', null, 'Your web address')),
+      h('p', { class: 'dim', style: { margin: 0 } }, 'Let your team open the workspace at your own address, with your logo.'),
+      h('article', { class: 'panel', style: { padding: '14px' } }, h('div', { class: 'form' },
+        h('div', { class: 'field' }, h('span', null, '1. At your domain provider, add this record'), h('div', { class: 'code' }, `${inp.placeholder}  CNAME  app.${location.hostname.split('.').slice(-2).join('.')}`)),
+        h('label', { class: 'field' }, h('span', null, '2. Type the address and press Check'), h('div', { style: { display: 'flex', gap: '8px' } }, inp, check)), out)),
+      h('article', { class: 'panel' }, h('div', { class: 'ph' }, h('h2', null, 'Addresses in use')),
+        hosts.length ? hosts.map((x) => h('div', { class: 'frow' }, h('a', { href: `https://${x}`, target: '_blank', rel: 'noopener', class: 'grow' }, x), h('span', { class: 'pill pill--ok' }, 'Active'),
+          h('button', { class: 'btn btn--danger', type: 'button', onclick: async () => { try { await api(`/hosts/${encodeURIComponent(x)}`, { method: 'DELETE' }); me.company.hosts = hosts.filter((y) => y !== x); render(); } catch (e) { toast(e.message); } } }, 'Remove')))
+          : h('div', { class: 'empty' }, 'None yet.'))];
+  };
+
+  V.activity = async () => {
+    const log = await api('/audit');
+    return [h('div', { class: 'head' }, h('h1', null, 'Activity')),
+      h('article', { class: 'panel' }, log.length ? log.map((x) => h('div', { class: 'frow' }, av(x.who, x.who), h('span', { class: 'grow' }, h('b', null, x.who.split('@')[0]), ` ${x.what}`), h('span', { class: 'time' }, new Date(x.t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))))
+        : h('div', { class: 'empty' }, 'Changes made here will be listed.'))];
+  };
+
+  V.companies = async () => {
+    const list = await api('/companies');
+    const add = () => {
+      const f = { name: h('input'), slug: h('input', { placeholder: 'acme' }), domain: h('input', { placeholder: 'acme-trading.ae' }), admin: h('input', { placeholder: 'admin@acme-trading.ae' }),
+        mb: h('input', { type: 'number', value: 10 }), st: h('input', { type: 'number', value: 50 }), per: h('input', { type: 'number', value: 10 }) };
+      f.name.oninput = () => { f.slug.value = f.name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); };
+      const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => {
+        await api('/companies', { method: 'POST', body: { name: f.name.value, slug: f.slug.value, domain: f.domain.value, admins: f.admin.value ? [f.admin.value] : [], plan: { mailboxes: f.mb.value, storageGb: f.st.value, perUserGb: f.per.value } } });
+        close(); toast('Company added. Add its first user, then make them admin.'); await loadMe(); render(); }) }, 'Add company');
+      modal('New company', h('div', { class: 'form' }, h('label', { class: 'field' }, h('span', null, 'Company name'), f.name), h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'Short name'), f.slug), h('label', { class: 'field' }, h('span', null, 'Email domain'), f.domain)),
+        h('label', { class: 'field' }, h('span', null, 'Company admin email (optional)'), f.admin),
+        h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'Mailboxes'), f.mb), h('label', { class: 'field' }, h('span', null, 'Total GB'), f.st)), h('label', { class: 'field' }, h('span', null, 'Max GB per person'), f.per)),
+      [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), save]);
+    };
+    return [h('div', { class: 'head' }, h('h1', null, 'All companies'), h('button', { class: 'btn btn--pri', type: 'button', onclick: add }, icon('plus'), 'New company')),
+      h('article', { class: 'panel' }, list.length ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Company'), h('th', { class: 'hide-sm' }, 'Plan'), h('th', null, ''))),
+        h('tbody', null, list.map((c) => h('tr', null, h('td', null, h('div', { class: 'who' }, av(c.name, c.slug), h('div', null, h('b', null, c.name), h('small', null, c.domains.join(', '))))),
+          h('td', { class: 'hide-sm' }, `${c.plan.mailboxes} mailboxes · ${c.plan.storageGb} GB`),
+          h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn', type: 'button', onclick: async () => { company = c.slug; $('switch').value = c.slug; await loadMe(); go('overview'); } }, 'Manage')))))) : h('div', { class: 'empty' }, 'No companies yet.'))];
+  };
+
+  // ---------- routing ----------
+  async function render(extra) {
+    document.querySelectorAll('.side a').forEach((a) => a.classList.toggle('on', a.dataset.tab === view));
+    const box = $('view');
+    if (view !== 'companies' && !me?.company) { view = 'companies'; return render(); }
+    box.replaceChildren(h('div', { class: 'skel' }), h('div', { class: 'skel' }));
+    try { box.replaceChildren(...(await V[view](extra))); }
+    catch (e) { if (e.message !== 'signin') box.replaceChildren(h('div', { class: 'panel empty' }, e.message)); }
+  }
+  function go(v, extra) { view = v; history.replaceState(null, '', `#${v}`); render(extra); }
+  document.querySelectorAll('.side a').forEach((a) => (a.onclick = (e) => { e.preventDefault(); go(a.dataset.tab); }));
+  $('theme').onclick = () => { const r = document.documentElement, t = r.dataset.theme === 'dark' ? 'light' : 'dark'; r.dataset.theme = t; try { localStorage.setItem('gh-theme', t); } catch {} };
+
+  async function loadMe() {
+    me = await api('/me');
+    $('tabCompanies').hidden = !me.super;
+    if (me.company) {
+      $('brandName').replaceChildren(document.createTextNode(`${me.company.name} `), h('span', { class: 'dim' }, 'Workspace'));
+      if (me.company.logo) { $('brandLogo').src = me.company.logo; $('brandMark').classList.add('has-logo'); }
+      if (/^#[0-9a-f]{6}$/i.test(me.company.color || '')) document.documentElement.style.setProperty('--violet', me.company.color);
+    }
+  }
+  (async () => {
+    try { await loadMe(); } catch (e) { if (e.message !== 'signin') $('view').replaceChildren(h('div', { class: 'panel empty' }, e.message)); return; }
+    if (me.super) {
+      const cs = await api('/companies').catch(() => []);
+      $('switchWrap').hidden = !cs.length;
+      $('switch').replaceChildren(h('option', { value: '' }, me.company ? `${me.company.name} (yours)` : 'Choose…'), ...cs.map((c) => h('option', { value: c.slug }, c.name)));
+      $('switch').onchange = async () => { company = $('switch').value; await loadMe(); go(me.company ? 'overview' : 'companies'); };
+    }
+    const start = location.hash.slice(1);
+    go(V[start] ? start : (me.company ? 'overview' : 'companies'));
+  })();
+})();

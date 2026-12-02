@@ -6,6 +6,7 @@ import { Issuer, generators } from 'openid-client';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import * as NC from './nextcloud.js';
 import * as Brands from './brands.js';
+import * as Admin from './admin.js';
 
 const env = process.env;
 const BASE = env.BASE_DOMAIN;
@@ -159,6 +160,38 @@ function briefing({ mail, events, now }) {
   if (!(events || []).length) out.push('No meetings left on your calendar today.');
   return out.slice(0, 3);
 }
+
+// ---------- company admin ----------
+app.use('/api/admin', (req, res, next) => (req.method !== 'GET' && req.get('x-gh') !== '1') ? res.status(403).json({ error: 'Bad request' }) : next());
+app.use('/api/admin', express.json({ limit: '32kb' }));
+const A = (fn, needCompany = true) => async (req, res) => {
+  try { const ctx = await Admin.context(req.s.user, req.query.company);
+    if (needCompany && !ctx.b) return res.status(400).json({ error: 'Choose a company first' });
+    res.set('Cache-Control', 'no-store').json(await fn(ctx, req)); }
+  catch (e) { if (!e.status) console.error('admin', e); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong. Try again.' }); }
+};
+const em = (req) => String(req.params.email || '').toLowerCase();
+app.get('/api/admin/overview', A((c) => Admin.overview(c)));
+app.get('/api/admin/users', A((c) => Admin.users(c)));
+app.post('/api/admin/users', A((c, r) => Admin.createUser(c, r.body)));
+app.post('/api/admin/users/:email/password', A((c, r) => Admin.resetPassword(c, em(r))));
+app.post('/api/admin/users/:email/enabled', A((c, r) => Admin.setEnabled(c, em(r), !!r.body.enabled)));
+app.post('/api/admin/users/:email/quota', A((c, r) => Admin.setQuota(c, em(r), r.body.gb)));
+app.post('/api/admin/users/:email/admin', A((c, r) => Admin.setAdmin(c, em(r), !!r.body.on)));
+app.delete('/api/admin/users/:email', A((c, r) => Admin.removeUser(c, em(r))));
+app.get('/api/admin/lists', A((c) => Admin.lists(c)));
+app.post('/api/admin/lists', A((c, r) => Admin.saveList(c, r.body)));
+app.delete('/api/admin/lists/:email', A((c, r) => Admin.removeList(c, em(r))));
+app.post('/api/admin/look', A((c, r) => Admin.saveLook(c, r.body)));
+app.post('/api/admin/logo', express.raw({ type: ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'], limit: '600kb' }), A((c, r) => Admin.saveLogo(c, r.get('content-type'), r.body)));
+app.get('/api/admin/dns', A((c) => Admin.dns(c)));
+app.post('/api/admin/hosts', A((c, r) => Admin.addHost(c, r.body.host)));
+app.delete('/api/admin/hosts/:host', A((c, r) => Admin.removeHost(c, String(r.params.host).toLowerCase())));
+app.get('/api/admin/audit', A((c) => Admin.auditLog(c)));
+app.get('/api/admin/companies', A((c) => Admin.companies(c), false));
+app.post('/api/admin/companies', A((c, r) => Admin.saveCompany(c, r.body), false));
+app.get('/api/admin/me', A((c) => ({ super: c.isSuper, company: c.b ? { slug: c.b.slug, name: c.b.name, domains: c.b.domains, plan: c.b.plan, hosts: c.b.hosts || [], color: c.b.color, logo: Brands.publicView(c.b).logo } : null }), false));
+app.get('/admin', (_req, res) => res.sendFile('admin.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 
 app.use(express.static('public', { maxAge: '1h', index: false }));
 app.get(['/', '/home'], (_req, res) => res.sendFile('index.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));

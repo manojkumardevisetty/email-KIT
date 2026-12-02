@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Company admin · GlobalHostia Workspace</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/logo.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/admin.css">
+<script src="/theme.js"></script>
+</head>
+<body>
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><path d="M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 19.5c.6-3 3-4.5 6-4.5s5.4 1.5 6 4.5M16 4.8a3.3 3.3 0 0 1 0 6.4M18 15.2c1.6.6 2.6 2 3 4.3"/></symbol>
+  <symbol id="i-at" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></symbol>
+  <symbol id="i-brush" viewBox="0 0 24 24"><path d="M9.5 14.5 3 21M14 4l6 6-7.5 7.5-6-6zM17 7l1-1"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c2.5 2.6 3.8 5.8 3.8 9.5s-1.3 6.9-3.8 9.5c-2.5-2.6-3.8-5.8-3.8-9.5S9.5 5.1 12 2.5z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 14.5A8.5 8.5 0 0 1 9.5 3a.6.6 0 0 0-.8-.7A10 10 0 1 0 21.7 15.3a.6.6 0 0 0-.7-.8Z"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M12 6h.01M12 12h.01M12 18h.01" stroke-width="3"/></symbol>
+</svg>
+
+<header class="top">
+  <a class="brand" href="/"><span class="brand__mark" id="brandMark"><img id="brandLogo" src="/logo.svg" alt="" width="18" height="18"></span><span id="brandName">GlobalHostia <span class="dim">Workspace</span></span></a>
+  <span class="tag" id="topTag">Company admin</span>
+  <label class="switcher" id="switchWrap" hidden><span class="dim small">Company</span><select id="switch" aria-label="Company"></select></label>
+  <span class="grow"></span>
+  <div class="top__r">
+    <button class="iconbtn" id="theme" type="button" aria-label="Switch light or dark"><svg><use href="#i-moon"/></svg></button>
+    <a class="btn" href="/"><svg><use href="#i-home"/></svg>Back to Home</a>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="side" aria-label="Admin sections">
+    <a href="#overview" data-tab="overview"><svg><use href="#i-grid"/></svg>Overview</a>
+    <a href="#users" data-tab="users"><svg><use href="#i-people"/></svg>Users and mailboxes</a>
+    <a href="#lists" data-tab="lists"><svg><use href="#i-at"/></svg>Shared addresses</a>
+    <a href="#look" data-tab="look"><svg><use href="#i-brush"/></svg>Logo and colours</a>
+    <a href="#dns" data-tab="dns"><svg><use href="#i-shield"/></svg>Domain and DNS</a>
+    <a href="#web" data-tab="web"><svg><use href="#i-globe"/></svg>Your web address</a>
+    <a href="#activity" data-tab="activity"><svg><use href="#i-list"/></svg>Activity</a>
+    <a href="#companies" data-tab="companies" id="tabCompanies" hidden><svg><use href="#i-building"/></svg>All companies</a>
+  </nav>
+  <main class="main" id="view" aria-live="polite"></main>
+</div>
+
+<div class="modal" id="modal" hidden><div class="modal__box panel" role="dialog" aria-modal="true" id="modalBox"></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="/admin.js"></script>
+</body>
+</html>

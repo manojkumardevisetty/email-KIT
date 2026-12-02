@@ -164,7 +164,10 @@ services:
       OIDC_CLIENT_SECRET: "${PORTAL_OIDC_SECRET}"
       PORTAL_SESSION_SECRET: "${PORTAL_SESSION_SECRET}"
       NEXTCLOUD_URL: http://nextcloud
-      NEXTCLOUD_HOST: "workspace.${BASE_DOMAIN}"
+      PORTAL_ADMIN_SECRET: "${PORTAL_ADMIN_SECRET}"               # sign-in admin service account (scripts/portal.sh)
+      STALWART_ADMIN_USER: "${STALWART_ADMIN_USER:-admin}"         # mail server admin, for the company admin page
+      STALWART_ADMIN_PASSWORD: "${STALWART_ADMIN_PASSWORD}"
+      PORTAL_SUPER_ADMINS: "${PORTAL_SUPER_ADMINS}"               # GlobalHostia staff emails, comma separated
     ports: ["127.0.0.1:${PORTAL_PORT:-3010}:3000"]   # for a host nginx; Caddy reaches it on the internal network
     depends_on: [nextcloud, keycloak]
     volumes: [portal_data:/data]                   # company brands and logos

@@ -25,16 +25,34 @@ if ! $KC get "clients/$CID/protocol-mappers/models" -r workspace | jq -e '.[] | 
     -s 'config."access.token.claim"=true' -s 'config."id.token.claim"=false' >/dev/null
 fi
 
+# service account the company admin page uses to add, reset and suspend users (only in this realm)
+if ! $KC get clients -r workspace -q clientId=workspace-admin-api --fields id | jq -e '.[0].id' >/dev/null; then
+  $KC create clients -r workspace -s clientId=workspace-admin-api -s enabled=true -s publicClient=false \
+    -s serviceAccountsEnabled=true -s standardFlowEnabled=false -s directAccessGrantsEnabled=false >/dev/null
+fi
+$KC add-roles -r workspace --uusername service-account-workspace-admin-api --cclientid realm-management \
+  --rolename manage-users --rolename view-users --rolename query-users --rolename view-clients --rolename manage-clients >/dev/null 2>&1 || true
+AID="$($KC get clients -r workspace -q clientId=workspace-admin-api --fields id | jq -r '.[0].id')"
+ASECRET="$($KC get "clients/$AID/client-secret" -r workspace | jq -r .value)"
+# users carry their company (attribute "company"); the token passes it on so the workspace puts them in their company group
+$KC get users/profile -r workspace | jq '.unmanagedAttributePolicy="ADMIN_EDIT"' | $KC update users/profile -r workspace -f - >/dev/null 2>&1 || true
+if ! $KC get "clients/$CID/protocol-mappers/models" -r workspace | jq -e '.[] | select(.name=="company")' >/dev/null; then
+  $KC create "clients/$CID/protocol-mappers/models" -r workspace -s name=company -s protocol=openid-connect \
+    -s protocolMapper=oidc-usermodel-attribute-mapper -s 'config."user.attribute"=company' -s 'config."claim.name"=company' \
+    -s 'config."jsonType.label"=String' -s 'config."access.token.claim"=true' -s 'config."id.token.claim"=true' -s 'config."userinfo.token.claim"=true' >/dev/null
+fi
+
 # the workspace app accepts the user's own sign-in token (used by the home page to read mail, calendar and files)
 OCC="docker compose exec -T -u www-data nextcloud php occ"
 $OCC user_oidc:provider GlobalHostia --clientid=workspace-app --clientsecret="$CSECRET" \
   --discoveryuri="https://id.${BASE_DOMAIN}/realms/workspace/.well-known/openid-configuration" \
   --scope="openid email profile" --unique-uid=0 --mapping-uid=preferred_username --mapping-display-name=name --mapping-email=email \
-  --check-bearer=1 --bearer-provisioning=0 >/dev/null
+  --check-bearer=1 --bearer-provisioning=0 --group-provisioning=1 --mapping-groups=company >/dev/null
 # the home page talks to the workspace over the internal network as "nextcloud"
 $OCC config:system:get trusted_domains | grep -qx nextcloud || $OCC config:system:set trusted_domains 9 --value=nextcloud >/dev/null
 
 setenv PORTAL_OIDC_SECRET "$CSECRET"
+setenv PORTAL_ADMIN_SECRET "$ASECRET"
 grep -q '^PORTAL_SESSION_SECRET=..........' .env && ! grep -q '^PORTAL_SESSION_SECRET=change-me' .env || setenv PORTAL_SESSION_SECRET "$(gen 48)"
 grep -q '^PORTAL_PORT=' .env || setenv PORTAL_PORT 3010
 chmod 600 .env

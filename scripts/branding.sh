@@ -15,7 +15,7 @@ $OCC theming:config logo /branding/logo.svg
 $OCC theming:config logoheader /branding/logo.svg
 $OCC theming:config favicon /branding/logo.svg
 [ -f branding/background.jpg ] && $OCC theming:config background /branding/background.jpg || $OCC theming:config background backgroundColor
-$OCC theming:config disable-user-theming no   # users may switch to Dark in Settings > Appearance; light is the default
+$OCC config:app:set theming disable-user-theming --value=false --type=boolean   # users may pick Dark in Settings > Appearance; light is the default
 # business accounts: no public profile pages, no automation editor
 $OCC config:system:set profile.enabled --value=false --type=boolean
 $OCC app:disable workflowengine >/dev/null 2>&1 || true
