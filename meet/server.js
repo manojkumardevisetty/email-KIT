@@ -9,6 +9,17 @@ import { randomBytes } from 'node:crypto';
 const { LIVEKIT_URL, LIVEKIT_API_KEY: KEY, LIVEKIT_API_SECRET: SECRET } = process.env;
 const LIVEKIT_HTTP = process.env.LIVEKIT_HTTP || 'http://127.0.0.1:7880';
 const BRAND = process.env.BRAND_NAME || 'GlobalHostia Workspace';
+const PORTAL = (process.env.PORTAL_INTERNAL || 'http://portal:3000').replace(/\/$/, '');
+const PUBLIC_APP = process.env.PORTAL_PUBLIC || '';
+async function brandFor(q) {                       // company look from the Home app (name, colour, logo)
+  try {
+    const r = await fetch(`${PORTAL}/brand/for?${new URLSearchParams(q)}`, { signal: AbortSignal.timeout(2500) });
+    const b = await r.json();
+    if (!b?.name) return null;
+    if (b.logo && PUBLIC_APP) b.logo = PUBLIC_APP + b.logo.replace(/^https?:\/\/[^/]+/, '');
+    return b;
+  } catch { return null; }
+}
 if (!LIVEKIT_URL || !KEY || !SECRET) { console.error('LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET are required'); process.exit(1); }
 
 const egress = new EgressClient(LIVEKIT_HTTP, KEY, SECRET);
@@ -46,7 +57,11 @@ const limited = (ip, max = 30) => {               // simple per-IP limit: max re
   w.push(now); hits.set(ip, w); return w.length > max;
 };
 
-app.get('/api/config', (_req, res) => res.json({ brand: BRAND, url: LIVEKIT_URL }));
+app.get('/api/config', async (req, res) => {
+  const room = String(req.query.room || '').toLowerCase();
+  const b = (ROOM.test(room) && rooms.get(room)?.brand) || await brandFor({ host: req.hostname });
+  res.json({ brand: b?.name ? `${b.name} Workspace` : BRAND, company: b || null, url: LIVEKIT_URL });
+});
 
 app.post('/api/room', (req, res) => {              // a fresh, hard-to-guess room name: abc-defg-hij; the creator is the host
   if (limited(req.ip, 20)) return res.status(429).json({ error: 'Too many requests. Try again in a minute.' });
@@ -68,6 +83,7 @@ app.post('/api/token', async (req, res) => {
   let hostKey = String(req.body?.hostKey || '');
   if (!r.hostKey) { r.hostKey = key(); hostKey = r.hostKey; }       // a link nobody has opened yet: the first person hosts
   const host = isHost(r, hostKey);
+  if (host && email && !r.brand) r.brand = await brandFor({ domain: email.split('@')[1] });
   if (host || r.open) {
     return res.json({ token: await tokenFor(room, name, host), url: LIVEKIT_URL, recording: !!r.egressId, host, hostKey: host ? hostKey : undefined });
   }

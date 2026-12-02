@@ -95,6 +95,16 @@ bash scripts/setup.sh                    # starts everything, sets up sign-in an
 
 Backups: `crontab -e` → `30 2 * * * /opt/gh-workspace/scripts/backup.sh >> /var/log/gh-backup.log 2>&1`
 
+## Updating
+
+```bash
+cd /opt/gh-workspace && git pull
+docker compose up -d --build --no-deps meet portal     # only the apps that changed; --no-deps never restarts the others
+bash scripts/branding.sh                               # workspace look
+docker compose restart keycloak                        # sign-in page look
+```
+A plain `docker compose up -d` after a pull can recreate other services (for example the workspace) when the compose file changed: run it only in a quiet hour.
+
 ## Inbox delivery checklist
 
 - [ ] Outbound port 25 open (preflight)

@@ -1,13 +1,13 @@
 // Reads the signed-in user's calendar, files, storage and mail from the workspace app (Nextcloud),
 // using the user's own sign-in token (Nextcloud user_oidc with bearer checking on). Every reader fails soft: null = not available.
 const NC = (process.env.NEXTCLOUD_URL || 'http://nextcloud').replace(/\/$/, '');
-const NC_HOST = process.env.NEXTCLOUD_HOST || '';             // Host header Nextcloud expects (its trusted domain)
+// Note: Node's fetch cannot set the Host header; the workspace trusts the internal name "nextcloud" (scripts/portal.sh).
 
 async function nc(token, path, { method = 'GET', body, headers = {}, timeout = 8000 } = {}) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
   try {
     const r = await fetch(NC + path, { method, body, signal: ctl.signal, redirect: 'manual',
-      headers: { Authorization: `Bearer ${token}`, 'OCS-APIRequest': 'true', Accept: 'application/json', ...(NC_HOST ? { Host: NC_HOST, 'X-Forwarded-Proto': 'https' } : {}), ...headers } });
+      headers: { Authorization: `Bearer ${token}`, 'OCS-APIRequest': 'true', Accept: 'application/json', 'X-Forwarded-Proto': 'https', ...headers } });
     if (!r.ok && r.status !== 207) throw new Error(`${method} ${path} -> ${r.status}`);
     return r;
   } finally { clearTimeout(t); }

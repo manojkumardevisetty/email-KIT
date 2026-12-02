@@ -149,6 +149,8 @@ services:
       LIVEKIT_API_SECRET: "${LIVEKIT_API_SECRET}"
       BRAND_NAME: "${BRAND_NAME}"
       LIVEKIT_HTTP: "http://host.docker.internal:7880"
+      PORTAL_INTERNAL: http://portal:3000          # company name, colour and logo for meetings
+      PORTAL_PUBLIC: "https://app.${BASE_DOMAIN}"
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: [recordings:/recordings]
     mem_limit: 512m
@@ -165,6 +167,7 @@ services:
       NEXTCLOUD_HOST: "workspace.${BASE_DOMAIN}"
     ports: ["127.0.0.1:${PORTAL_PORT:-3010}:3000"]   # for a host nginx; Caddy reaches it on the internal network
     depends_on: [nextcloud, keycloak]
+    volumes: [portal_data:/data]                   # company brands and logos
     mem_limit: 192m
 
   transcriber:                          # recording -> transcript -> AI summary -> email
@@ -221,3 +224,4 @@ volumes:
   recordings: {}
   whisper_models: {}
   kuma_data: {}
+  portal_data: {}

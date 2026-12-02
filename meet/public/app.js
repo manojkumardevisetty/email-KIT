@@ -11,7 +11,20 @@
   const store = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 
   // ---------- basics ----------
-  fetch('/api/config').then((r) => r.json()).then((c) => { $('brand').textContent = c.brand; document.title = `Meet · ${c.brand}`; }).catch(() => {});
+  function loadBrand(room) {
+    fetch(`/api/config${room ? `?room=${room}` : ''}`).then((r) => r.json()).then((c) => {
+      $('brand').textContent = c.brand; document.title = `Meet · ${c.brand}`;
+      const b = c.company;
+      if (b?.logo) { const img = document.querySelector('.brand__mark img'); img.src = b.logo; img.parentElement.classList.add('has-logo'); }
+      if (/^#[0-9a-f]{6}$/i.test(b?.color || '')) {
+        const mix = (hex, to, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) + (parseInt(to.slice(i, i + 2), 16) - parseInt(hex.slice(i, i + 2), 16)) * t).toString(16).padStart(2, '0')).join('');
+        const st = document.documentElement.style;
+        st.setProperty('--violet', b.color); st.setProperty('--violet-2', mix(b.color, '#ffffff', .25));
+        if (document.documentElement.dataset.theme !== 'dark') { st.setProperty('--soft', mix(b.color, '#ffffff', .9)); st.setProperty('--soft-ink', mix(b.color, '#000000', .15)); }
+      }
+    }).catch(() => {});
+  }
+  loadBrand('');
   const tick = () => { $('clock').textContent = new Date().toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }); };
   tick(); setInterval(tick, 30000);
   $('theme').onclick = () => { const r = document.documentElement, t = r.dataset.theme === 'dark' ? 'light' : 'dark'; r.dataset.theme = t; store.set('gh-theme', t); };
@@ -52,6 +65,7 @@
     $('roomLabel').textContent = code; $('roomTitle').textContent = S.isHost ? 'Your meeting' : 'Join the meeting';
     $('notesToggle').hidden = !S.isHost; $('joinBtn').textContent = S.isHost ? 'Start meeting' : 'Join now';
     $('previewAv').textContent = initials($('name').value);
+    loadBrand(code);
     show('lobby');
     await startPreview();
     await listDevices();
@@ -164,7 +178,7 @@
     room.on(E.DataReceived, onData);
     try { await room.connect(t.url, t.token); }
     catch { $('joinErr').textContent = 'Could not connect to the meeting server. Check your connection and try again.'; S.room = null; return; }
-    show('call');
+    show('call'); loadBrand(S.code);
     if (window.matchMedia('(max-width: 900px)').matches) $('call').classList.add('no-side');
     await room.localParticipant.setCameraEnabled(S.camOn).catch(() => toast('Camera not available'));
     await room.localParticipant.setMicrophoneEnabled(S.micOn).catch(() => toast('Microphone not available'));
