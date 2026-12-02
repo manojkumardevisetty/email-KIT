@@ -1,0 +1,6 @@
+# Enable once the domain's MAIL is on this server and these names have DNS records pointing here:
+#   cp caddy/sites/mail-autoconfig.caddy.example caddy/sites/mail-autoconfig.caddy && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+# (For globalhostia.com itself: only after its MX moves to MAIL_HOST, otherwise phones would be sent to the wrong server.)
+autoconfig.{$BASE_DOMAIN}, autodiscover.{$BASE_DOMAIN}, mta-sts.{$BASE_DOMAIN} {
+	reverse_proxy stalwart:8080
+}

@@ -51,6 +51,12 @@ About **150–200 users** in total, for example 20–30 companies of 5–10 peop
 (plan ≥ 300 GB SSD); files and recordings go to object storage. Above that, move meetings and recording to a
 second server first.
 
+### Smaller server (~8 GB RAM)
+
+Add swap (`fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab`),
+set `WHISPER_MODEL=base` and `WHISPER_THREADS=1` in `.env`, and set `COMPOSE_FILE=docker-compose.yml:docker-compose.lowmem.yml` in `.env`
+so every `docker compose` command uses the smaller limits. About 80–100 users.
+
 ## Deploy
 
 ```bash
