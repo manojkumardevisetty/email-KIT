@@ -71,7 +71,7 @@
             h('button', { class: 'btn', type: 'button', onclick: () => go('dns') }, 'Check DNS'),
             h('button', { class: 'btn', type: 'button', onclick: () => go('web') }, 'Use your own web address'))),
         h('article', { class: 'panel' }, h('div', { class: 'ph' }, h('h2', null, 'Your plan')),
-          h('div', { style: { padding: '12px 14px', lineHeight: 1.7 } }, `${p.mailboxes} mailboxes · ${p.storageGb} GB in total · up to ${p.perUserGb} GB per person.`,
+          h('div', { style: { padding: '12px 14px', lineHeight: 1.7 } }, `${({ mail: 'Mail', business: 'Business', pro: 'Pro' })[p.tier] || 'Pro'} plan · ${p.mailboxes} mailboxes · ${p.storageGb} GB in total · up to ${p.perUserGb} GB per person.`,
             h('br'), h('span', { class: 'dim' }, 'Need more? Contact GlobalHostia and we will raise the limits.'))))
     ];
   };
@@ -234,23 +234,29 @@
 
   V.companies = async () => {
     const list = await api('/companies');
-    const add = () => {
-      const f = { name: h('input'), slug: h('input', { placeholder: 'acme' }), domain: h('input', { placeholder: 'acme-trading.ae' }), admin: h('input', { placeholder: 'admin@acme-trading.ae' }),
-        mb: h('input', { type: 'number', value: 10 }), st: h('input', { type: 'number', value: 50 }), per: h('input', { type: 'number', value: 10 }) };
-      f.name.oninput = () => { f.slug.value = f.name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); };
+    const TIER = { mail: ['Mail', 10, 'AED 9'], business: ['Business', 30, 'AED 19'], pro: ['Pro', 100, 'AED 29'] };
+    const add = (c) => {
+      const f = { name: h('input', { value: c?.name || '' }), slug: h('input', { placeholder: 'acme', value: c?.slug || '' }), domain: h('input', { placeholder: 'acme-trading.ae', value: c?.domains?.[0] || '' }),
+        admin: h('input', { placeholder: 'admin@acme-trading.ae' }), tier: h('select', null, Object.entries(TIER).map(([k, t]) => h('option', { value: k }, `${t[0]} · ${t[1]} GB per person · ${t[2]}/user/month`))),
+        mb: h('input', { type: 'number', min: 1, value: c?.plan?.mailboxes || 10 }), extra: h('input', { type: 'number', min: 0, value: c?.plan?.extraGb || 0 }) };
+      f.tier.value = c?.plan?.tier || 'business';
+      if (c) { f.slug.disabled = true; f.domain.disabled = true; }
+      else f.name.oninput = () => { f.slug.value = f.name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); };
+      const total = h('div', { class: 'dim small' }); const upd = () => { total.textContent = `Storage pool: ${(+f.mb.value || 0) * TIER[f.tier.value][1] + (+f.extra.value || 0)} GB`; }; f.mb.oninput = f.extra.oninput = f.tier.onchange = upd; upd();
       const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => {
-        await api('/companies', { method: 'POST', body: { name: f.name.value, slug: f.slug.value, domain: f.domain.value, admins: f.admin.value ? [f.admin.value] : [], plan: { mailboxes: f.mb.value, storageGb: f.st.value, perUserGb: f.per.value } } });
-        close(); toast('Company added. Add its first user, then make them admin.'); await loadMe(); render(); }) }, 'Add company');
-      modal('New company', h('div', { class: 'form' }, h('label', { class: 'field' }, h('span', null, 'Company name'), f.name), h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'Short name'), f.slug), h('label', { class: 'field' }, h('span', null, 'Email domain'), f.domain)),
-        h('label', { class: 'field' }, h('span', null, 'Company admin email (optional)'), f.admin),
-        h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'Mailboxes'), f.mb), h('label', { class: 'field' }, h('span', null, 'Total GB'), f.st)), h('label', { class: 'field' }, h('span', null, 'Max GB per person'), f.per)),
+        await api('/companies', { method: 'POST', body: { name: f.name.value, slug: f.slug.value, domain: f.domain.value, ...(c ? {} : { admins: f.admin.value ? [f.admin.value] : [] }), plan: { tier: f.tier.value, mailboxes: f.mb.value, extraGb: f.extra.value } } });
+        close(); toast(c ? 'Plan saved' : 'Company added. Add its first user, then make them admin.'); await loadMe(); render(); }) }, c ? 'Save plan' : 'Add company');
+      modal(c ? `Plan for ${c.name}` : 'New company', h('div', { class: 'form' }, h('label', { class: 'field' }, h('span', null, 'Company name'), f.name), h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'Short name'), f.slug), h('label', { class: 'field' }, h('span', null, 'Email domain'), f.domain)),
+        c ? null : h('label', { class: 'field' }, h('span', null, 'Company admin email (optional)'), f.admin),
+        h('label', { class: 'field' }, h('span', null, 'Plan'), f.tier),
+        h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'Mailboxes (users)'), f.mb), h('label', { class: 'field' }, h('span', null, 'Extra storage GB'), f.extra)), total),
       [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), save]);
     };
-    return [h('div', { class: 'head' }, h('h1', null, 'All companies'), h('button', { class: 'btn btn--pri', type: 'button', onclick: add }, icon('plus'), 'New company')),
+    return [h('div', { class: 'head' }, h('h1', null, 'All companies'), h('button', { class: 'btn btn--pri', type: 'button', onclick: () => add() }, icon('plus'), 'New company')),
       h('article', { class: 'panel' }, list.length ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Company'), h('th', { class: 'hide-sm' }, 'Plan'), h('th', null, ''))),
         h('tbody', null, list.map((c) => h('tr', null, h('td', null, h('div', { class: 'who' }, av(c.name, c.slug), h('div', null, h('b', null, c.name), h('small', null, c.domains.join(', '))))),
-          h('td', { class: 'hide-sm' }, `${c.plan.mailboxes} mailboxes · ${c.plan.storageGb} GB`),
-          h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn', type: 'button', onclick: async () => { company = c.slug; $('switch').value = c.slug; await loadMe(); go('overview'); } }, 'Manage')))))) : h('div', { class: 'empty' }, 'No companies yet.'))];
+          h('td', { class: 'hide-sm' }, h('span', { class: 'pill pill--you' }, (TIER[c.plan.tier] || ['Pro'])[0]), ` ${c.plan.mailboxes} users · ${c.plan.storageGb} GB`),
+          h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, h('button', { class: 'btn', type: 'button', onclick: () => add(c) }, 'Plan'), ' ', h('button', { class: 'btn', type: 'button', onclick: async () => { company = c.slug; $('switch').value = c.slug; await loadMe(); go('overview'); } }, 'Manage')))))) : h('div', { class: 'empty' }, 'No companies yet.'))];
   };
 
   // ---------- routing ----------

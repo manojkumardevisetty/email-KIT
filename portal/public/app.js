@@ -137,6 +137,9 @@
       d = await r.json();
     } catch { return toast('Could not refresh. Check your connection.'); }
     links(d.links); applyBrand(d.brand);
+    const KEY = { '/mail': 'mail', '/chat': 'chat', meet: 'meet', '/calendar': 'cal', '/files': 'files', '/recordings': 'rec', '/people': 'people' };
+    if (d.plan?.apps) document.querySelectorAll('.rail a, .hello a').forEach((a) => { const k = KEY[a.getAttribute('href')] || (a.dataset.link === 'meet' ? 'meet' : a.dataset.link === 'files' ? 'files' : null);
+      if (k && !d.plan.apps.includes(k)) a.remove(); });
     $('lnkAdmin').hidden = !(d.user.role === 'admin' || d.user.role === 'super');
     $('greet').textContent = `${hello}, ${d.user.first || d.user.name}`;
     $('meBtn').textContent = initials(d.user.name); $('meName').textContent = d.user.name; $('meEmail').textContent = d.user.email;

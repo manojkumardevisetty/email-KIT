@@ -116,6 +116,13 @@
     if (/^#[0-9a-f]{6}$/i.test(b?.color || '')) { const r = document.documentElement.style;
       r.setProperty('--violet', b.color); r.setProperty('--violet-2', mix(b.color, '#ffffff', .25)); r.setProperty('--soft', mix(b.color, '#ffffff', .9)); r.setProperty('--soft-ink', mix(b.color, '#000000', .15)); }
     rail.querySelectorAll('a[data-key]').forEach((a) => { const k = a.dataset.key; if (!k.startsWith('/') && me.links[k]) a.href = me.links[k]; });
+    const allowed = me.plan?.apps || [];
+    for (const [k, a] of Object.entries(railLinks)) if (allowed.length && !allowed.includes(k)) a.remove();
+    if (allowed.length && app && !allowed.includes(app) && app !== 'settings') {
+      page.replaceChildren(el('div', 'panel col', el('div', 'empty-big', el('div', null, ico('lock'), el('b', null, 'Not in your plan yet'),
+        el('div', null, `Your company is on the ${me.plan.name} plan. Ask your company admin to upgrade to get ${({ chat: 'Chat', files: 'Files', rec: 'Recordings', meet: 'Meet' })[app] || 'this'}.`)))));
+      throw new Error('plan');
+    }
     meBtn.textContent = initials(me.user.name);
     const mi = (icon, label, href) => { const a = el('a', null, ico(icon), label); a.href = href; a.setAttribute('role', 'menuitem'); return a; };
     menu.append(el('div', 'menu__h', el('b', null, me.user.name), el('span', null, me.user.email)), mi('user', 'Account and password', me.links.account), mi('gear', 'Settings', me.links.settings));

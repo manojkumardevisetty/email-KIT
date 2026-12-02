@@ -92,6 +92,7 @@ function domainOf(b, email) {
   return d;
 }
 
+const pro = (ctx, f) => { if (!ctx.isSuper && !Brands.can(ctx.b, f)) throw forbid('This is part of the Pro plan. Ask GlobalHostia to upgrade.'); };
 // ---------- access ----------
 export async function context(user, slugParam) {
   const email = String(user.email || '').toLowerCase();
@@ -215,13 +216,14 @@ export async function removeList(ctx, email) {
 
 // ---------- look ----------
 export async function saveLook(ctx, body) {
-  const b = ctx.b;
+  const b = ctx.b; pro(ctx, 'brand');
   if (body.name != null) { const n = clean(body.name, 60); if (n.length < 2) throw bad('Enter the company name'); b.name = n; }
   if (body.color != null) { if (!Brands.HEX.test(body.color)) throw bad('Pick a colour'); b.color = body.color.toLowerCase(); }
   await Brands.save(b); await audit(b, ctx.who, 'updated look');
   return Brands.publicView(b);
 }
 export async function saveLogo(ctx, type, buf) {
+  pro(ctx, 'brand');
   try { await Brands.saveLogo(ctx.b, type, buf); } catch (e) { throw bad(e.message); }
   await audit(ctx.b, ctx.who, 'uploaded logo');
   return Brands.publicView(ctx.b);
@@ -258,6 +260,7 @@ export async function dns({ b }) {
   return out;
 }
 export async function addHost(ctx, hostIn) {
+  pro(ctx, 'host');
   const host = clean(hostIn, 253).toLowerCase();
   if (!Brands.DOMAIN.test(host)) throw bad('Enter an address like workspace.yourcompany.com');
   if (!ctx.b.domains.some((d) => host === d || host.endsWith('.' + d))) throw forbid('The address must be on your own domain');
@@ -307,7 +310,11 @@ export async function saveCompany(ctx, body) {
     await domainId(domain, true, name);
   }
   if (name) b.name = name;
-  if (body.plan) b.plan = { mailboxes: Math.max(1, +body.plan.mailboxes || b.plan.mailboxes), storageGb: Math.max(1, +body.plan.storageGb || b.plan.storageGb), perUserGb: Math.max(1, +body.plan.perUserGb || b.plan.perUserGb) };
+  if (body.plan) {
+    const tier = Brands.TIERS[body.plan.tier] ? body.plan.tier : (b.plan.tier || 'business'), T = Brands.TIERS[tier];
+    const mailboxes = Math.max(1, +body.plan.mailboxes || b.plan.mailboxes);
+    b.plan = { tier, mailboxes, perUserGb: T.perUserGb, storageGb: Math.max(1, +body.plan.extraGb || 0) + mailboxes * T.perUserGb, extraGb: Math.max(0, +body.plan.extraGb || 0) };
+  }
   if (Array.isArray(body.admins)) b.admins = body.admins.map((a) => clean(a, 254).toLowerCase()).filter((a) => a.includes('@'));
   if (Brands.DOMAIN.test(domain) && !b.domains.includes(domain)) b.domains.push(domain);
   await Brands.save(b);

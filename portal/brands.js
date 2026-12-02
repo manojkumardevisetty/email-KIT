@@ -22,9 +22,17 @@ async function load() {
   }
   return (cache = m);
 }
+// Plans GlobalHostia sells per mailbox: what each company gets
+export const TIERS = {
+  mail: { name: 'Mail', perUserGb: 10, apps: ['home', 'mail', 'cal', 'people', 'settings'], features: [] },
+  business: { name: 'Business', perUserGb: 30, apps: ['home', 'mail', 'chat', 'meet', 'cal', 'files', 'people', 'settings'], features: ['meet', 'files', 'chat'] },
+  pro: { name: 'Pro', perUserGb: 100, apps: ['home', 'mail', 'chat', 'meet', 'cal', 'files', 'rec', 'people', 'settings'], features: ['meet', 'files', 'chat', 'recordings', 'assistant', 'brand', 'host'] }
+};
+export const tierOf = (b) => { const k = b ? (TIERS[b.plan?.tier] ? b.plan.tier : 'pro') : 'pro'; return { tier: k, ...TIERS[k] }; };   // older companies and staff: everything
+export const can = (b, feature) => tierOf(b).features.includes(feature);
 export const defaults = (slug, name, domain) => ({
   slug, name, color: '#5b34d0', domains: domain ? [domain] : [], hosts: [], admins: [], logo: null,
-  plan: { mailboxes: 10, storageGb: 50, perUserGb: 10 }, created: Date.now(), updated: Date.now()
+  plan: { tier: 'business', mailboxes: 10, storageGb: 300, perUserGb: 30 }, created: Date.now(), updated: Date.now()
 });
 export async function list() { return [...(await load()).values()].sort((a, b) => a.name.localeCompare(b.name)); }
 export async function get(slug) { return (await load()).get(slug) || null; }
@@ -63,4 +71,4 @@ export async function logoFile(b) {
   return { path: join(LOGO, b.logo), type: Object.keys(LOGO_TYPES).find((k) => LOGO_TYPES[k] === ext) };
 }
 // what browsers and the Meet app may see (no admins, no plan)
-export const publicView = (b, base = '') => b ? { slug: b.slug, name: b.name, color: b.color, logo: b.logo ? `${base}/brand/${b.slug}/logo?v=${b.updated}` : null } : null;
+export const publicView = (b, base = '') => b ? { slug: b.slug, name: b.name, tier: tierOf(b).tier, ...(can(b, 'brand') ? { color: b.color, logo: b.logo ? `${base}/brand/${b.slug}/logo?v=${b.updated}` : null } : { color: null, logo: null }) } : null;

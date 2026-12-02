@@ -126,6 +126,7 @@ app.post('/api/record/start', async (req, res) => {
   const r = rooms.get(room);
   if (!r) return res.status(404).json({ error: 'Join the meeting first.' });
   if (!isHost(r, String(req.body?.hostKey || ''))) return res.status(403).json({ error: 'Only the host can record.' });
+  if (r.brand?.tier && r.brand.tier !== 'pro') return res.status(403).json({ error: 'Recording is part of the Pro plan. Ask your company admin to upgrade.' });
   if (r.egressId) return res.json({ ok: true, already: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const file = `${room}-${stamp}.mp4`;

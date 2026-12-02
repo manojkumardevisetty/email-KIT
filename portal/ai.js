@@ -24,8 +24,8 @@ function ruleSummary(text) {
 }
 const QUICK = ['Thanks, I have received this and will reply shortly.', 'Thanks! That works for me.', 'Could we discuss this on a quick call?'];
 
-export async function summarizeMail(m) {
-  if (enabled()) {
+export async function summarizeMail(m, rulesOnly = false) {
+  if (enabled() && !rulesOnly) {
     try {
       const out = await chat('You help a busy professional read email. Reply in the language of the email. Return JSON only: {"points":[up to 3 short bullet strings],"asks":[what the sender wants from the reader, up to 3],"replies":[3 short reply options, one sentence each]}',
         `From: ${m.from?.name} <${m.from?.email}>\nSubject: ${m.subject}\n\n${String(m.text).slice(0, 12000)}`, 400);

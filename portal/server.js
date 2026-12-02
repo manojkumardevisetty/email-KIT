@@ -146,7 +146,7 @@ app.get('/api/home', async (req, res) => {
   const brand = (await Brands.byEmail(user.email)) || (await Brands.byHost(req.hostname));
   const email = user.email.toLowerCase();
   const role = SUPERS.includes(email) ? 'super' : (brand?.admins || []).includes(email) ? 'admin' : 'user';
-  res.set('Cache-Control', 'no-store').json({ user: { ...user, role }, brand: Brands.publicView(brand, ''), links: LINKS, now, mail, events, files, storage, briefing: briefing({ mail, events, now }) });
+  res.set('Cache-Control', 'no-store').json({ user: { ...user, role }, brand: Brands.publicView(brand, ''), plan: Brands.tierOf(brand), links: LINKS, now, mail, events, files, storage, briefing: briefing({ mail, events, now }) });
 });
 function startOfDay(t, tz) {
   const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -172,7 +172,8 @@ async function me(req) {
   const user = req.s.user, email = String(user.email || '').toLowerCase();
   const brand = (await Brands.byEmail(email)) || (await Brands.byHost(req.hostname));
   const role = SUPERS.includes(email) ? 'super' : (brand?.admins || []).includes(email) ? 'admin' : 'user';
-  return { user: { ...user, role }, brand: Brands.publicView(brand, ''), links: LINKS, assistant: AI.enabled() };
+  const plan = Brands.tierOf(brand);
+  return { user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: LINKS, assistant: AI.enabled() && plan.features.includes('assistant') };
 }
 app.get('/api/me', async (req, res) => res.set('Cache-Control', 'no-store').json(await me(req)));
 
@@ -184,6 +185,10 @@ const W_ = (fn) => async (req, res) => {
     res.status(e.status || 502).json({ error: e.status ? e.message : 'The workspace did not answer. Try again in a moment.' }); }
 };
 const jsonBody = express.json({ limit: '1mb' });
+// plan check: Mail / Business / Pro decide which apps a company has
+const planOf = async (req) => (req._plan ??= Brands.tierOf(await Brands.byEmail(req.s.user.email)));
+const needs = (f, msg) => async (req, res, next) => (await planOf(req)).features.includes(f) ? next() : res.status(403).json({ error: msg || 'This is not part of your plan. Ask your company admin to upgrade.' });
+app.use('/api/w/files', needs('files')); app.use(['/api/w/chat', '/api/w/chat-new'], needs('chat')); app.use('/api/w/rec', needs('recordings', 'Recordings are part of the Pro plan.'));
 const uid = (req) => req.s.user.id;
 // mail
 app.get('/api/w/mail/boxes', W_((t) => W.boxes(t)));
@@ -206,12 +211,12 @@ app.get('/api/w/mail/message/:id/attachment/:aid', async (req, res) => {
     Readable.fromWeb(r.body).pipe(res);
   } catch (e) { res.status(e.status || 502).send('Could not download.'); }
 });
-app.get('/api/w/mail/message/:id/assist', W_(async (t, r) => AI.summarizeMail(await W.message(t, r.params.id))));
+app.get('/api/w/mail/message/:id/assist', W_(async (t, r) => AI.summarizeMail(await W.message(t, r.params.id), !(await planOf(r)).features.includes('assistant'))));
 app.post('/api/w/mail/message/:id/flags', jsonBody, W_((t, r) => W.flag(t, r.params.id, r.body || {})));
 app.post('/api/w/mail/message/:id/move', jsonBody, W_((t, r) => W.move(t, r.params.id, r.body?.box)));
 app.delete('/api/w/mail/message/:id', W_((t, r) => W.remove(t, r.params.id)));
 app.post('/api/w/mail/send', jsonBody, W_((t, r) => W.send(t, r.body || {})));
-app.post('/api/w/mail/draft', jsonBody, W_(async (t, r) => {
+app.post('/api/w/mail/draft', jsonBody, needs('assistant', 'The writing assistant is part of the Pro plan.'), W_(async (t, r) => {
   const b = r.body || {}; let original = '', from = '', subject = '';
   if (b.replyTo) { const m = await W.message(t, b.replyTo); original = m.text; from = m.from.name; subject = m.subject; }
   const text = await AI.draft({ instruction: b.instruction || 'A short, polite reply', original, from, subject, me: r.s.user.name });
