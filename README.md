@@ -74,7 +74,8 @@ bash scripts/setup.sh                    # starts everything, sets up sign-in an
 
 ### After setup.sh
 
-5. **Mail certificate.** Open `https://MAIL_HOST` (admin password: `docker compose logs stalwart | grep -i password`).
+5. **Mail certificate.** *(Server that already runs nginx + certbot instead of Caddy: mount `/etc/letsencrypt` read-only into `stalwart` in `docker-compose.override.yml`, use `/etc/letsencrypt/live/<cert-name>/fullchain.pem` and `privkey.pem` below, and add a certbot deploy hook `cd /opt/gh-workspace && docker compose restart stalwart` so renewed certificates are picked up. Keep `docker-compose.override.yml` in `COMPOSE_FILE` when you also use the low-memory file.)*
+    Open `https://MAIL_HOST` (admin password: `docker compose logs stalwart | grep -i password`).
    Settings → Server → TLS → Certificates → add `mail`, with
    certificate `%{file:/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/MAIL_HOST/MAIL_HOST.crt}%`
    and key `%{file:/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/MAIL_HOST/MAIL_HOST.key}%`

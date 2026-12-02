@@ -8,7 +8,7 @@ rtc:
   use_external_ip: true
   node_ip: ${PUBLIC_IP}
 redis:
-  address: 127.0.0.1:6379
+  address: 127.0.0.1:${VALKEY_PORT}
   password: ${VALKEY_PASSWORD}
 keys:
   ${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}

@@ -16,12 +16,14 @@ done
 grep -q '^LIVEKIT_API_KEY=APIchange-me' .env && sed -i "s|^LIVEKIT_API_KEY=APIchange-me|LIVEKIT_API_KEY=API$(gen 12)|" .env
 chmod 600 .env
 set -a; . ./.env; set +a
+export VALKEY_PORT="${VALKEY_PORT:-6379}" EGRESS_HEALTH_PORT="${EGRESS_HEALTH_PORT:-9090}"
 [ "${PUBLIC_IP}" != "203.0.113.10" ] || { echo "Edit .env: set BASE_DOMAIN and PUBLIC_IP first"; exit 1; }
 
 # ---------- 2. render configs ----------
 envsubst < livekit/livekit.yaml.template > livekit/livekit.yaml
 envsubst < egress/egress.yaml.template > egress/egress.yaml
 chmod 600 livekit/livekit.yaml egress/egress.yaml
+chown 1001 egress/egress.yaml        # the recording container runs as uid 1001
 mkdir -p caddy/sites
 
 # ---------- 3. start ----------
