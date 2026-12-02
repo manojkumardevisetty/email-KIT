@@ -1,0 +1,49 @@
+// Assistant: summaries, reply drafts and questions about a meeting. Uses the same optional OpenAI-compatible
+// endpoint as the meeting transcriber (SUMMARY_API_URL / SUMMARY_API_KEY / SUMMARY_MODEL). Without it, simple built-in rules.
+const env = process.env;
+export const enabled = () => !!(env.SUMMARY_API_URL && env.SUMMARY_API_KEY);
+
+async function chat(system, user, max = 500) {
+  const r = await fetch(`${env.SUMMARY_API_URL.replace(/\/$/, '')}/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(45_000),
+    headers: { Authorization: `Bearer ${env.SUMMARY_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: env.SUMMARY_MODEL || 'gpt-4o-mini', temperature: 0.2, max_tokens: max, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
+  if (!r.ok) throw new Error(`assistant ${r.status}`);
+  return (await r.json()).choices?.[0]?.message?.content?.trim() || '';
+}
+
+// ---- built-in fallbacks ----
+const sentences = (t) => String(t).replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter((s) => s.length > 20 && s.length < 400);
+function ruleSummary(text) {
+  const body = String(text).split(/\n(?:-- ?\n|On .{5,80} wrote:|From: )/)[0];
+  const ss = sentences(body);
+  const score = (s) => (/\?/.test(s) ? 3 : 0) + (/\b(please|could you|can you|need|deadline|by (mon|tue|wed|thu|fri|sat|sun|tomorrow|today|end of)|asap|urgent|confirm|approve)\b/i.test(s) ? 3 : 0)
+    + (/\b\d{1,2}(:\d{2})?\s?(am|pm)\b|\b\d{1,2} (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(s) ? 2 : 0) + (/\b(AED|USD|\$|€|£)\s?\d/.test(s) ? 2 : 0);
+  const top = ss.map((s, i) => ({ s, i, k: score(s) + (i === 0 ? 1 : 0) })).sort((a, b) => b.k - a.k).slice(0, 3).sort((a, b) => a.i - b.i);
+  const asks = ss.filter((s) => /\?|\b(please|could you|can you)\b/i.test(s)).slice(0, 3);
+  return { points: top.map((x) => x.s), asks };
+}
+const QUICK = ['Thanks, I have received this and will reply shortly.', 'Thanks! That works for me.', 'Could we discuss this on a quick call?'];
+
+export async function summarizeMail(m) {
+  if (enabled()) {
+    try {
+      const out = await chat('You help a busy professional read email. Reply in the language of the email. Return JSON only: {"points":[up to 3 short bullet strings],"asks":[what the sender wants from the reader, up to 3],"replies":[3 short reply options, one sentence each]}',
+        `From: ${m.from?.name} <${m.from?.email}>\nSubject: ${m.subject}\n\n${String(m.text).slice(0, 12000)}`, 400);
+      const p = JSON.parse(out.replace(/^```json|```$/g, '').trim());
+      return { ai: true, points: (p.points || []).slice(0, 3), asks: (p.asks || []).slice(0, 3), replies: (p.replies || QUICK).slice(0, 3) };
+    } catch (e) { console.warn(e.message); }
+  }
+  return { ai: false, ...ruleSummary(m.text), replies: QUICK };
+}
+export async function draft({ instruction, original, from, subject, me }) {
+  if (!enabled()) return null;
+  return chat('You write clear, friendly, professional emails. Return only the email body text, no subject line, signed with the sender first name.',
+    `Sender: ${me}\n${original ? `Replying to ${from} about "${subject}":\n${String(original).slice(0, 8000)}\n\n` : ''}What to write: ${String(instruction).slice(0, 2000)}`, 600);
+}
+export async function askMeeting({ title, transcript, question }) {
+  if (enabled()) return chat('Answer questions about a meeting using only its transcript. Be brief. If the transcript does not say, say so. Answer in the language of the question.',
+    `Meeting: ${title}\nTranscript:\n${String(transcript).slice(0, 60000)}\n\nQuestion: ${String(question).slice(0, 500)}`, 400);
+  const words = String(question).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || [];
+  const lines = String(transcript).split(/\n+/).map((l) => ({ l, k: words.filter((w) => l.toLowerCase().includes(w)).length })).filter((x) => x.k).sort((a, b) => b.k - a.k).slice(0, 4);
+  return lines.length ? `Parts of the meeting that mention this:\n${lines.map((x) => `• ${x.l.trim()}`).join('\n')}` : 'I could not find that in the transcript.';
+}

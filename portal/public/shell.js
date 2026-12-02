@@ -1,0 +1,129 @@
+// Shared frame for Mail, Calendar, Files and Recordings: icons, top bar, app rail, company look, account menu, helpers.
+// Pages put their content in <main id="page"> and use window.GH once GH.ready resolves. Built with DOM calls only.
+(() => {
+  const P = {
+    home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+    mail: 'M3 7l8.1 5.6a1.6 1.6 0 0 0 1.8 0L21 7M5.5 4.5h13a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3z',
+    chat: 'M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z',
+    meet: 'M2.5 8.5A2.5 2.5 0 0 1 5 6h8a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 13 18H5a2.5 2.5 0 0 1-2.5-2.5zM15.5 10.5l6-3v9l-6-3',
+    cal: 'M6 4.5h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-10a3 3 0 0 1 3-3zM3 9.5h18M8 2.5v4M16 2.5v4',
+    files: 'M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2h7.4A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z',
+    rec: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM12 21.5a9.5 9.5 0 1 0 0-19 9.5 9.5 0 0 0 0 19z',
+    people: 'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 19.5c.6-3 3-4.5 6-4.5s5.4 1.5 6 4.5M16 4.8a3.3 3.3 0 0 1 0 6.4M18 15.2c1.6.6 2.6 2 3 4.3',
+    tasks: 'M9 11l3 3 8-8M20 12v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h9',
+    gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 20.9 10H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+    search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5',
+    spark: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
+    pen: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+    moon: 'M21 14.5A8.5 8.5 0 0 1 9.5 3a.6.6 0 0 0-.8-.7A10 10 0 1 0 21.7 15.3a.6.6 0 0 0-.7-.8Z',
+    out: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+    user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6',
+    plus: 'M12 5v14M5 12h14', x: 'M6 6l12 12M18 6 6 18', check: 'M5 12.5l4.5 4.5L19 7',
+    inbox: 'M3 13h5l1.5 3h5L16 13h5M5.5 4.5h13L21 13v5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18v-5z',
+    send: 'M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5z', star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8L3.5 9.7l5.9-.9z',
+    draft: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4',
+    trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
+    archive: 'M3.5 4.5h17v4h-17zM5 8.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5M10 12.5h4',
+    junk: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9.5 9.5l5 5M14.5 9.5l-5 5',
+    clip: 'M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l8-8',
+    reply: 'M9 14 4 9l5-5M4 9h10.5A5.5 5.5 0 0 1 20 14.5V20', replyall: 'M7 14 2 9l5-5M12 14 7 9l5-5M7 9h9a5 5 0 0 1 5 5v6',
+    fwd: 'M15 14l5-5-5-5M20 9H9.5A5.5 5.5 0 0 0 4 14.5V20', back: 'M15 18l-6-6 6-6', next: 'M9 18l6-6-6-6',
+    dots: 'M5 12h.01M12 12h.01M19 12h.01', folder: 'M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2h7.4A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z',
+    upload: 'M12 16V4M7 9l5-5 5 5M4 16v2.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V16', download: 'M12 4v12M7 11l5 5 5-5M4 16v2.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V16',
+    link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1',
+    play: 'M7 4.5v15l12-7.5z', clock: 'M12 21.5a9.5 9.5 0 1 0 0-19 9.5 9.5 0 0 0 0 19zM12 7v5l3 2', refresh: 'M20 11a8 8 0 0 0-14.8-4M4 4v4h4M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4',
+    flag: 'M5 21V4M5 4h11l-2 4 2 4H5', image: 'M5 3.5h14A1.5 1.5 0 0 1 20.5 5v14a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM20.5 15l-5-5L5 20.5',
+    edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', copy: 'M9 9h10v12H9zM5 15V3h10', pin: 'M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+    bell: 'M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20.5a2 2 0 0 0 4 0', share: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+    lock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11', menu: 'M4 7h16M4 12h16M4 17h16'
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+  const ico = (name, cls) => { const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); if (cls) s.setAttribute('class', cls);
+    const p = document.createElementNS(NS, 'path'); p.setAttribute('d', P[name] || P.dots); s.appendChild(p); return s; };
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls;
+    for (const k of kids) if (k != null && k !== false) e.append(k instanceof Node ? k : String(k)); return e; };
+  const btn = (cls, icon, label, on, title) => { const b = el('button', cls); b.type = 'button'; if (icon) b.append(ico(icon)); if (label) b.append(label);
+    if (title || (!label && icon)) { b.title = title || icon; b.setAttribute('aria-label', title || icon); } if (on) b.onclick = on; return b; };
+  const COLORS = ['#3b6ff0', '#14a89c', '#e8475d', '#8a5cf0', '#f28a26', '#2492e6', '#c5386f', '#2fb35a'];
+  const colorFor = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+  const initials = (n) => String(n || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+  const av = (name, key, size) => { const a = el('span', 'av', initials(name)); a.style.background = colorFor(key || name); if (size) { a.style.width = a.style.height = size + 'px'; } return a; };
+  const hm = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const when = (t) => { const d = new Date(t), now = new Date(); if (d.toDateString() === now.toDateString()) return hm(t);
+    if (now - d < 6 * 864e5 && now >= d) return d.toLocaleDateString([], { weekday: 'short' }); return d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }); };
+  const size = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : b > 0 ? `${Math.max(1, Math.round(b / 1e3))} KB` : '0 KB';
+  function toast(m, ms = 3500) { let t = $('toast'); if (!t) { t = el('div', 'toast'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+    t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); }
+  async function api(path, { method = 'GET', body, raw } = {}) {
+    const r = await fetch(path, { method, credentials: 'same-origin', headers: { ...(method !== 'GET' ? { 'x-gh': '1' } : {}), ...(body && !raw ? { 'Content-Type': 'application/json' } : {}) },
+      body: raw ? body : body ? JSON.stringify(body) : undefined });
+    if (r.status === 401) { location.href = `/auth/login?back=${encodeURIComponent(location.pathname + location.search)}`; throw new Error('Signing in again'); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Something went wrong');
+    return j;
+  }
+  // modal: GH.modal(title, bodyNode, [buttons]) -> close()
+  function modal(title, body, buttons = [], wide) {
+    const bg = el('div', 'modal'); const box = el('div', 'modal__box panel' + (wide ? ' modal__box--wide' : '')); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    const close = () => { bg.remove(); document.removeEventListener('keydown', esc); };
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    const head = el('div', 'modal__h', el('h2', null, title)); head.append(btn('iconbtn', 'x', null, close, 'Close'));
+    const foot = el('div', 'modal__f', ...buttons);
+    box.append(head, body, ...(buttons.length ? [foot] : [])); bg.append(box); bg.onclick = (e) => { if (e.target === bg) close(); };
+    document.body.append(bg); document.addEventListener('keydown', esc);
+    setTimeout(() => box.querySelector('input,textarea,select,button.btn--pri')?.focus(), 30);
+    return close;
+  }
+  const field = (label, input, hint) => { const f = el('label', 'field', el('span', null, label), input); if (hint) f.append(el('small', 'dim', hint)); return f; };
+  const input = (attrs = {}) => { const i = el(attrs.tag || 'input'); for (const [k, v] of Object.entries(attrs)) if (k !== 'tag') i[k] = v; return i; };
+
+  // ----- frame -----
+  const app = document.body.dataset.app;
+  const RAIL = [['home', 'Home', '/'], ['mail', 'Mail', '/mail'], ['chat', 'Chat', 'chat'], ['meet', 'Meet', 'meet'], ['cal', 'Calendar', '/calendar'], ['files', 'Files', '/files'], ['rec', 'Recordings', '/recordings'], ['people', 'People', 'contacts']];
+  const page = $('page');
+  const top = el('header', 'top');
+  const mark = el('span', 'brand__mark'); const logo = el('img'); logo.src = '/logo.svg'; logo.alt = ''; logo.width = 18; logo.height = 18; mark.append(logo);
+  const bname = el('span', null, 'GlobalHostia ', el('span', 'dim', 'Workspace'));
+  const brand = el('a', 'brand', mark, bname); brand.href = '/';
+  const search = el('form', 'search'); search.setAttribute('role', 'search');
+  const q = el('input'); q.id = 'q'; q.placeholder = page.dataset.search || 'Search'; q.autocomplete = 'off'; q.setAttribute('aria-label', 'Search');
+  search.append(ico('search'), q, el('kbd', null, '/'));
+  const theme = btn('iconbtn', 'moon', null, () => { const r = document.documentElement, t = r.dataset.theme === 'dark' ? 'light' : 'dark'; r.dataset.theme = t; try { localStorage.setItem('gh-theme', t); } catch {} }, 'Light / dark');
+  const meBtn = el('button', 'avatar'); meBtn.type = 'button'; meBtn.setAttribute('aria-label', 'Account'); meBtn.setAttribute('aria-haspopup', 'menu');
+  const menu = el('div', 'menu'); menu.hidden = true; menu.setAttribute('role', 'menu');
+  const meWrap = el('div', 'me', meBtn, menu);
+  meBtn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
+  document.addEventListener('click', () => { menu.hidden = true; });
+  top.append(brand, search, el('div', 'top__r', theme, meWrap));
+  const rail = el('nav', 'rail'); rail.setAttribute('aria-label', 'Apps');
+  const railLinks = {};
+  for (const [icon, label, href] of RAIL) {
+    const a = el('a', icon === app ? 'on' : '', ico(icon), label); a.href = href.startsWith('/') ? href : '#'; a.dataset.key = href;
+    if (icon === app) a.setAttribute('aria-current', 'page'); railLinks[icon] = a; rail.append(a);
+  }
+  rail.append(el('span', 'grow'));
+  const set = el('a', '', ico('gear'), 'Settings'); set.href = '#'; set.dataset.key = 'settings'; rail.append(set);
+  const shell = el('div', 'shell', rail); page.before(top); page.before(shell); shell.append(page);
+  document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable) { e.preventDefault(); q.focus(); } });
+
+  function mix(hex, to, t) { const n = (h) => parseInt(h, 16); const c = [1, 3, 5].map((i) => n(hex.slice(i, i + 2))), d = [1, 3, 5].map((i) => n(to.slice(i, i + 2)));
+    return '#' + c.map((v, i) => Math.round(v + (d[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+  const ready = api('/api/me').then((me) => {
+    const b = me.brand;
+    if (b?.name) { bname.replaceChildren(`${b.name} `, el('span', 'dim', 'Workspace')); document.title = document.title.replace(/GlobalHostia Workspace/, `${b.name} Workspace`); }
+    if (b?.logo) { logo.src = b.logo; mark.classList.add('has-logo'); }
+    if (/^#[0-9a-f]{6}$/i.test(b?.color || '')) { const r = document.documentElement.style;
+      r.setProperty('--violet', b.color); r.setProperty('--violet-2', mix(b.color, '#ffffff', .25)); r.setProperty('--soft', mix(b.color, '#ffffff', .9)); r.setProperty('--soft-ink', mix(b.color, '#000000', .15)); }
+    rail.querySelectorAll('a[data-key]').forEach((a) => { const k = a.dataset.key; if (!k.startsWith('/') && me.links[k]) a.href = me.links[k]; });
+    meBtn.textContent = initials(me.user.name);
+    const mi = (icon, label, href) => { const a = el('a', null, ico(icon), label); a.href = href; a.setAttribute('role', 'menuitem'); return a; };
+    menu.append(el('div', 'menu__h', el('b', null, me.user.name), el('span', null, me.user.email)), mi('user', 'Account and password', me.links.account), mi('gear', 'Settings', me.links.settings));
+    if (me.user.role !== 'user') menu.append(mi('people', 'Company admin', '/admin'));
+    const classic = me.links[{ mail: 'classicMail', cal: 'classicCalendar', files: 'classicFiles' }[app]];
+    if (classic) menu.append(mi('next', 'Open the classic view', classic));
+    menu.append(mi('out', 'Sign out', '/auth/logout'), el('div', 'menu__f', 'Powered by GlobalHostia'));
+    return me;
+  });
+  window.GH = { $, el, ico, btn, api, toast, modal, field, input, av, colorFor, initials, hm, when, size, ready, q, search, railLinks };
+})();

@@ -1,0 +1,232 @@
+// Mail, Calendar, Files and Recordings for the portal's own pages. Everything goes through the workspace app (Nextcloud)
+// with the signed-in person's token, so people only ever see their own data. Recordings are read from the shared recordings volume.
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { nc, enc, tag, unxml, NC_URL, calendars } from './nextcloud.js';
+
+class Http extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const bad = (m) => new Http(400, m);
+const j = async (r) => { const t = await r.text(); try { return JSON.parse(t); } catch { return null; } };
+const json = (method, body) => ({ method, body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
+const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i;
+
+// ================= MAIL =================
+async function account(t) {
+  const acc = await j(await nc(t, '/apps/mail/api/accounts'));
+  if (!Array.isArray(acc) || !acc.length) return null;
+  return acc[0];
+}
+const ROLE_ORDER = ['inbox', 'flagged', 'drafts', 'sent', 'archive', 'junk', 'trash'];
+export async function boxes(t) {
+  const a = await account(t);
+  if (!a) return { connected: false };
+  const id = a.accountId ?? a.id;
+  const d = await j(await nc(t, `/apps/mail/api/mailboxes?accountId=${enc(id)}`));
+  const list = (d?.mailboxes || d || []).map((b) => ({ id: b.databaseId ?? b.id, name: b.displayName || b.name, path: b.name,
+    role: b.specialRole || (/^inbox$/i.test(b.name) ? 'inbox' : ''), unread: Number(b.unread || 0), total: Number(b.total || 0) }));
+  list.sort((x, y) => (ROLE_ORDER.indexOf(x.role) + 1 || 99) - (ROLE_ORDER.indexOf(y.role) + 1 || 99) || x.name.localeCompare(y.name));
+  return { connected: true, accountId: id, email: a.emailAddress, name: a.name, boxes: list };
+}
+const who = (a) => (a || []).map((x) => ({ name: x.label || x.email, email: x.email || '' }));
+const slim = (m) => ({ id: m.databaseId ?? m.id, subject: m.subject || '(no subject)', from: who(m.from)[0] || { name: 'Unknown', email: '' },
+  to: who(m.to), date: (m.dateInt || 0) * 1000, unread: !m.flags?.seen, flagged: !!m.flags?.flagged, important: !!m.flags?.important,
+  answered: !!m.flags?.answered, attachments: !!m.flags?.hasAttachments, preview: String(m.previewText || m.summary || '').slice(0, 180), thread: m.threadRootId || '' });
+export async function messages(t, box, { cursor, q, limit = 40 } = {}) {
+  if (!/^\d+$/.test(String(box))) throw bad('Pick a folder');
+  const p = new URLSearchParams({ mailboxId: box, limit: String(Math.min(60, limit)) });
+  if (/^\d+$/.test(String(cursor || ''))) p.set('cursor', cursor);
+  if (q) p.set('filter', clean(q, 120));
+  const d = await j(await nc(t, `/apps/mail/api/messages?${p}`));
+  const arr = Array.isArray(d) ? d : (d?.messages || []);
+  return { messages: arr.map(slim), next: arr.length ? arr[arr.length - 1].dateInt : null };
+}
+const strip = (html) => String(html || '').replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n')
+  .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+  .replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
+export async function message(t, id) {
+  if (!/^\d+$/.test(String(id))) throw bad('Bad message');
+  const m = await j(await nc(t, `/apps/mail/api/messages/${id}/body`));
+  if (!m) throw new Http(404, 'Message not found');
+  let html = '';
+  if (m.hasHtmlBody) {
+    try { html = await (await nc(t, `/apps/mail/api/messages/${id}/html?plain=true`, { headers: { Accept: 'text/html' } })).text(); } catch {}
+    html = html.replace(/<script[\s\S]*?<\/script>/gi, '');
+  }
+  const text = m.hasHtmlBody ? strip(html || m.body) : String(m.body || '');
+  return { ...slim(m), cc: who(m.cc), bcc: who(m.bcc), replyTo: who(m.replyTo), messageId: m.messageId || '', mailboxId: m.mailboxId,
+    html, text: text.slice(0, 200_000), attachments: (m.attachments || []).map((a) => ({ id: a.id, name: a.fileName || 'attachment', size: a.size || 0, mime: a.mime || '' })) };
+}
+export async function attachment(t, id, aid) {
+  if (!/^\d+$/.test(String(id)) || !/^[\w.-]{1,40}$/.test(String(aid))) throw bad('Bad attachment');
+  return nc(t, `/apps/mail/api/messages/${id}/attachment/${enc(aid)}`, { headers: { Accept: '*/*' }, timeout: 60_000 });
+}
+export async function flag(t, id, flags) {
+  if (!/^\d+$/.test(String(id))) throw bad('Bad message');
+  const f = {}; for (const k of ['seen', 'flagged', 'important']) if (k in flags) f[k] = !!flags[k];
+  await nc(t, `/apps/mail/api/messages/${id}/flags`, json('PUT', { flags: f }));
+  return { ok: true };
+}
+export async function move(t, id, dest) {
+  if (!/^\d+$/.test(String(id)) || !/^\d+$/.test(String(dest))) throw bad('Bad folder');
+  await nc(t, `/apps/mail/api/messages/${id}/move`, json('POST', { destFolderId: Number(dest) }));
+  return { ok: true };
+}
+export async function remove(t, id) {
+  if (!/^\d+$/.test(String(id))) throw bad('Bad message');
+  await nc(t, `/apps/mail/api/messages/${id}`, { method: 'DELETE' });
+  return { ok: true };
+}
+const addrs = (v) => String(v || '').split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean).map((s) => {
+  const m = /^(.*?)<([^>]+)>$/.exec(s); const email = (m ? m[2] : s).trim(), label = (m ? m[1] : '').replace(/"/g, '').trim() || email;
+  if (!EMAIL.test(email)) throw bad(`"${s.slice(0, 60)}" is not an email address`);
+  return { label, email };
+});
+export async function send(t, body) {
+  const a = await account(t); if (!a) throw bad('Add your mailbox in Mail first');
+  const to = addrs(body.to), cc = addrs(body.cc), bcc = addrs(body.bcc);
+  if (!to.length) throw bad('Add at least one recipient');
+  const text = clean(body.text, 500_000), subject = clean(body.subject, 300).replace(/[\r\n]/g, ' ');
+  const html = text.split(/\n{2,}/).map((p) => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')}</p>`).join('');
+  const sendAt = Number(body.sendAt) > Date.now() + 60_000 ? Math.floor(Number(body.sendAt) / 1000) : null;
+  const ob = await j(await nc(t, '/apps/mail/api/outbox', json('POST', { accountId: a.accountId ?? a.id, subject, bodyPlain: text, bodyHtml: html, editorBody: html,
+    isHtml: true, smimeSign: false, smimeEncrypt: false, to, cc, bcc, attachments: [], inReplyToMessageId: clean(body.inReplyTo, 500) || null, sendAt, requestMdn: false, isPgpMime: false })));
+  const oid = ob?.data?.id ?? ob?.id;
+  if (!oid) throw new Http(502, 'Mail could not queue the message');
+  if (!sendAt) await nc(t, `/apps/mail/api/outbox/${oid}`, { method: 'POST' });
+  return { ok: true, scheduled: !!sendAt };
+}
+
+// ================= CALENDAR =================
+const icsText = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+const fold = (l) => { const out = []; let s = l; while (s.length > 74) { out.push(s.slice(0, 74)); s = ' ' + s.slice(74); } out.push(s); return out.join('\r\n'); };
+export function ics({ uid, title, start, end, allDay, location, description, organizer, attendees = [], alarmMin = 10, method }) {
+  const d = (ms) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, '');
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GlobalHostia//Workspace//EN', 'CALSCALE:GREGORIAN', ...(method ? [`METHOD:${method}`] : []), 'BEGIN:VEVENT',
+    `UID:${uid}`, `DTSTAMP:${stamp(Date.now())}`,
+    allDay ? `DTSTART;VALUE=DATE:${d(start)}` : `DTSTART:${stamp(start)}`, allDay ? `DTEND;VALUE=DATE:${d(Math.max(end, start + 864e5))}` : `DTEND:${stamp(end)}`,
+    `SUMMARY:${icsText(title)}`];
+  if (location) L.push(`LOCATION:${icsText(location)}`);
+  if (description) L.push(`DESCRIPTION:${icsText(description)}`);
+  if (organizer?.email) L.push(`ORGANIZER;CN=${icsText(organizer.name || organizer.email)}:mailto:${organizer.email}`);
+  for (const a of attendees) L.push(`ATTENDEE;CN=${icsText(a)};CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${a}`);
+  if (alarmMin >= 0) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Reminder', `TRIGGER:-PT${Math.round(alarmMin)}M`, 'END:VALARM');
+  L.push('END:VEVENT', 'END:VCALENDAR');
+  return L.map(fold).join('\r\n') + '\r\n';
+}
+export async function createEvent(t, user, body) {
+  const title = clean(body.title, 200).trim(); if (!title) throw bad('Add a title');
+  const start = Number(body.start), end = Number(body.end) || start + 3600_000;
+  if (!(start > 0) || end <= start) throw bad('Check the start and end time');
+  const attendees = [...new Set(String(body.attendees || '').split(/[\s,;]+/).map((s) => s.toLowerCase()).filter(Boolean))].slice(0, 100);
+  for (const a of attendees) if (!EMAIL.test(a)) throw bad(`"${a}" is not an email address`);
+  const cals = await calendars(t, user.id);
+  const cal = cals.find((c) => c.href === body.calendar) || cals.find((c) => /\/personal\/?$/.test(c.href)) || cals[0];
+  if (!cal) throw bad('No calendar to save to');
+  const uid = `${randomUUID()}@globalhostia`;
+  const data = ics({ uid, title, start, end, allDay: !!body.allDay, location: clean(body.location, 300), description: clean(body.description, 5000),
+    organizer: attendees.length ? { name: user.name, email: user.email } : null, attendees: attendees.filter((a) => a !== user.email.toLowerCase()), alarmMin: Number(body.alarm ?? 10) });
+  await nc(t, `${cal.href.replace(/\/?$/, '/')}${enc(uid.split('@')[0])}.ics`, { method: 'PUT', body: data, headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' } });
+  return { ok: true, invited: attendees.length };
+}
+export async function deleteEvent(t, user, href) {
+  href = String(href || '');
+  if (!href.startsWith(`/remote.php/dav/calendars/${enc(user.id)}/`) || !/\.ics$/.test(href) || href.includes('..')) throw bad('Bad event');
+  await nc(t, href, { method: 'DELETE' });
+  return { ok: true };
+}
+
+// ================= FILES =================
+const safePath = (p) => {
+  const s = '/' + String(p || '').split('/').filter((x) => x && x !== '.' && x !== '..').join('/');
+  if (s.length > 1000 || /[\u0000-\u001f]/.test(s)) throw bad('Bad path');
+  return s;
+};
+const davPath = (uid, p) => `/remote.php/dav/files/${enc(uid)}${safePath(p).split('/').map(enc).join('/')}`;
+const PROPS = '<d:displayname/><d:getlastmodified/><d:getcontentlength/><d:getcontenttype/><d:resourcetype/><oc:fileid/><oc:size/><oc:favorite/><oc:share-types/>';
+function entries(xml, uid) {
+  return tag(xml, 'response').map((r) => {
+    const href = unxml(tag(r, 'href')[0] || '');
+    const path = decodeURIComponent(href.replace(new RegExp(`^.*?/files/${uid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), '')).replace(/\/$/, '') || '/';
+    const dir = /<(?:[a-z0-9]+:)?collection\s*\/>/i.test(r);
+    return { path, name: path.split('/').pop() || 'Files', dir, size: Number(tag(r, 'size')[0] || tag(r, 'getcontentlength')[0] || 0),
+      modified: Date.parse(unxml(tag(r, 'getlastmodified')[0])) || 0, type: unxml(tag(r, 'getcontenttype')[0] || ''), id: tag(r, 'fileid')[0] || '',
+      favorite: tag(r, 'favorite')[0] === '1', shared: /share-type/.test(tag(r, 'share-types')[0] || '') };
+  });
+}
+export async function list(t, uid, p) {
+  const r = await nc(t, davPath(uid, p), { method: 'PROPFIND', headers: { Depth: '1', 'Content-Type': 'application/xml' },
+    body: `<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop>${PROPS}</d:prop></d:propfind>` });
+  const all = entries(await r.text(), uid), here = safePath(p);
+  return { path: here, items: all.filter((e) => e.path !== here && e.path !== here.replace(/\/$/, '')).sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name)) };
+}
+export async function search(t, uid, q) {
+  q = clean(q, 80).replace(/[%_<>&]/g, '');
+  if (!q) return { items: [] };
+  const body = `<?xml version="1.0" encoding="UTF-8"?><d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:basicsearch>
+<d:select><d:prop>${PROPS}</d:prop></d:select><d:from><d:scope><d:href>/files/${enc(uid)}</d:href><d:depth>infinity</d:depth></d:scope></d:from>
+<d:where><d:like><d:prop><d:displayname/></d:prop><d:literal>%${q}%</d:literal></d:like></d:where>
+<d:orderby><d:order><d:prop><d:getlastmodified/></d:prop><d:descending/></d:order></d:orderby><d:limit><d:nresults>60</d:nresults></d:limit></d:basicsearch></d:searchrequest>`;
+  const r = await nc(t, '/remote.php/dav/', { method: 'SEARCH', headers: { 'Content-Type': 'text/xml' }, body });
+  return { items: entries(await r.text(), uid) };
+}
+export const download = (t, uid, p) => nc(t, davPath(uid, p), { headers: { Accept: '*/*' }, timeout: 300_000 });
+export const upload = (t, uid, p, stream, len) => nc(t, davPath(uid, p), { method: 'PUT', body: stream, duplex: 'half', timeout: 900_000,
+  headers: { 'Content-Type': 'application/octet-stream', ...(len ? { 'Content-Length': String(len) } : {}) } });
+export async function mkdir(t, uid, p) { await nc(t, davPath(uid, p), { method: 'MKCOL' }); return { ok: true }; }
+export async function del(t, uid, p) { if (safePath(p) === '/') throw bad('Bad path'); await nc(t, davPath(uid, p), { method: 'DELETE' }); return { ok: true }; }
+export async function rename(t, uid, from, to) {
+  if (safePath(from) === '/') throw bad('Bad path');
+  await nc(t, davPath(uid, from), { method: 'MOVE', headers: { Destination: NC_URL + davPath(uid, to), Overwrite: 'F' } });
+  return { ok: true };
+}
+const OCS = '/ocs/v2.php/apps/files_sharing/api/v1/shares';
+const shareView = (s) => ({ id: s.id, path: s.path, name: String(s.path || '').split('/').pop(), type: Number(s.share_type), url: s.url || '', with: s.share_with_displayname || s.share_with || '',
+  expires: s.expiration ? Date.parse(s.expiration) : null, password: !!s.password, canEdit: (Number(s.permissions) & 2) === 2, by: s.displayname_owner || '', dir: s.item_type === 'folder' });
+export async function share(t, body) {
+  const p = new URLSearchParams({ path: safePath(body.path) });
+  const email = String(body.email || '').trim().toLowerCase();
+  if (email) { if (!EMAIL.test(email)) throw bad('Enter an email address'); p.set('shareType', '4'); p.set('shareWith', email); }
+  else p.set('shareType', '3');
+  p.set('permissions', body.edit ? (body.dir ? '15' : '3') : '1');
+  if (body.expires && /^\d{4}-\d{2}-\d{2}$/.test(body.expires)) p.set('expireDate', body.expires);
+  if (body.password) p.set('password', clean(body.password, 128));
+  const r = await j(await nc(t, `${OCS}?format=json`, { method: 'POST', body: p.toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }).catch(async (e) => { throw bad(/400|403/.test(e.message) ? 'That share is not allowed (check the password rules or the date)' : e.message); }));
+  return shareView(r?.ocs?.data || {});
+}
+export async function shares(t) {
+  const [mine, withMe] = await Promise.all([j(await nc(t, `${OCS}?format=json`)), j(await nc(t, `${OCS}?format=json&shared_with_me=true`))]);
+  return { mine: (mine?.ocs?.data || []).map(shareView), withMe: (withMe?.ocs?.data || []).map(shareView) };
+}
+export async function unshare(t, id) { if (!/^\d+$/.test(String(id))) throw bad('Bad share'); await nc(t, `${OCS}/${id}?format=json`, { method: 'DELETE' }); return { ok: true }; }
+
+// ================= RECORDINGS =================
+const REC = process.env.RECORDINGS_DIR || '/recordings';
+const RFILE = /^[\w.-]{3,160}\.mp4$/;
+async function meta(file) {
+  for (const f of [`${file}.json`, `${file.replace(/\.mp4$/, '')}.json`]) { try { return JSON.parse(await readFile(`${REC}/${f}`, 'utf8')); } catch {} }
+  return null;
+}
+const readOpt = (f) => readFile(`${REC}/${f}`, 'utf8').catch(() => '');
+export async function recordings(email) {
+  email = String(email).toLowerCase();
+  let names = []; try { names = (await readdir(REC)).filter((n) => RFILE.test(n)); } catch { return []; }
+  const out = [];
+  for (const n of names) {
+    const m = await meta(n); if (!m || !(m.emails || []).map((x) => String(x).toLowerCase()).includes(email)) continue;
+    const s = await stat(`${REC}/${n}`).catch(() => null); if (!s) continue;
+    const done = !!(await stat(`${REC}/${n}.done`).catch(() => null)) || !!(await readOpt(`${n.replace(/\.mp4$/, '')}.txt`) || await readOpt(`${n}.txt`));
+    out.push({ file: n, title: m.title || m.room || 'Meeting', room: m.room || '', at: s.mtimeMs, size: s.size, people: (m.emails || []).length, ready: done });
+  }
+  return out.sort((a, b) => b.at - a.at);
+}
+export async function recording(email, file) {
+  if (!RFILE.test(file)) throw bad('Bad recording');
+  const m = await meta(file);
+  if (!m || !(m.emails || []).map((x) => String(x).toLowerCase()).includes(String(email).toLowerCase())) throw new Http(404, 'Recording not found');
+  const base = file.replace(/\.mp4$/, '');
+  const pick = async (ext) => (await readOpt(`${file}${ext}`)) || (await readOpt(`${base}${ext}`));
+  return { file, title: m.title || m.room || 'Meeting', emails: m.emails || [], transcript: await pick('.txt'), vtt: await pick('.vtt'), summary: await pick('.summary.md') };
+}
+export const recordingPath = (file) => { if (!RFILE.test(file)) throw bad('Bad recording'); return `${REC}/${file}`; };

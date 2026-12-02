@@ -169,10 +169,13 @@ services:
       DKIM_SELECTORS: "${DKIM_SELECTORS:-}"                       # optional, e.g. 202501r,202501e (mail admin → Domains → DKIM)
       STALWART_ADMIN_PASSWORD: "${STALWART_ADMIN_PASSWORD}"
       PORTAL_SUPER_ADMINS: "${PORTAL_SUPER_ADMINS}"               # GlobalHostia staff emails, comma separated
+      SUMMARY_API_URL: "${SUMMARY_API_URL}"                       # optional assistant (same as the transcriber): mail summaries, drafts, ask a meeting
+      SUMMARY_API_KEY: "${SUMMARY_API_KEY}"
+      SUMMARY_MODEL: "${SUMMARY_MODEL}"
     ports: ["127.0.0.1:${PORTAL_PORT:-3010}:3000"]   # for a host nginx; Caddy reaches it on the internal network
     depends_on: [nextcloud, keycloak]
-    volumes: [portal_data:/data]                   # company brands and logos
-    mem_limit: 192m
+    volumes: [portal_data:/data, recordings:/recordings:ro]   # company brands and logos; meeting recordings (read only)
+    mem_limit: 256m
 
   transcriber:                          # recording -> transcript -> AI summary -> email
     <<: *restart

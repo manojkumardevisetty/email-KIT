@@ -7,6 +7,10 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import * as NC from './nextcloud.js';
 import * as Brands from './brands.js';
 import * as Admin from './admin.js';
+import * as W from './work.js';
+import * as AI from './ai.js';
+import { createReadStream, statSync } from 'node:fs';
+import { Readable } from 'node:stream';
 
 const env = process.env;
 const BASE = env.BASE_DOMAIN;
@@ -17,8 +21,10 @@ if (!BASE || !env.OIDC_CLIENT_SECRET || !SECRET || SECRET.length < 32) {
   console.error('BASE_DOMAIN, OIDC_CLIENT_SECRET and PORTAL_SESSION_SECRET (32+ chars) are required'); process.exit(1);
 }
 const LINKS = {
-  mail: `https://workspace.${BASE}/apps/mail/`, chat: `https://workspace.${BASE}/apps/spreed/`, meet: `https://meet.${BASE}/`,
-  calendar: `https://workspace.${BASE}/apps/calendar/`, files: `https://workspace.${BASE}/apps/files/`, contacts: `https://workspace.${BASE}/apps/contacts/`,
+  mail: '/mail', calendar: '/calendar', files: '/files', recordings: '/recordings',
+  classicMail: `https://workspace.${BASE}/apps/mail/`, classicCalendar: `https://workspace.${BASE}/apps/calendar/`, classicFiles: `https://workspace.${BASE}/apps/files/`,
+  chat: `https://workspace.${BASE}/apps/spreed/`, meet: `https://meet.${BASE}/`,
+  contacts: `https://workspace.${BASE}/apps/contacts/`,
   tasks: `https://workspace.${BASE}/apps/deck/`, settings: `https://workspace.${BASE}/settings/user`, account: `https://id.${BASE}/realms/workspace/account/`
 };
 
@@ -73,7 +79,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', 'loopback, uniquelocal');
 app.use((_req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" });
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" });
   next();
 });
 
@@ -161,6 +167,112 @@ function briefing({ mail, events, now }) {
   return out.slice(0, 3);
 }
 
+// ---------- who am I (shared by every page) ----------
+async function me(req) {
+  const user = req.s.user, email = String(user.email || '').toLowerCase();
+  const brand = (await Brands.byEmail(email)) || (await Brands.byHost(req.hostname));
+  const role = SUPERS.includes(email) ? 'super' : (brand?.admins || []).includes(email) ? 'admin' : 'user';
+  return { user: { ...user, role }, brand: Brands.publicView(brand, ''), links: LINKS, assistant: AI.enabled() };
+}
+app.get('/api/me', async (req, res) => res.set('Cache-Control', 'no-store').json(await me(req)));
+
+// ---------- mail, calendar, files, recordings ----------
+app.use('/api/w', (req, res, next) => (req.method !== 'GET' && req.method !== 'HEAD' && req.get('x-gh') !== '1') ? res.status(403).json({ error: 'Bad request' }) : next());
+const W_ = (fn) => async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json(await fn(req.s.tokens.access_token, req)); }
+  catch (e) { if (!e.status) console.warn('work', req.method, req.path, e.message);
+    res.status(e.status || 502).json({ error: e.status ? e.message : 'The workspace did not answer. Try again in a moment.' }); }
+};
+const jsonBody = express.json({ limit: '1mb' });
+const uid = (req) => req.s.user.id;
+// mail
+app.get('/api/w/mail/boxes', W_((t) => W.boxes(t)));
+app.get('/api/w/mail/messages', W_((t, r) => W.messages(t, r.query.box, { cursor: r.query.cursor, q: r.query.q })));
+app.get('/api/w/mail/message/:id', W_((t, r) => W.message(t, r.params.id)));
+app.get('/api/w/mail/message/:id/view', async (req, res) => {           // the email itself, shown in a locked-down frame (no scripts, remote images only on request)
+  try {
+    const m = await W.message(req.s.tokens.access_token, req.params.id);
+    const imgs = req.query.img === '1' ? 'https: data: cid:' : 'data:';
+    const css = '<style>html{font:14px/1.55 Inter,system-ui,sans-serif;color:#1d2030;background:#fff;word-wrap:break-word}body{margin:0;padding:4px 2px}img{max-width:100%;height:auto}pre{white-space:pre-wrap}a{color:#5b34d0}blockquote{margin:0 0 0 6px;padding-left:10px;border-left:3px solid #ddd;color:#555}</style>';
+    const html = m.html ? m.html : `<pre style="font:inherit">${m.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`;
+    res.set({ 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN',
+      'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src ${imgs}; frame-ancestors 'self'; base-uri 'none'; form-action 'none'` })
+      .type('html').send(`<!doctype html><meta charset="utf-8"><base target="_blank">${css}${html}`);
+  } catch (e) { res.status(e.status || 502).type('text').send('Could not load this email.'); }
+});
+app.get('/api/w/mail/message/:id/attachment/:aid', async (req, res) => {
+  try { const r = await W.attachment(req.s.tokens.access_token, req.params.id, req.params.aid);
+    res.set({ 'Content-Type': 'application/octet-stream', 'Content-Disposition': r.headers.get('content-disposition') || 'attachment', 'X-Content-Type-Options': 'nosniff' });
+    Readable.fromWeb(r.body).pipe(res);
+  } catch (e) { res.status(e.status || 502).send('Could not download.'); }
+});
+app.get('/api/w/mail/message/:id/assist', W_(async (t, r) => AI.summarizeMail(await W.message(t, r.params.id))));
+app.post('/api/w/mail/message/:id/flags', jsonBody, W_((t, r) => W.flag(t, r.params.id, r.body || {})));
+app.post('/api/w/mail/message/:id/move', jsonBody, W_((t, r) => W.move(t, r.params.id, r.body?.box)));
+app.delete('/api/w/mail/message/:id', W_((t, r) => W.remove(t, r.params.id)));
+app.post('/api/w/mail/send', jsonBody, W_((t, r) => W.send(t, r.body || {})));
+app.post('/api/w/mail/draft', jsonBody, W_(async (t, r) => {
+  const b = r.body || {}; let original = '', from = '', subject = '';
+  if (b.replyTo) { const m = await W.message(t, b.replyTo); original = m.text; from = m.from.name; subject = m.subject; }
+  const text = await AI.draft({ instruction: b.instruction || 'A short, polite reply', original, from, subject, me: r.s.user.name });
+  if (text == null) { const e = new Error('The writing assistant is not switched on for this workspace yet.'); e.status = 400; throw e; }
+  return { text };
+}));
+// calendar
+app.get('/api/w/cal/calendars', W_((t, r) => NC.calendars(t, uid(r))));
+app.get('/api/w/cal/events', W_((t, r) => {
+  const from = Number(r.query.from), to = Number(r.query.to);
+  if (!(from > 0) || !(to > from) || to - from > 62 * 864e5) { const e = new Error('Bad range'); e.status = 400; throw e; }
+  return NC.agenda(t, uid(r), from, to);
+}));
+app.post('/api/w/cal/events', jsonBody, W_((t, r) => W.createEvent(t, r.s.user, r.body || {})));
+app.post('/api/w/cal/delete', jsonBody, W_((t, r) => W.deleteEvent(t, r.s.user, r.body?.href)));
+// files
+app.get('/api/w/files/list', W_((t, r) => W.list(t, uid(r), r.query.path)));
+app.get('/api/w/files/search', W_((t, r) => W.search(t, uid(r), r.query.q)));
+app.get('/api/w/files/storage', W_((t, r) => NC.storage(t, uid(r))));
+app.get('/api/w/files/recent', W_((t, r) => NC.recentFiles(t, uid(r), 12)));
+app.get('/api/w/files/download', async (req, res) => {
+  try { const r = await W.download(req.s.tokens.access_token, uid(req), req.query.path);
+    const name = String(req.query.path || 'file').split('/').pop().replace(/["\\\r\n]/g, '_');
+    const inline = req.query.inline === '1' && /^(image\/(png|jpe?g|gif|webp)|application\/pdf|video\/mp4|audio\/(mpeg|mp4|ogg)|text\/plain)/.test(r.headers.get('content-type') || '');
+    res.set({ 'Content-Type': inline ? r.headers.get('content-type') : 'application/octet-stream', 'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`,
+      'Content-Security-Policy': "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox", ...(r.headers.get('content-length') ? { 'Content-Length': r.headers.get('content-length') } : {}) });
+    if (inline) res.set('X-Frame-Options', 'SAMEORIGIN');
+    Readable.fromWeb(r.body).pipe(res);
+  } catch (e) { res.status(e.status || 502).send('Could not download.'); }
+});
+app.put('/api/w/files/upload', async (req, res) => {
+  if (req.get('x-gh') !== '1') return res.status(403).json({ error: 'Bad request' });
+  const len = Number(req.get('content-length') || 0);
+  if (len > 2 * 1024 ** 3) return res.status(413).json({ error: 'Files up to 2 GB' });
+  try { await W.upload(req.s.tokens.access_token, uid(req), req.query.path, Readable.toWeb(req), len); res.json({ ok: true }); }
+  catch (e) { res.status(/507/.test(e.message) ? 507 : 502).json({ error: /507/.test(e.message) ? 'Your storage is full' : 'Upload failed. Try again.' }); }
+});
+app.post('/api/w/files/mkdir', jsonBody, W_((t, r) => W.mkdir(t, uid(r), r.body?.path)));
+app.post('/api/w/files/delete', jsonBody, W_((t, r) => W.del(t, uid(r), r.body?.path)));
+app.post('/api/w/files/rename', jsonBody, W_((t, r) => W.rename(t, uid(r), r.body?.from, r.body?.to)));
+app.get('/api/w/files/shares', W_((t) => W.shares(t)));
+app.post('/api/w/files/share', jsonBody, W_((t, r) => W.share(t, r.body || {})));
+app.post('/api/w/files/unshare', jsonBody, W_((t, r) => W.unshare(t, r.body?.id)));
+// recordings
+app.get('/api/w/rec', W_((_t, r) => W.recordings(r.s.user.email)));
+app.get('/api/w/rec/:file', W_((_t, r) => W.recording(r.s.user.email, r.params.file)));
+app.post('/api/w/rec/:file/ask', jsonBody, W_(async (_t, r) => { const x = await W.recording(r.s.user.email, r.params.file);
+  return { answer: await AI.askMeeting({ title: x.title, transcript: x.transcript, question: String(r.body?.q || '').slice(0, 500) }) }; }));
+app.get('/api/w/rec/:file/video', async (req, res) => {
+  try {
+    await W.recording(req.s.user.email, req.params.file);
+    const p = W.recordingPath(req.params.file), size = statSync(p).size, m = /bytes=(\d*)-(\d*)/.exec(req.get('range') || '');
+    res.set({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600' });
+    if (!m) { res.set('Content-Length', String(size)); return createReadStream(p).pipe(res); }
+    const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])), end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start >= size || start > end) return res.status(416).set('Content-Range', `bytes */${size}`).end();
+    res.status(206).set({ 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1) });
+    createReadStream(p, { start, end }).pipe(res);
+  } catch (e) { res.status(e.status || 404).send('Not found'); }
+});
+
 // ---------- company admin ----------
 app.use('/api/admin', (req, res, next) => (req.method !== 'GET' && req.get('x-gh') !== '1') ? res.status(403).json({ error: 'Bad request' }) : next());
 app.use('/api/admin', express.json({ limit: '32kb' }));
@@ -194,5 +306,6 @@ app.get('/api/admin/me', A((c) => ({ super: c.isSuper, company: c.b ? { slug: c.
 app.get('/admin', (_req, res) => res.sendFile('admin.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 
 app.use(express.static('public', { maxAge: '1h', index: false }));
+for (const p of ['mail', 'calendar', 'files', 'recordings']) app.get(`/${p}`, (_req, res) => res.sendFile(`${p}.html`, { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 app.get(['/', '/home'], (_req, res) => res.sendFile('index.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 app.listen(Number(env.PORT || 3000), () => console.log(`Workspace home on ${APP_URL}`));

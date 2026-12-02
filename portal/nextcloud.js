@@ -3,10 +3,10 @@
 const NC = (process.env.NEXTCLOUD_URL || 'http://nextcloud').replace(/\/$/, '');
 // Note: Node's fetch cannot set the Host header; the workspace trusts the internal name "nextcloud" (scripts/portal.sh).
 
-export async function nc(token, path, { method = 'GET', body, headers = {}, timeout = 8000 } = {}) {
+export async function nc(token, path, { method = 'GET', body, headers = {}, timeout = 8000, duplex } = {}) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
   try {
-    const r = await fetch(NC + path, { method, body, signal: ctl.signal, redirect: 'manual',
+    const r = await fetch(NC + path, { method, body, signal: ctl.signal, redirect: 'manual', ...(duplex ? { duplex } : {}),
       headers: { Authorization: `Bearer ${token}`, 'OCS-APIRequest': 'true', Accept: 'application/json', 'X-Forwarded-Proto': 'https', ...headers } });
     if (!r.ok && r.status !== 207) throw new Error(`${method} ${path} -> ${r.status}`);
     return r;

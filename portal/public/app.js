@@ -67,7 +67,7 @@
     if (m.unread) { $('railMail').hidden = false; $('railMail').textContent = m.unread > 99 ? '99+' : String(m.unread); $('mailTag').hidden = false; $('mailTag').textContent = `${m.unread} unread`; }
     if (!m.messages.length) { box.appendChild(el('div', 'empty', 'Your inbox is empty.')); return; }
     for (const x of m.messages) {
-      const a = el('a', 'row'); a.href = `${L.mail}box/${m.mailboxId}/thread/${x.id}`;
+      const a = el('a', 'row'); a.href = `/mail?box=${m.mailboxId}&m=${x.id}`;
       a.dataset.find = `${x.from} ${x.subject} ${x.preview}`.toLowerCase();
       const av = el('span', 'av', initials(x.from)); av.style.background = colorFor(x.fromEmail || x.from);
       const from = el('span', 'ell' + (x.unread ? ' b' : ''), x.from);
@@ -113,7 +113,7 @@
     if (!files.length) { box.appendChild(el('div', 'empty', 'No files yet. Upload or share one in Files.')); return; }
     for (const f of files) {
       const ext = (f.name.split('.').pop() || '').toLowerCase().slice(0, 4);
-      const a = el('a', 'frow'); a.href = `${L.files}?dir=${encodeURIComponent(f.path.replace(/\/[^/]*$/, '') || '/')}&openfile=${encodeURIComponent(f.id)}`;
+      const a = el('a', 'frow'); a.href = `/files?path=${encodeURIComponent(f.path.replace(/\/[^/]*$/, '') || '/')}`;
       a.dataset.find = f.name.toLowerCase();
       const x = el('span', 'ext', ext.toUpperCase() || 'FILE'); const c = EXT[ext] || ['#f1f1f5', '#4b5060']; x.style.background = c[0]; x.style.color = c[1];
       const n = el('span', 'ell b grow', f.name); n.style.fontWeight = '600';

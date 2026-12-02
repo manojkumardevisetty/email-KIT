@@ -1,0 +1,223 @@
+// Mail: folders, message list, reading pane with assistant summary, and a composer with an optional writing assistant.
+(async () => {
+  const { el, ico, btn, api, toast, av, when, size, q, modal, field } = GH;
+  const page = GH.$('page');
+  const ROLE_ICON = { inbox: 'inbox', sent: 'send', drafts: 'draft', archive: 'archive', junk: 'junk', trash: 'trash', flagged: 'star' };
+  const ROLE_NAME = { inbox: 'Inbox', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', junk: 'Junk', trash: 'Deleted' };
+  let open = null;
+  const S = { me: null, acc: null, box: null, msgs: [], next: null, sel: null, cur: null, filter: 'all', q: '', loading: false };
+
+  // ---------- layout ----------
+  const wrap = el('div', 'app3 mail');
+  const side = el('aside', 'panel col side2');
+  const listCol = el('section', 'panel col mlist');
+  const read = el('section', 'panel col read');
+  wrap.append(side, listCol, read); page.append(wrap);
+  const listHead = el('div', 'toolbar'); const listTitle = el('h2', null, 'Inbox');
+  const chips = el('div', 'seg'); const FIL = [['all', 'All'], ['unread', 'Unread'], ['flagged', 'Flagged']];
+  for (const [k, l] of FIL) { const b = btn(k === 'all' ? 'on' : '', null, l, () => { S.filter = k; chips.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); renderList(); }); chips.append(b); }
+  listHead.append(listTitle, chips, btn('iconbtn', 'refresh', null, () => loadList(), 'Refresh'));
+  const list = el('div', 'scroll'); listCol.append(listHead, list);
+  list.onscroll = () => { if (list.scrollTop + list.clientHeight > list.scrollHeight - 200) loadMore(); };
+  emptyRead();
+
+  function emptyRead() { read.replaceChildren(el('div', 'empty-big', el('div', null, ico('mail'), el('b', null, 'Pick an email to read'), el('div', 'small', 'Press C to write a new one.')))); wrap.classList.remove('reading'); }
+
+  function renderSide() {
+    const nb = btn('btn btn--pri', 'pen', 'New email', () => compose({}));
+    side.replaceChildren(nb);
+    const main = S.acc.boxes.filter((b) => b.role), other = S.acc.boxes.filter((b) => !b.role);
+    const item = (b) => { const a = el('button', 'nav-i' + (S.box?.id === b.id ? ' on' : ''), ico(ROLE_ICON[b.role] || 'folder'), el('span', 'ell', ROLE_NAME[b.role] || b.name));
+      if (b.unread && b.role !== 'sent' && b.role !== 'trash') a.append(el('span', 'n', b.unread > 999 ? '999+' : b.unread)); a.onclick = () => openBox(b); return a; };
+    side.append(...main.map(item));
+    if (other.length) { side.append(el('div', 'sec', 'Folders'), ...other.map(item)); }
+    side.append(el('span', 'grow'), el('div', 'small dim', S.acc.email || ''));
+    const inbox = S.acc.boxes.find((b) => b.role === 'inbox');
+    if (inbox?.unread && GH.railLinks.mail) { GH.railLinks.mail.querySelector('.badge')?.remove(); GH.railLinks.mail.append(el('span', 'badge', inbox.unread > 99 ? '99+' : inbox.unread)); }
+  }
+  async function openBox(b) {
+    S.box = b; listTitle.textContent = ROLE_NAME[b.role] || b.name; renderSide();
+    history.replaceState(null, '', `/mail?box=${b.id}`); await loadList();
+  }
+  async function loadList() {
+    list.replaceChildren(...[1, 2, 3, 4, 5, 6].map(() => el('div', 'skel')));
+    try { const d = await api(`/api/w/mail/messages?box=${S.box.id}${S.q ? '&q=' + encodeURIComponent(S.q) : ''}`); S.msgs = d.messages; S.next = d.messages.length >= 40 ? d.next : null; }
+    catch (e) { list.replaceChildren(el('div', 'empty', e.message)); return; }
+    renderList();
+  }
+  async function loadMore() {
+    if (!S.next || S.loading) return; S.loading = true;
+    try { const d = await api(`/api/w/mail/messages?box=${S.box.id}&cursor=${S.next}${S.q ? '&q=' + encodeURIComponent(S.q) : ''}`);
+      S.msgs.push(...d.messages.filter((m) => !S.msgs.some((x) => x.id === m.id))); S.next = d.messages.length >= 40 ? d.next : null; renderList(); } catch {}
+    S.loading = false;
+  }
+  const dayLabel = (t) => { const d = new Date(t), n = new Date(), y = new Date(Date.now() - 864e5);
+    if (d.toDateString() === n.toDateString()) return 'Today'; if (d.toDateString() === y.toDateString()) return 'Yesterday';
+    if (n - d < 7 * 864e5) return 'This week'; return d.toLocaleDateString([], { month: 'long', year: n.getFullYear() === d.getFullYear() ? undefined : 'numeric' }); };
+  function renderList() {
+    const ms = S.msgs.filter((m) => S.filter === 'all' || (S.filter === 'unread' ? m.unread : m.flagged));
+    if (!ms.length) { list.replaceChildren(el('div', 'empty-big', el('div', null, ico(S.q ? 'search' : 'inbox'), el('b', null, S.q ? 'No matches' : 'Nothing here'), el('div', 'small', S.q ? 'Try other words.' : 'You are all caught up.')))); return; }
+    const out = []; let last = '';
+    const sent = S.box.role === 'sent' || S.box.role === 'drafts';
+    for (const m of ms) {
+      const lab = dayLabel(m.date); if (lab !== last) { out.push(el('div', 'daysep', lab)); last = lab; }
+      const who = sent ? (m.to[0] ? `To: ${m.to.map((t) => t.name).join(', ')}` : '(no recipient)') : m.from.name;
+      const meta = el('span', 'meta'); if (m.attachments) meta.append(ico('clip')); if (m.flagged) meta.append(ico('flag', 'fl')); meta.append(when(m.date));
+      const r = el('div', 'mrow' + (m.unread ? ' unread' : '') + (S.sel === m.id ? ' on' : ''), av(m.from.name, m.from.email), el('span', 'who', who), meta, el('span', 'sub', m.subject), el('span', 'pre', m.preview));
+      r.tabIndex = 0; r.onclick = () => openMsg(m.id); r.onkeydown = (e) => { if (e.key === 'Enter') openMsg(m.id); }; r.dataset.id = m.id;
+      out.push(r);
+    }
+    if (S.next) out.push(el('div', 'skel'));
+    list.replaceChildren(...out);
+  }
+
+  // ---------- reading ----------
+  async function openMsg(id) {
+    S.sel = id; renderList(); wrap.classList.add('reading');
+    history.replaceState(null, '', `/mail?box=${S.box.id}&m=${id}`);
+    read.replaceChildren(el('div', 'toolbar', el('span', 'grow')), el('div', 'read__b', el('div', 'skel'), el('div', 'skel'), el('div', 'skel')));
+    let m; try { m = await api(`/api/w/mail/message/${id}`); } catch (e) { read.replaceChildren(el('div', 'empty', e.message)); return; }
+    S.cur = m;
+    const li = S.msgs.find((x) => x.id === id);
+    if (li?.unread) { li.unread = false; renderList(); api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: true } }).catch(() => {}); if (S.box.unread) { S.box.unread--; renderSide(); } }
+    const box = (role) => S.acc.boxes.find((b) => b.role === role);
+    const tb = el('div', 'toolbar');
+    tb.append(btn('iconbtn back-m', 'back', null, () => { wrap.classList.remove('reading'); S.sel = null; renderList(); }, 'Back'),
+      btn('btn', 'reply', 'Reply', () => reply(m, false)), btn('btn', 'replyall', 'Reply all', () => reply(m, true)), btn('iconbtn', 'fwd', null, () => forward(m), 'Forward'), el('span', 'grow'));
+    if (box('archive') && S.box.role !== 'archive') tb.append(btn('iconbtn', 'archive', null, () => moveTo(m, box('archive')), 'Archive (E)'));
+    tb.append(btn('iconbtn', 'flag', null, async () => { li && (li.flagged = !li.flagged); await api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { flagged: !!li?.flagged } }).catch((e) => toast(e.message)); renderList(); toast(li?.flagged ? 'Flagged' : 'Flag removed'); }, 'Flag'),
+      btn('iconbtn', 'mail', null, async () => { if (li) li.unread = true; await api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: false } }).catch(() => {}); renderList(); toast('Marked unread'); }, 'Mark unread'),
+      btn('iconbtn', 'folder', null, () => moveDialog(m), 'Move to folder'),
+      btn('iconbtn', 'trash', null, () => del(m), 'Delete (#)'));
+    const head = el('div', 'read__h', el('h1', null, m.subject));
+    const to = [...m.to, ...m.cc].map((t) => t.name).join(', ');
+    head.append(el('div', 'from', av(m.from.name, m.from.email), el('div', 'grow', el('b', null, m.from.name, ' ', el('small', null, `<${m.from.email}>`)), el('small', null, to ? `To ${to}` : '')),
+      el('small', 'dim', new Date(m.date).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))));
+    const body = el('div', 'read__b');
+    const ai = el('div', 'ai', el('div', 'ai__h', ico('spark'), 'Assistant'), el('div', 'skel'));
+    body.append(ai);
+    if (m.attachments.length) {
+      const atts = el('div', 'atts');
+      for (const a of m.attachments) { const x = el('a', 'att', el('span', 'ext', (a.name.split('.').pop() || 'file').slice(0, 4).toUpperCase()), el('span', 'grow ell', el('b', null, a.name), el('br'), el('small', null, size(a.size))));
+        x.href = `/api/w/mail/message/${id}/attachment/${encodeURIComponent(a.id)}`; x.title = `Download ${a.name}`; atts.append(x); }
+      body.append(atts);
+    }
+    const frame = el('iframe'); frame.title = 'Email'; frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); frame.referrerPolicy = 'no-referrer';
+    frame.src = `/api/w/mail/message/${id}/view`;
+    if (m.html && /<img[^>]+src=["']?https?:/i.test(m.html)) {
+      const bar = el('div', 'imgbar', ico('image'), el('span', 'grow', 'Pictures from the internet are hidden to protect your privacy.'));
+      bar.append(btn('chip', null, 'Show pictures', () => { frame.src = `/api/w/mail/message/${id}/view?img=1`; bar.remove(); })); body.append(bar);
+    }
+    body.append(frame);
+    const quick = el('div', 'quick');
+    read.replaceChildren(tb, head, body, quick);
+    try {
+      const s = await api(`/api/w/mail/message/${id}/assist`);
+      if (S.cur !== m) return;
+      const parts = [el('div', 'ai__h', ico('spark'), s.ai ? 'Assistant summary' : 'Quick read')];
+      if (s.points?.length) parts.push(el('ul', null, ...s.points.map((p) => el('li', null, p))));
+      if (s.asks?.length) parts.push(el('div', 'small', el('b', null, 'They are asking: '), s.asks.join(' ')));
+      if (!s.points?.length && !s.asks?.length) parts.push(el('div', 'small dim', 'Short email, nothing to summarise.'));
+      ai.replaceChildren(...parts);
+      quick.replaceChildren(...(s.replies || []).map((r) => btn('chip', 'reply', r, () => reply(m, false, r))));
+    } catch { ai.remove(); }
+  }
+  const quote = (m) => `\n\n\nOn ${new Date(m.date).toLocaleString()}, ${m.from.name} <${m.from.email}> wrote:\n` + m.text.split('\n').slice(0, 400).map((l) => `> ${l}`).join('\n');
+  const fmt = (a) => a.map((x) => x.name && x.name !== x.email ? `${x.name} <${x.email}>` : x.email).join(', ');
+  function reply(m, all, text = '') {
+    const mine = (S.acc.email || '').toLowerCase();
+    const to = (m.replyTo.length ? m.replyTo : [m.from]).filter((x) => x.email.toLowerCase() !== mine);
+    const cc = all ? [...m.to, ...m.cc].filter((x) => x.email.toLowerCase() !== mine && !to.some((t) => t.email === x.email)) : [];
+    compose({ to: fmt(to.length ? to : [m.from]), cc: fmt(cc), subject: /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`, text: (text ? text + '\n' : '') + quote(m), inReplyTo: m.messageId, replyId: m.id });
+  }
+  function forward(m) { compose({ subject: /^fwd?:/i.test(m.subject) ? m.subject : `Fwd: ${m.subject}`, text: `\n\n---------- Forwarded message ----------\nFrom: ${m.from.name} <${m.from.email}>\nDate: ${new Date(m.date).toLocaleString()}\nSubject: ${m.subject}\nTo: ${fmt(m.to)}\n\n${m.text}` }); }
+  function afterRemove(m) { const i = S.msgs.findIndex((x) => x.id === m.id); S.msgs = S.msgs.filter((x) => x.id !== m.id); const nx = S.msgs[i] || S.msgs[i - 1];
+    renderList(); if (nx && innerWidth > 900) openMsg(nx.id); else { S.sel = null; emptyRead(); } }
+  async function moveTo(m, b) { try { await api(`/api/w/mail/message/${m.id}/move`, { method: 'POST', body: { box: b.id } }); toast(`Moved to ${ROLE_NAME[b.role] || b.name}`); afterRemove(m); } catch (e) { toast(e.message); } }
+  async function del(m) { try { await api(`/api/w/mail/message/${m.id}`, { method: 'DELETE' }); toast('Deleted'); afterRemove(m); } catch (e) { toast(e.message); } }
+  function moveDialog(m) {
+    const listEl = el('div', 'form');
+    let close;
+    for (const b of S.acc.boxes.filter((x) => x.id !== S.box.id)) listEl.append(btn('nav-i', ROLE_ICON[b.role] || 'folder', ROLE_NAME[b.role] || b.name, () => { close(); moveTo(m, b); }));
+    close = modal('Move to folder', listEl);
+  }
+
+  // ---------- compose ----------
+  function compose(d) {
+    if (open) open.remove();
+    const c = el('div', 'composer'); open = c; c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', 'New email');
+    const inp = (v, ph) => { const i = el('input'); i.value = v || ''; i.placeholder = ph || ''; return i; };
+    const to = inp(d.to, 'name@company.com'), cc = inp(d.cc), bcc = inp(''), subj = inp(d.subject, 'Subject');
+    const ccLine = el('div', 'cline', el('label', null, 'Cc'), cc), bccLine = el('div', 'cline', el('label', null, 'Bcc'), bcc);
+    if (!d.cc) ccLine.hidden = true; bccLine.hidden = true;
+    const showCc = btn('chip', null, 'Cc Bcc', () => { ccLine.hidden = bccLine.hidden = false; showCc.remove(); });
+    const ta = el('textarea'); ta.value = d.text || ''; ta.placeholder = 'Write your message'; ta.setAttribute('aria-label', 'Message');
+    const close = () => { c.remove(); open = null; };
+    const head = el('div', 'composer__h', el('span', null, d.replyId ? 'Reply' : 'New email'), btn('iconbtn', 'image', null, () => c.classList.toggle('max'), 'Bigger'), btn('iconbtn', 'x', null, () => {
+      if ((ta.value.trim() && ta.value !== (d.text || '')) && !c.dataset.sure) { c.dataset.sure = '1'; toast('Press close again to discard this draft'); return; } close(); }, 'Close'));
+    const send = async (sendAt) => {
+      sb.disabled = true;
+      try { const r = await api('/api/w/mail/send', { method: 'POST', body: { to: to.value, cc: cc.value, bcc: bcc.value, subject: subj.value, text: ta.value, inReplyTo: d.inReplyTo, sendAt } });
+        close(); toast(r.scheduled ? 'Scheduled' : 'Sent'); } catch (e) { toast(e.message); sb.disabled = false; }
+    };
+    const sb = btn('btn btn--pri', 'send', 'Send', () => send());
+    const later = btn('btn', 'clock', 'Send later', () => {
+      const t = new Date(); t.setDate(t.getDate() + 1); t.setHours(8, 0, 0, 0);
+      const when = el('input'); when.type = 'datetime-local'; const pad = (n) => String(n).padStart(2, '0');
+      when.value = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T08:00`;
+      let cl; cl = modal('Send later', el('div', 'form', field('Send at', when)), [btn('btn', null, 'Cancel', () => cl()), btn('btn btn--pri', 'clock', 'Schedule', () => { cl(); send(new Date(when.value).getTime()); })]);
+    });
+    const foot = el('div', 'composer__f', sb, later, el('span', 'grow'), showCc);
+    const parts = [head, el('div', 'cline', el('label', null, 'To'), to), ccLine, bccLine, el('div', 'cline', el('label', null, 'Subject'), subj), ta];
+    if (S.me.assistant) {
+      const ask = el('input', 'inp'); ask.placeholder = d.replyId ? 'Tell the assistant what to reply, e.g. "agree, ask for Thursday 3pm"' : 'Tell the assistant what to write';
+      const go = btn('btn', 'spark', 'Write', async () => {
+        if (!ask.value.trim()) return ask.focus(); go.disabled = true;
+        try { const r = await api('/api/w/mail/draft', { method: 'POST', body: { instruction: ask.value, replyTo: d.replyId } });
+          ta.value = r.text + (d.replyId ? quote(S.cur) : ''); ask.value = ''; } catch (e) { toast(e.message); }
+        go.disabled = false; });
+      ask.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } };
+      parts.push(el('div', 'composer__ai', ask, go));
+    }
+    parts.push(foot);
+    c.append(...parts);
+    c.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') send(); if (e.key === 'Escape') head.querySelector('[aria-label=Close]').click(); };
+    document.body.append(c); (d.to ? (d.replyId ? ta : subj) : to).focus();
+    if (d.replyId) { ta.setSelectionRange(0, 0); }
+  }
+
+  // ---------- search + keys ----------
+  GH.search.onsubmit = (e) => { e.preventDefault(); S.q = q.value.trim(); listTitle.textContent = S.q ? `Results for "${S.q}"` : (ROLE_NAME[S.box.role] || S.box.name); loadList(); };
+  q.oninput = () => { if (!q.value && S.q) { S.q = ''; GH.search.onsubmit(new Event('submit')); } };
+  document.addEventListener('keydown', (e) => {
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal')) return;
+    const ms = S.msgs, i = ms.findIndex((m) => m.id === S.sel);
+    if (e.key === 'c') { e.preventDefault(); compose({}); }
+    else if (e.key === 'j' && ms[i + 1]) openMsg(ms[i + 1].id);
+    else if (e.key === 'k' && i > 0) openMsg(ms[i - 1].id);
+    else if (S.cur && e.key === 'r') { e.preventDefault(); reply(S.cur, false); }
+    else if (S.cur && e.key === 'a') { e.preventDefault(); reply(S.cur, true); }
+    else if (S.cur && e.key === 'e') { const b = S.acc.boxes.find((x) => x.role === 'archive'); if (b) moveTo(S.cur, b); }
+    else if (S.cur && e.key === '#') del(S.cur);
+  });
+  setInterval(async () => { if (document.hidden || S.q) return; try { const d = await api(`/api/w/mail/messages?box=${S.box.id}`);
+    const fresh = d.messages.filter((m) => !S.msgs.some((x) => x.id === m.id)); if (fresh.length) { S.msgs.unshift(...fresh); renderList(); } } catch {} }, 60000);
+  // ---------- start (after everything above is defined) ----------
+  await (async () => {
+  // ---------- start ----------
+  try { S.me = await GH.ready; } catch { return; }
+  try { S.acc = await api('/api/w/mail/boxes'); } catch (e) { listCol.append(el('div', 'empty', e.message)); return; }
+  if (!S.acc.connected) {
+    wrap.replaceChildren(el('div', 'panel col', el('div', 'empty-big', el('div', null, ico('mail'), el('b', null, 'Connect your mailbox once'),
+      el('div', null, 'Open the classic Mail view, add your work email and password, then come back here.'), (() => { const a = el('a', 'btn btn--pri', 'Open classic Mail'); a.href = S.me.links.classicMail; a.style.marginTop = '10px'; return a; })()))));
+    return;
+  }
+  const params = new URLSearchParams(location.search);
+  renderSide();
+  const startBox = S.acc.boxes.find((b) => String(b.id) === params.get('box')) || S.acc.boxes.find((b) => b.role === 'inbox') || S.acc.boxes[0];
+  await openBox(startBox);
+  if (params.get('m')) openMsg(Number(params.get('m')));
+  if (params.get('compose')) compose({ to: params.get('to') || '' });
+
+  })();
+})();

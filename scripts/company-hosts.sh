@@ -19,7 +19,7 @@ server {
   listen 443 ssl http2; server_name $host;
   ssl_certificate /etc/letsencrypt/live/$host/fullchain.pem;
   ssl_certificate_key /etc/letsencrypt/live/$host/privkey.pem;
-  client_max_body_size 1m;
+  client_max_body_size 2g; proxy_request_buffering off; proxy_read_timeout 900s; proxy_send_timeout 900s;
   location / { proxy_pass http://127.0.0.1:$PORT; proxy_set_header Host \$host;
     proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto https; }
 }
