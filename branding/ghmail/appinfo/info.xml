@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>ghmail</id>
+	<name>GlobalHostia email design</name>
+	<summary>Branded layout for invitation, reminder and sharing emails</summary>
+	<description>Used through config.php mail_template_class = \OCA\GhMail\EMailTemplate</description>
+	<version>1.0.0</version>
+	<licence>agpl</licence>
+	<author>GlobalHostia</author>
+	<namespace>GhMail</namespace>
+	<category>customization</category>
+	<dependencies><nextcloud min-version="30" max-version="33"/></dependencies>
+</info>
