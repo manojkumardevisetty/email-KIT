@@ -81,7 +81,7 @@ cat <<TXT
     Workspace (mail, calendar, files, chat)  https://workspace.${BASE_DOMAIN}
     Meetings                                 https://meet.${BASE_DOMAIN}
     Sign-in / company & user admin           https://id.${BASE_DOMAIN}/admin   (user: ${KEYCLOAK_ADMIN})
-    Mail server admin                        https://mail.${BASE_DOMAIN}       (password: docker compose logs stalwart | grep -i password)
+    Mail server admin                        https://${MAIL_HOST}       (password: docker compose logs stalwart | grep -i password)
     Status page                              https://status.${BASE_DOMAIN}
 
   Next: README steps 5-8 (mail certificate, DNS records, first company, IP warm-up).

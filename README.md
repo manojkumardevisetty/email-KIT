@@ -31,7 +31,7 @@ with DirectAdmin hosting.
 | `workspace.BASE_DOMAIN` | The GlobalHostia Workspace app (Mail opens first) |
 | `meet.BASE_DOMAIN` | Meetings |
 | `id.BASE_DOMAIN` | Sign-in for everything; `/admin` to manage companies and users |
-| `mail.BASE_DOMAIN` | Mail server (SMTP/IMAP host for clients' apps) and mail admin |
+| `MAIL_HOST` (e.g. `mx.globalhostia.com`) | Mail server (SMTP/IMAP host for clients' apps) and mail admin |
 | `status.BASE_DOMAIN` | Uptime / status page |
 | `campaigns.BASE_DOMAIN` | Marketing (off until the marketing IP exists) |
 
@@ -60,7 +60,7 @@ bash scripts/install-docker.sh
 cp .env.example .env && nano .env        # BASE_DOMAIN, PUBLIC_IP, S3_*, TRANSCRIPT_*, SUMMARY_* (secrets are generated)
 
 # 1. DNS: A records for mail, workspace, meet, livekit, id, status (.BASE_DOMAIN) -> PUBLIC_IP
-# 2. OVH panel -> IP -> Reverse: PUBLIC_IP -> mail.BASE_DOMAIN
+# 2. OVH panel -> IP -> Reverse: PUBLIC_IP -> MAIL_HOST
 bash scripts/preflight.sh                # port 25, reverse DNS, blacklists, CPU/RAM - fix every FIX first
 bash scripts/firewall.sh
 bash scripts/setup.sh                    # starts everything, sets up sign-in and branding
@@ -68,11 +68,11 @@ bash scripts/setup.sh                    # starts everything, sets up sign-in an
 
 ### After setup.sh
 
-5. **Mail certificate.** Open `https://mail.BASE_DOMAIN` (admin password: `docker compose logs stalwart | grep -i password`).
+5. **Mail certificate.** Open `https://MAIL_HOST` (admin password: `docker compose logs stalwart | grep -i password`).
    Settings → Server → TLS → Certificates → add `mail`, with
-   certificate `%{file:/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/mail.BASE_DOMAIN/mail.BASE_DOMAIN.crt}%`
-   and key `%{file:/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/mail.BASE_DOMAIN/mail.BASE_DOMAIN.key}%`
-   (Caddy renews it; Stalwart reloads it). Settings → Server → Hostname: `mail.BASE_DOMAIN`.
+   certificate `%{file:/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/MAIL_HOST/MAIL_HOST.crt}%`
+   and key `%{file:/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/MAIL_HOST/MAIL_HOST.key}%`
+   (Caddy renews it; Stalwart reloads it). Settings → Server → Hostname: `MAIL_HOST`.
    Also set a daily send limit per account (Settings → SMTP → Outbound → Throttling, e.g. 500/day) so a hacked mailbox cannot spam.
 6. **Your own domain first.** Mail admin → Management → Domains → add `BASE_DOMAIN`, copy its DNS records,
    then `scripts/dns-records.sh BASE_DOMAIN` for the full checklist. Create `meetings@BASE_DOMAIN` (put its password in
@@ -91,7 +91,7 @@ Backups: `crontab -e` → `30 2 * * * /opt/gh-workspace/scripts/backup.sh >> /va
 ## Inbox delivery checklist
 
 - [ ] Outbound port 25 open (preflight)
-- [ ] Reverse DNS `PUBLIC_IP → mail.BASE_DOMAIN`, and `mail.BASE_DOMAIN → PUBLIC_IP`
+- [ ] Reverse DNS `PUBLIC_IP → MAIL_HOST`, and `MAIL_HOST → PUBLIC_IP`
 - [ ] IP not on Spamhaus / Barracuda / SpamCop / SORBS (preflight)
 - [ ] SPF, DKIM (2048-bit), DMARC on every domain; MTA-STS + TLS-RPT
 - [ ] Per-user sending limits; no bulk mail from mailboxes (marketing goes through Campaigns on its own IP)

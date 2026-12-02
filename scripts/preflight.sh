@@ -4,7 +4,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 [ -f .env ] && set -a && . ./.env && set +a
 IP="${PUBLIC_IP:-$(curl -4s https://api.ipify.org)}"
-MAILHOST="mail.${BASE_DOMAIN:-example.com}"
+MAILHOST="${MAIL_HOST:-mail.${BASE_DOMAIN:-example.com}}"
 ok(){ printf '  \033[32mOK\033[0m   %s\n' "$*"; }; bad(){ printf '  \033[31mFIX\033[0m  %s\n' "$*"; FAIL=1; }; FAIL=0
 echo "Server IP: $IP   Mail host: $MAILHOST"
 

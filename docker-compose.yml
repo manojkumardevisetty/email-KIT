@@ -12,7 +12,7 @@ services:
     <<: *restart
     image: caddy:2
     ports: ["80:80", "443:443", "443:443/udp"]
-    environment: { BASE_DOMAIN: "${BASE_DOMAIN}", ACME_EMAIL: "${ACME_EMAIL}" }
+    environment: { BASE_DOMAIN: "${BASE_DOMAIN}", MAIL_HOST: "${MAIL_HOST}", ACME_EMAIL: "${ACME_EMAIL}" }
     volumes:
       - ./caddy:/etc/caddy:ro
       - caddy_data:/data
@@ -46,7 +46,7 @@ services:
   stalwart:
     <<: *restart
     image: ${STALWART_IMAGE}
-    hostname: mail.${BASE_DOMAIN}
+    hostname: ${MAIL_HOST}
     ports:
       - "25:25"      # SMTP (server to server)
       - "465:465"    # SMTP submission over TLS
@@ -55,7 +55,7 @@ services:
       - "4190:4190"  # ManageSieve (filters / vacation replies)
     volumes:
       - stalwart_data:/opt/stalwart
-      - caddy_data:/caddy:ro            # reuse Caddy's Let's Encrypt certificate for mail.BASE_DOMAIN
+      - caddy_data:/caddy:ro            # reuse Caddy's Let's Encrypt certificate for MAIL_HOST
     mem_limit: 1g
 
   # ---------- identity ----------

@@ -4,7 +4,7 @@
 }
 
 # Mail server admin + JMAP + autoconfig. Its certificate is also reused by Stalwart for SMTP/IMAP (see README step 5).
-mail.{$BASE_DOMAIN}, autoconfig.{$BASE_DOMAIN}, autodiscover.{$BASE_DOMAIN}, mta-sts.{$BASE_DOMAIN} {
+{$MAIL_HOST}, autoconfig.{$BASE_DOMAIN}, autodiscover.{$BASE_DOMAIN}, mta-sts.{$BASE_DOMAIN} {
 	reverse_proxy stalwart:8080
 }
 

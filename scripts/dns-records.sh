@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 D="${1:?usage: dns-records.sh domain.com [dkim-key]}"; DKIM="${2:-<copy from mail admin>}"
-M="mail.${BASE_DOMAIN}"
+M="${MAIL_HOST:-mail.${BASE_DOMAIN}}"
 cat <<TXT
 Records for ${D}  (TTL 3600)
 
