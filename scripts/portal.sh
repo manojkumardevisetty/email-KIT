@@ -50,6 +50,8 @@ $OCC user_oidc:provider GlobalHostia --clientid=workspace-app --clientsecret="$C
   --check-bearer=1 --bearer-provisioning=0 --group-provisioning=1 --mapping-groups=company --group-whitelist-regex='/^(?!admin$)/' >/dev/null
 # the home page talks to the workspace over the internal network as "nextcloud"
 $OCC config:system:get trusted_domains | grep -qx nextcloud || $OCC config:system:set trusted_domains 9 --value=nextcloud >/dev/null
+$OCC config:system:set overwritehost --value="workspace.${BASE_DOMAIN}" >/dev/null       # share links and emails use the public address, not the internal name
+$OCC config:system:set overwriteprotocol --value=https >/dev/null
 
 setenv PORTAL_OIDC_SECRET "$CSECRET"
 setenv PORTAL_ADMIN_SECRET "$ASECRET"

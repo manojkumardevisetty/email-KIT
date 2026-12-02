@@ -80,7 +80,7 @@
 
   // ----- frame -----
   const app = document.body.dataset.app;
-  const RAIL = [['home', 'Home', '/'], ['mail', 'Mail', '/mail'], ['chat', 'Chat', 'chat'], ['meet', 'Meet', 'meet'], ['cal', 'Calendar', '/calendar'], ['files', 'Files', '/files'], ['rec', 'Recordings', '/recordings'], ['people', 'People', 'contacts']];
+  const RAIL = [['home', 'Home', '/'], ['mail', 'Mail', '/mail'], ['chat', 'Chat', '/chat'], ['meet', 'Meet', 'meet'], ['cal', 'Calendar', '/calendar'], ['files', 'Files', '/files'], ['rec', 'Recordings', '/recordings'], ['people', 'People', '/people']];
   const page = $('page');
   const top = el('header', 'top');
   const mark = el('span', 'brand__mark'); const logo = el('img'); logo.src = '/logo.svg'; logo.alt = ''; logo.width = 18; logo.height = 18; mark.append(logo);
@@ -103,7 +103,7 @@
     if (icon === app) a.setAttribute('aria-current', 'page'); railLinks[icon] = a; rail.append(a);
   }
   rail.append(el('span', 'grow'));
-  const set = el('a', '', ico('gear'), 'Settings'); set.href = '#'; set.dataset.key = 'settings'; rail.append(set);
+  const set = el('a', app === 'settings' ? 'on' : '', ico('gear'), 'Settings'); set.href = '/settings'; set.dataset.key = '/settings'; rail.append(set);
   const shell = el('div', 'shell', rail); page.before(top); page.before(shell); shell.append(page);
   document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable) { e.preventDefault(); q.focus(); } });
 
@@ -120,7 +120,7 @@
     const mi = (icon, label, href) => { const a = el('a', null, ico(icon), label); a.href = href; a.setAttribute('role', 'menuitem'); return a; };
     menu.append(el('div', 'menu__h', el('b', null, me.user.name), el('span', null, me.user.email)), mi('user', 'Account and password', me.links.account), mi('gear', 'Settings', me.links.settings));
     if (me.user.role !== 'user') menu.append(mi('people', 'Company admin', '/admin'));
-    const classic = me.links[{ mail: 'classicMail', cal: 'classicCalendar', files: 'classicFiles' }[app]];
+    const classic = me.links[{ mail: 'classicMail', cal: 'classicCalendar', files: 'classicFiles', people: 'classicContacts', settings: 'classicSettings', chat: 'classicChat' }[app]];
     if (classic) menu.append(mi('next', 'Open the classic view', classic));
     menu.append(mi('out', 'Sign out', '/auth/logout'), el('div', 'menu__f', 'Powered by GlobalHostia'));
     return me;

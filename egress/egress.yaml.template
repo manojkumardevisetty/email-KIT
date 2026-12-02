@@ -5,8 +5,8 @@ ws_url: ws://127.0.0.1:7880
 redis:
   address: 127.0.0.1:${VALKEY_PORT}
   password: ${VALKEY_PASSWORD}
-cpu_cost:                             # admit only one room recording at a time on a 4 vCPU server
-  room_composite_cpu_cost: 2.5
-  max_cpu_utilization: 0.8
+cpu_cost:                             # one room recording at a time; works on 2-4 vCPU servers
+  room_composite_cpu_cost: 1.5
+  max_cpu_utilization: 0.95
 health_port: ${EGRESS_HEALTH_PORT}
 log_level: info

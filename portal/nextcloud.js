@@ -3,11 +3,23 @@
 const NC = (process.env.NEXTCLOUD_URL || 'http://nextcloud').replace(/\/$/, '');
 // Note: Node's fetch cannot set the Host header; the workspace trusts the internal name "nextcloud" (scripts/portal.sh).
 
+const jar = new Map();                          // person (token sub+sid) -> { cookie, exp }
+const who = (token) => { try { const p = JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString()); return `${p.sub}|${p.sid || ''}`; } catch { return ''; } };
+setInterval(() => { const n = Date.now(); for (const [k, v] of jar) if (v.exp < n) jar.delete(k); }, 300_000).unref();
+function keep(key, r) {
+  const set = r.headers.getSetCookie?.() || []; if (!key || !set.length) return;
+  const cur = Object.fromEntries((jar.get(key)?.cookie || '').split('; ').filter(Boolean).map((c) => [c.split('=')[0], c]));
+  for (const c of set) { const pair = c.split(';')[0]; const [name, val] = [pair.split('=')[0], pair.slice(pair.indexOf('=') + 1)];
+    if (!val || val === 'deleted' || /max-age=0|expires=thu, 01 jan 1970/i.test(c)) delete cur[name]; else cur[name] = pair; }
+  jar.set(key, { cookie: Object.values(cur).join('; '), exp: Date.now() + 20 * 60_000 });
+}
 export async function nc(token, path, { method = 'GET', body, headers = {}, timeout = 8000, duplex } = {}) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
   try {
     const r = await fetch(NC + path, { method, body, signal: ctl.signal, redirect: 'manual', ...(duplex ? { duplex } : {}),
-      headers: { Authorization: `Bearer ${token}`, 'OCS-APIRequest': 'true', Accept: 'application/json', 'X-Forwarded-Proto': 'https', ...headers } });
+      headers: { Authorization: `Bearer ${token}`, 'OCS-APIRequest': 'true', Accept: 'application/json', 'X-Forwarded-Proto': 'https', ...(jar.get(who(token)) ? { Cookie: jar.get(who(token)).cookie } : {}), ...headers } });
+    keep(who(token), r);
+    if (r.status === 401 && jar.has(who(token))) jar.delete(who(token));
     if (!r.ok && r.status !== 207) throw new Error(`${method} ${path} -> ${r.status}`);
     return r;
   } finally { clearTimeout(t); }
@@ -15,7 +27,8 @@ export async function nc(token, path, { method = 'GET', body, headers = {}, time
 export const enc = encodeURIComponent;
 export const NC_URL = NC;
 export const tag = (xml, name) => [...xml.matchAll(new RegExp(`<(?:[a-z0-9]+:)?${name}[^>]*>([\\s\\S]*?)</(?:[a-z0-9]+:)?${name}>`, 'gi'))].map((m) => m[1]);
-export const unxml = (s) => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+export const unxml = (s) => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&amp;/g, '&');
 
 // ---------- storage ----------
 export async function storage(token, uid) {
@@ -68,7 +81,7 @@ function parseEvents(ics, calName, color, href = '', calHref = '') {
   const out = [];
   const text = ics.replace(/\r?\n[ \t]/g, '');
   for (const block of text.split('BEGIN:VEVENT').slice(1)) {
-    const body = block.split('END:VEVENT')[0];
+    const body = block.split('END:VEVENT')[0].replace(/BEGIN:VALARM[\s\S]*?END:VALARM\r?\n?/g, '');
     const get = (k) => { const m = new RegExp(`^${k}((?:;[^:\\n]*)?):(.*)$`, 'm').exec(body); return m ? { params: m[1], value: m[2].trim() } : null; };
     const s = get('DTSTART'), e = get('DTEND');
     if (!s) continue;
@@ -93,6 +106,7 @@ export async function calendars(token, uid) {
   const cals = tag(x, 'response').filter((resp) => /<(?:[a-z0-9]+:)?calendar\s*\/>/i.test(resp)).map((resp) => ({
     href: unxml(tag(resp, 'href')[0]).replace(/^https?:\/\/[^/]+/, ''), name: unxml(tag(resp, 'displayname')[0] || 'Calendar'), color: (tag(resp, 'calendar-color')[0] || '#5b34d0').slice(0, 7) }))
     .filter((c) => !/\/(inbox|outbox|trashbin)\/?$/.test(c.href));
+  return cals;
 }
 export async function agenda(token, uid, from, to) {
   const cals = await calendars(token, uid);

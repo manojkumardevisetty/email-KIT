@@ -136,8 +136,9 @@ app.post('/api/record/start', async (req, res) => {
     Object.assign(r, { egressId: info.egressId, file, title: clean(req.body?.title, 120) || room });
     res.json({ ok: true });
   } catch (e) {
-    console.error('record start', e?.message || e);
-    res.status(503).json({ error: 'Recording is busy right now (one recording at a time). Try again shortly.' });
+    const msg = String(e?.message || e); console.error('record start', msg);
+    const busy = /no response|resources|cpu|unavailable|timeout/i.test(msg);
+    res.status(503).json({ error: busy ? 'The recorder is not available right now. Try again in a minute; if it keeps happening, ask GlobalHostia support.' : `Recording could not start: ${msg.slice(0, 160)}` });
   }
 });
 

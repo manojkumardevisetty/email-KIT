@@ -23,9 +23,9 @@ if (!BASE || !env.OIDC_CLIENT_SECRET || !SECRET || SECRET.length < 32) {
 const LINKS = {
   mail: '/mail', calendar: '/calendar', files: '/files', recordings: '/recordings',
   classicMail: `https://workspace.${BASE}/apps/mail/`, classicCalendar: `https://workspace.${BASE}/apps/calendar/`, classicFiles: `https://workspace.${BASE}/apps/files/`,
-  chat: `https://workspace.${BASE}/apps/spreed/`, meet: `https://meet.${BASE}/`,
-  contacts: `https://workspace.${BASE}/apps/contacts/`,
-  tasks: `https://workspace.${BASE}/apps/deck/`, settings: `https://workspace.${BASE}/settings/user`, account: `https://id.${BASE}/realms/workspace/account/`
+  chat: '/chat', classicChat: `https://workspace.${BASE}/apps/spreed/`, meet: `https://meet.${BASE}/`,
+  contacts: '/people', classicContacts: `https://workspace.${BASE}/apps/contacts/`,
+  tasks: `https://workspace.${BASE}/apps/deck/`, settings: '/settings', classicSettings: `https://workspace.${BASE}/settings/user`, account: `https://id.${BASE}/realms/workspace/account/`
 };
 
 const SUPERS = String(env.PORTAL_SUPER_ADMINS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
@@ -255,6 +255,15 @@ app.post('/api/w/files/rename', jsonBody, W_((t, r) => W.rename(t, uid(r), r.bod
 app.get('/api/w/files/shares', W_((t) => W.shares(t)));
 app.post('/api/w/files/share', jsonBody, W_((t, r) => W.share(t, r.body || {})));
 app.post('/api/w/files/unshare', jsonBody, W_((t, r) => W.unshare(t, r.body?.id)));
+// chat
+app.get('/api/w/chat', W_((t) => W.rooms(t)));
+app.get('/api/w/chat/:token', W_((t, r) => W.chat(t, r.params.token, r.query.after)));
+app.post('/api/w/chat/:token', jsonBody, W_((t, r) => W.post(t, r.params.token, r.body?.text)));
+app.post('/api/w/chat-new', jsonBody, W_((t, r) => W.openRoom(t, r.body || {})));
+// people
+app.get('/api/w/people', W_(async (t, r) => { const b = (await Brands.byEmail(r.s.user.email)); return W.people(t, uid(r), b?.domains || [String(r.s.user.email).split('@')[1]]); }));
+app.post('/api/w/people', jsonBody, W_((t, r) => W.saveContact(t, uid(r), r.body || {})));
+app.post('/api/w/people/delete', jsonBody, W_((t, r) => W.deleteContact(t, uid(r), r.body?.href)));
 // recordings
 app.get('/api/w/rec', W_((_t, r) => W.recordings(r.s.user.email)));
 app.get('/api/w/rec/:file', W_((_t, r) => W.recording(r.s.user.email, r.params.file)));
@@ -306,6 +315,6 @@ app.get('/api/admin/me', A((c) => ({ super: c.isSuper, company: c.b ? { slug: c.
 app.get('/admin', (_req, res) => res.sendFile('admin.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 
 app.use(express.static('public', { maxAge: '1h', index: false }));
-for (const p of ['mail', 'calendar', 'files', 'recordings']) app.get(`/${p}`, (_req, res) => res.sendFile(`${p}.html`, { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
+for (const p of ['mail', 'calendar', 'files', 'recordings', 'people', 'settings', 'chat']) app.get(`/${p}`, (_req, res) => res.sendFile(`${p}.html`, { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 app.get(['/', '/home'], (_req, res) => res.sendFile('index.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 app.listen(Number(env.PORT || 3000), () => console.log(`Workspace home on ${APP_URL}`));

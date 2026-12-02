@@ -230,3 +230,78 @@ export async function recording(email, file) {
   return { file, title: m.title || m.room || 'Meeting', emails: m.emails || [], transcript: await pick('.txt'), vtt: await pick('.vtt'), summary: await pick('.summary.md') };
 }
 export const recordingPath = (file) => { if (!RFILE.test(file)) throw bad('Bad recording'); return `${REC}/${file}`; };
+
+// ================= PEOPLE (contacts + company directory) =================
+const vval = (card, key) => { const m = new RegExp(`^${key}(?:;[^:\\n]*)?:(.*)$`, 'im').exec(card); return m ? m[1].trim().replace(/\\([,;\\])/g, '$1').replace(/\\n/gi, ' ') : ''; };
+const vall = (card, key) => [...card.matchAll(new RegExp(`^${key}(?:;[^:\\n]*)?:(.*)$`, 'gim'))].map((m) => m[1].trim());
+function parseCard(card, href, book) {
+  const n = vval(card, 'N').split(';');
+  return { href, book, uid: vval(card, 'UID'), name: vval(card, 'FN') || [n[1], n[0]].filter(Boolean).join(' ') || '(no name)', emails: vall(card, 'EMAIL').map((e) => e.toLowerCase()),
+    phones: vall(card, 'TEL'), org: vval(card, 'ORG').replace(/;+$/, ''), title: vval(card, 'TITLE'), note: vval(card, 'NOTE').slice(0, 500) };
+}
+export async function people(t, uid, companyDomains = []) {
+  const home = `/remote.php/dav/addressbooks/users/${enc(uid)}/`;
+  const r = await nc(t, home, { method: 'PROPFIND', headers: { Depth: '1', 'Content-Type': 'application/xml' },
+    body: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/></d:prop></d:propfind>' });
+  const books = tag(await r.text(), 'response').filter((x) => /addressbook\s*\/>/i.test(x)).map((x) => ({ href: unxml(tag(x, 'href')[0]).replace(/^https?:\/\/[^/]+/, ''), name: unxml(tag(x, 'displayname')[0] || '') }));
+  const q = '<?xml version="1.0"?><c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav"><d:prop><d:getetag/><c:address-data/></d:prop></c:addressbook-query>';
+  const read = async (href, book) => { try { const rr = await nc(t, href, { method: 'REPORT', headers: { Depth: '1', 'Content-Type': 'application/xml' }, body: q, timeout: 15000 });
+    return tag(await rr.text(), 'response').map((x) => parseCard(unxml(tag(x, 'address-data')[0] || '').replace(/\r?\n[ \t]/g, ''), unxml(tag(x, 'href')[0] || ''), book)); } catch { return []; } };
+  const mine = (await Promise.all(books.map((b) => read(b.href, 'mine')))).flat();
+  // company directory: Nextcloud's system address book, limited to the person's own company domains (never other companies)
+  const dir = companyDomains.length ? (await read('/remote.php/dav/addressbooks/system/system/system/', 'company'))
+    .filter((c) => c.emails.some((e) => companyDomains.includes(e.split('@')[1]))) : [];
+  const sort = (a) => a.sort((x, y) => x.name.localeCompare(y.name));
+  return { company: sort(dir), contacts: sort(mine), books: books.map((b) => b.href) };
+}
+const vesc = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+export async function saveContact(t, uid, b) {
+  const name = clean(b.name, 120).trim(); if (!name) throw bad('Enter a name');
+  const email = clean(b.email, 254).trim().toLowerCase(); if (email && !EMAIL.test(email)) throw bad('That email address does not look right');
+  const id = randomUUID();
+  const card = ['BEGIN:VCARD', 'VERSION:3.0', `UID:${id}`, `FN:${vesc(name)}`, `N:${vesc(name.split(' ').slice(1).join(' '))};${vesc(name.split(' ')[0])};;;`,
+    ...(email ? [`EMAIL;TYPE=WORK:${email}`] : []), ...(b.phone ? [`TEL;TYPE=CELL:${vesc(clean(b.phone, 40))}`] : []),
+    ...(b.org ? [`ORG:${vesc(clean(b.org, 120))}`] : []), ...(b.title ? [`TITLE:${vesc(clean(b.title, 120))}`] : []), ...(b.note ? [`NOTE:${vesc(clean(b.note, 500))}`] : []), 'END:VCARD'].join('\r\n') + '\r\n';
+  await nc(t, `/remote.php/dav/addressbooks/users/${enc(uid)}/contacts/${id}.vcf`, { method: 'PUT', body: card, headers: { 'Content-Type': 'text/vcard; charset=utf-8', 'If-None-Match': '*' } });
+  return { ok: true };
+}
+export async function deleteContact(t, uid, href) {
+  href = String(href || '');
+  if (!href.startsWith(`/remote.php/dav/addressbooks/users/${enc(uid)}/`) || !/\.vcf$/.test(href) || href.includes('..')) throw bad('Bad contact');
+  await nc(t, href, { method: 'DELETE' }); return { ok: true };
+}
+
+// ================= CHAT (Nextcloud Talk underneath) =================
+const TALK = '/ocs/v2.php/apps/spreed/api';
+const ocs = async (t, path, opt) => (await j(await nc(t, `${TALK}${path}${path.includes('?') ? '&' : '?'}format=json`, opt)))?.ocs?.data;
+const tok = (x) => { if (!/^[a-z0-9]{4,32}$/i.test(String(x))) throw bad('Bad conversation'); return x; };
+const msgText = (m) => String(m.message || '').replace(/\{([\w-]+)\}/g, (_, k) => { const p = m.messageParameters?.[k]; return p ? (p.type === 'user' ? '@' : '') + (p.name || '') : ''; });
+const msgView = (m) => ({ id: m.id, who: m.actorDisplayName || m.actorId, whoId: m.actorId, text: msgText(m), at: (m.timestamp || 0) * 1000, system: !!m.systemMessage,
+  file: m.messageParameters?.file ? { name: m.messageParameters.file.name, path: m.messageParameters.file.path } : null });
+export async function rooms(t) {
+  const d = (await ocs(t, '/v4/room')) || [];
+  return d.filter((r) => r.type !== 4 && r.type !== 6).map((r) => ({ token: r.token, name: r.displayName || r.name, type: r.type === 1 ? 'person' : 'group', other: r.type === 1 ? r.name : '',
+    unread: r.unreadMessages || 0, mention: !!r.unreadMention, last: r.lastMessage ? { who: r.lastMessage.actorDisplayName, text: msgText(r.lastMessage).slice(0, 120), at: (r.lastMessage.timestamp || 0) * 1000 } : null,
+    at: (r.lastActivity || 0) * 1000, favorite: !!r.isFavorite })).sort((a, b) => (b.favorite - a.favorite) || b.at - a.at);
+}
+export async function chat(t, token, after) {
+  tok(token);
+  if (after) {
+    try { const d = await ocs(t, `/v1/chat/${token}?lookIntoFuture=1&limit=100&timeout=20&lastKnownMessageId=${Number(after) || 0}&setReadMarker=1`, { timeout: 26000 });
+      return (d || []).map(msgView); } catch { return []; }           // 304 = nothing new
+  }
+  const d = (await ocs(t, `/v1/chat/${token}?lookIntoFuture=0&limit=80&setReadMarker=1`)) || [];
+  return d.map(msgView).reverse();
+}
+export async function post(t, token, text) {
+  tok(token); text = clean(text, 32000).trim(); if (!text) throw bad('Write a message');
+  return msgView((await ocs(t, `/v1/chat/${token}`, json('POST', { message: text }))) || { message: text });
+}
+export async function openRoom(t, body) {
+  const ids = [...new Set((body.users || []).map((u) => clean(u, 200)).filter(Boolean))].slice(0, 50);
+  if (!ids.length) throw bad('Pick at least one person');
+  if (ids.length === 1 && !body.name) return { token: (await ocs(t, '/v4/room', json('POST', { roomType: 1, invite: ids[0] }))).token };
+  const r = await ocs(t, '/v4/room', json('POST', { roomType: 2, roomName: clean(body.name, 200) || 'Group chat' }));
+  for (const u of ids) await nc(t, `${TALK}/v4/room/${r.token}/participants?format=json`, json('POST', { newParticipant: u, source: 'users' })).catch(() => {});
+  return { token: r.token };
+}

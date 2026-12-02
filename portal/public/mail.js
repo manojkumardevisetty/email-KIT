@@ -165,7 +165,7 @@
       const t = new Date(); t.setDate(t.getDate() + 1); t.setHours(8, 0, 0, 0);
       const when = el('input'); when.type = 'datetime-local'; const pad = (n) => String(n).padStart(2, '0');
       when.value = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T08:00`;
-      let cl; cl = modal('Send later', el('div', 'form', field('Send at', when)), [btn('btn', null, 'Cancel', () => cl()), btn('btn btn--pri', 'clock', 'Schedule', () => { cl(); send(new Date(when.value).getTime()); })]);
+      let cl; cl = modal('Send later', el('div', 'form', field('Send at', when, 'Goes out within about 5 minutes of this time.')), [btn('btn', null, 'Cancel', () => cl()), btn('btn btn--pri', 'clock', 'Schedule', () => { cl(); send(new Date(when.value).getTime()); })]);
     });
     const foot = el('div', 'composer__f', sb, later, el('span', 'grow'), showCc);
     const parts = [head, el('div', 'cline', el('label', null, 'To'), to), ccLine, bccLine, el('div', 'cline', el('label', null, 'Subject'), subj), ta];
