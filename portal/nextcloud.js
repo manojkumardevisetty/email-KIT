@@ -1,0 +1,122 @@
+// Reads the signed-in user's calendar, files, storage and mail from the workspace app (Nextcloud),
+// using the user's own sign-in token (Nextcloud user_oidc with bearer checking on). Every reader fails soft: null = not available.
+const NC = (process.env.NEXTCLOUD_URL || 'http://nextcloud').replace(/\/$/, '');
+const NC_HOST = process.env.NEXTCLOUD_HOST || '';             // Host header Nextcloud expects (its trusted domain)
+
+async function nc(token, path, { method = 'GET', body, headers = {}, timeout = 8000 } = {}) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
+  try {
+    const r = await fetch(NC + path, { method, body, signal: ctl.signal, redirect: 'manual',
+      headers: { Authorization: `Bearer ${token}`, 'OCS-APIRequest': 'true', Accept: 'application/json', ...(NC_HOST ? { Host: NC_HOST, 'X-Forwarded-Proto': 'https' } : {}), ...headers } });
+    if (!r.ok && r.status !== 207) throw new Error(`${method} ${path} -> ${r.status}`);
+    return r;
+  } finally { clearTimeout(t); }
+}
+const enc = encodeURIComponent;
+const tag = (xml, name) => [...xml.matchAll(new RegExp(`<(?:[a-z0-9]+:)?${name}[^>]*>([\\s\\S]*?)</(?:[a-z0-9]+:)?${name}>`, 'gi'))].map((m) => m[1]);
+const unxml = (s) => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+
+// ---------- storage ----------
+export async function storage(token, uid) {
+  const r = await nc(token, `/remote.php/dav/files/${enc(uid)}/`, { method: 'PROPFIND', headers: { Depth: '0', 'Content-Type': 'application/xml' },
+    body: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:quota-used-bytes/><d:quota-available-bytes/></d:prop></d:propfind>' });
+  const x = await r.text();
+  const used = Number(tag(x, 'quota-used-bytes')[0] || 0), avail = Number(tag(x, 'quota-available-bytes')[0]);
+  return { used, total: avail >= 0 ? used + avail : null };
+}
+
+// ---------- recent files ----------
+export async function recentFiles(token, uid, limit = 6) {
+  const body = `<?xml version="1.0" encoding="UTF-8"?>
+<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:basicsearch>
+<d:select><d:prop><d:displayname/><d:getlastmodified/><d:getcontentlength/><d:getcontenttype/><oc:fileid/></d:prop></d:select>
+<d:from><d:scope><d:href>/files/${enc(uid)}</d:href><d:depth>infinity</d:depth></d:scope></d:from>
+<d:where><d:not><d:is-collection/></d:not></d:where>
+<d:orderby><d:order><d:prop><d:getlastmodified/></d:prop><d:descending/></d:order></d:orderby>
+<d:limit><d:nresults>${limit}</d:nresults></d:limit></d:basicsearch></d:searchrequest>`;
+  const r = await nc(token, '/remote.php/dav/', { method: 'SEARCH', headers: { 'Content-Type': 'text/xml' }, body });
+  const x = await r.text();
+  return tag(x, 'response').map((resp) => {
+    const href = unxml(tag(resp, 'href')[0] || '');
+    const name = decodeURIComponent(href.split('/').filter(Boolean).pop() || '');
+    const path = decodeURIComponent(href.replace(new RegExp(`^.*?/files/${uid}`), '')) || '/';
+    return { name, path, modified: Date.parse(unxml(tag(resp, 'getlastmodified')[0])) || 0, size: Number(tag(resp, 'getcontentlength')[0] || 0),
+      type: unxml(tag(resp, 'getcontenttype')[0] || ''), id: tag(resp, 'fileid')[0] || '' };
+  }).filter((f) => f.name);
+}
+
+// ---------- calendar (today) ----------
+function icsDate(v, params) {
+  // 20261202T103000Z | 20261202T103000 (TZID=...) | 20261202 (all day)
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(v.trim());
+  if (!m) return null;
+  const [, y, mo, d, h = '00', mi = '00', s = '00', z] = m;
+  if (z) return { t: Date.UTC(+y, +mo - 1, +d, +h, +mi, +s), allDay: false };
+  const tz = /TZID=([^;:]+)/.exec(params || '')?.[1];
+  // local wall time in the event's zone: compute the zone's offset at that moment
+  const guess = Date.UTC(+y, +mo - 1, +d, +h, +mi, +s);
+  let off = 0;
+  if (tz) { try {
+    const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      .formatToParts(new Date(guess)).reduce((a, x) => ((a[x.type] = x.value), a), {});
+    off = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - guess;
+  } catch {} }
+  return { t: guess - off, allDay: !m[4] };
+}
+function parseEvents(ics, calName, color) {
+  const out = [];
+  const text = ics.replace(/\r?\n[ \t]/g, '');
+  for (const block of text.split('BEGIN:VEVENT').slice(1)) {
+    const body = block.split('END:VEVENT')[0];
+    const get = (k) => { const m = new RegExp(`^${k}((?:;[^:\\n]*)?):(.*)$`, 'm').exec(body); return m ? { params: m[1], value: m[2].trim() } : null; };
+    const s = get('DTSTART'), e = get('DTEND');
+    if (!s) continue;
+    const start = icsDate(s.value, s.params), end = e ? icsDate(e.value, e.params) : null;
+    if (!start) continue;
+    const text2 = (k) => (get(k)?.value || '').replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1');
+    const blob = `${text2('LOCATION')} ${text2('DESCRIPTION')} ${text2('URL')}`;
+    const meet = /https:\/\/meet\.[^\s"<>]+/.exec(blob)?.[0] || '';
+    out.push({ title: text2('SUMMARY') || '(no title)', start: start.t, end: end ? end.t : start.t + 3600_000, allDay: start.allDay,
+      location: text2('LOCATION'), meet, calendar: calName, color, recurring: /RRULE/.test(body) });
+  }
+  return out;
+}
+const icsStamp = (t) => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+export async function agenda(token, uid, from, to) {
+  const home = `/remote.php/dav/calendars/${enc(uid)}/`;
+  const r = await nc(token, home, { method: 'PROPFIND', headers: { Depth: '1', 'Content-Type': 'application/xml' },
+    body: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:x1="http://apple.com/ns/ical/"><d:prop><d:displayname/><d:resourcetype/><x1:calendar-color/></d:prop></d:propfind>' });
+  const x = await r.text();
+  const cals = tag(x, 'response').filter((resp) => /<(?:[a-z0-9]+:)?calendar\s*\/>/i.test(resp)).map((resp) => ({
+    href: unxml(tag(resp, 'href')[0]), name: unxml(tag(resp, 'displayname')[0] || 'Calendar'), color: (tag(resp, 'calendar-color')[0] || '#5b34d0').slice(0, 7) }));
+  const query = `<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+<d:prop><c:calendar-data><c:expand start="${icsStamp(from)}" end="${icsStamp(to)}"/></c:calendar-data></d:prop>
+<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${icsStamp(from)}" end="${icsStamp(to)}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`;
+  const lists = await Promise.all(cals.slice(0, 12).map(async (c) => {
+    try {
+      const rr = await nc(token, c.href.replace(/^https?:\/\/[^/]+/, ''), { method: 'REPORT', headers: { Depth: '1', 'Content-Type': 'application/xml' }, body: query });
+      return tag(await rr.text(), 'calendar-data').flatMap((d) => parseEvents(unxml(d), c.name, c.color));
+    } catch { return []; }
+  }));
+  return lists.flat().filter((e) => e.end > from && e.start < to).sort((a, b) => a.start - b.start);
+}
+
+// ---------- mail (through the workspace Mail app) ----------
+export async function mail(token, limit = 8) {
+  const accounts = await (await nc(token, '/apps/mail/api/accounts')).json();
+  if (!Array.isArray(accounts) || !accounts.length) return { connected: false, unread: 0, messages: [] };
+  const acc = accounts[0];
+  const boxes = await (await nc(token, `/apps/mail/api/mailboxes?accountId=${enc(acc.accountId ?? acc.id)}`)).json();
+  const list = boxes?.mailboxes || boxes || [];
+  const inbox = list.find((b) => (b.specialRole === 'inbox') || /^inbox$/i.test(b.name || b.displayName || '')) || list[0];
+  if (!inbox) return { connected: true, unread: 0, messages: [], email: acc.emailAddress };
+  const msgs = await (await nc(token, `/apps/mail/api/messages?mailboxId=${enc(inbox.databaseId ?? inbox.id)}&limit=${limit}`)).json();
+  const arr = Array.isArray(msgs) ? msgs : (msgs?.messages || []);
+  return {
+    connected: true, email: acc.emailAddress, unread: Number(inbox.unread || 0), mailboxId: inbox.databaseId ?? inbox.id,
+    messages: arr.slice(0, limit).map((m) => ({
+      id: m.databaseId ?? m.id, subject: m.subject || '(no subject)', from: m.from?.[0]?.label || m.from?.[0]?.email || 'Unknown',
+      fromEmail: m.from?.[0]?.email || '', date: (m.dateInt || 0) * 1000, unread: !(m.flags?.seen), flagged: !!m.flags?.flagged,
+      preview: (m.previewText || m.summary || '').slice(0, 160), attachments: !!m.flags?.hasAttachments }))
+  };
+}

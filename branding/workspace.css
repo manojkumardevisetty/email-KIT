@@ -266,3 +266,10 @@ body[data-themes*="dark"] .message-composer input.subject{color:#f2effa}
 .message-composer .editable{background:transparent!important}
 .modal-container:has(.message-composer) .modal-container__content{overflow:auto}
 .message-composer .toolbar{border-bottom:0!important;padding:2px 14px 0!important;min-height:0!important}.message-composer .toolbar .ck.ck-toolbar{min-height:34px}
+
+/* ---- no upstream product promotion anywhere (settings footer, social links, mobile-app store links, help, about) ---- */
+.development-notice,#open-reasons-use-nextcloud-pdf,.social-button,a[href*="mastodon.xyz/@nextcloud"],a[href*="facebook.com/Nextcloud"],
+a[href*="nextcloud.com"],a[href*="github.com/nextcloud"],a[href*="apps.apple.com"][href*="nextcloud"],a[href*="play.google.com"][href*="nextcloud"],
+a[href*="f-droid.org"][href*="nextcloud"],#mobile-apps,.settings-section:has(a[href*="nextcloud.com/install"]),
+#app-navigation a[href*="/settings/help"],li[data-id="help"],li[data-id="settings-help"],#help,.app-navigation-entry:has(a[href*="/settings/help"]),
+#app-navigation-vue a[href*="/settings/user/sharing"]:has(.icon-help),.header-menu__wrapper a[href*="settings/help"]{display:none!important}

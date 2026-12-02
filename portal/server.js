@@ -1,0 +1,143 @@
+// GlobalHostia Workspace home (app.BASE_DOMAIN): signs people in through the GlobalHostia sign-in (OIDC),
+// then shows one home page with their mail, today's meetings, files, storage and a short briefing.
+// Data is read live from the workspace app with the user's own token; nothing is stored here except the login session (memory).
+import express from 'express';
+import { Issuer, generators } from 'openid-client';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import * as NC from './nextcloud.js';
+
+const env = process.env;
+const BASE = env.BASE_DOMAIN;
+const APP_URL = env.PORTAL_URL || `https://app.${BASE}`;
+const ISSUER = env.OIDC_ISSUER || `https://id.${BASE}/realms/workspace`;
+const SECRET = env.PORTAL_SESSION_SECRET;
+if (!BASE || !env.OIDC_CLIENT_SECRET || !SECRET || SECRET.length < 32) {
+  console.error('BASE_DOMAIN, OIDC_CLIENT_SECRET and PORTAL_SESSION_SECRET (32+ chars) are required'); process.exit(1);
+}
+const LINKS = {
+  mail: `https://workspace.${BASE}/apps/mail/`, chat: `https://workspace.${BASE}/apps/spreed/`, meet: `https://meet.${BASE}/`,
+  calendar: `https://workspace.${BASE}/apps/calendar/`, files: `https://workspace.${BASE}/apps/files/`, contacts: `https://workspace.${BASE}/apps/contacts/`,
+  tasks: `https://workspace.${BASE}/apps/deck/`, settings: `https://workspace.${BASE}/settings/user`, account: `https://id.${BASE}/realms/workspace/account/`
+};
+
+// ---------- OIDC client (lazy, retried: the sign-in service may start after us) ----------
+let client = null;
+async function oidc() {
+  if (client) return client;
+  const issuer = await Issuer.discover(ISSUER);
+  client = new issuer.Client({ client_id: env.OIDC_CLIENT_ID || 'workspace-app', client_secret: env.OIDC_CLIENT_SECRET,
+    redirect_uris: [`${APP_URL}/auth/callback`], post_logout_redirect_uris: [`${APP_URL}/`], response_types: ['code'] });
+  client[Symbol.for('openid-client.custom.clock_tolerance')] = 10;
+  return client;
+}
+
+// ---------- sessions (signed cookie -> in-memory record) ----------
+const sessions = new Map(), pending = new Map();
+const sign = (v) => `${v}.${createHmac('sha256', SECRET).update(v).digest('base64url')}`;
+const unsign = (s) => {
+  const i = String(s || '').lastIndexOf('.'); if (i < 1) return null;
+  const v = s.slice(0, i), a = Buffer.from(s.slice(i + 1)), b = Buffer.from(sign(v).slice(i + 1));
+  return a.length === b.length && timingSafeEqual(a, b) ? v : null;
+};
+const cookies = (req) => Object.fromEntries(String(req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p[0]).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+const setCookie = (res, name, val, maxAge) => res.append('Set-Cookie', `${name}=${encodeURIComponent(val)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`);
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, s] of sessions) if (s.until < now) sessions.delete(k);
+  for (const [k, p] of pending) if (p.at < now - 600_000) pending.delete(k);
+}, 60_000).unref();
+
+async function session(req) {
+  const sid = unsign(cookies(req).ghs); const s = sid && sessions.get(sid);
+  if (!s) return null;
+  if (s.tokens.expires_at * 1000 - Date.now() < 30_000) {            // refresh the access token shortly before it expires
+    try { const c = await oidc(); s.tokens = await c.refresh(s.tokens.refresh_token); }
+    catch { sessions.delete(sid); return null; }
+  }
+  s.until = Date.now() + 12 * 3600_000;
+  return s;
+}
+
+// ---------- app ----------
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 'loopback, uniquelocal');
+app.use((_req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" });
+  next();
+});
+
+app.get('/auth/login', async (req, res) => {
+  try {
+    const c = await oidc();
+    const state = generators.state(), nonce = generators.nonce(), verifier = generators.codeVerifier();
+    pending.set(state, { nonce, verifier, at: Date.now(), back: /^\/[a-z0-9/_-]*$/i.test(req.query.back || '') ? req.query.back : '/' });
+    res.redirect(c.authorizationUrl({ scope: 'openid email profile', state, nonce,
+      code_challenge: generators.codeChallenge(verifier), code_challenge_method: 'S256' }));
+  } catch (e) { console.error('login', e.message); res.status(503).send('Sign-in is not available right now. Try again in a minute.'); }
+});
+app.get('/auth/callback', async (req, res) => {
+  try {
+    const c = await oidc();
+    const params = c.callbackParams(req);
+    const p = pending.get(params.state); pending.delete(params.state);
+    if (!p) return res.redirect('/auth/login');
+    const tokens = await c.callback(`${APP_URL}/auth/callback`, params, { state: params.state, nonce: p.nonce, code_verifier: p.verifier });
+    const cl = tokens.claims();
+    const sid = randomBytes(24).toString('base64url');
+    sessions.set(sid, { tokens, until: Date.now() + 12 * 3600_000,
+      user: { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || 'there', first: cl.given_name || (cl.name || '').split(' ')[0] || '', email: cl.email || '' } });
+    setCookie(res, 'ghs', sign(sid), 12 * 3600);
+    res.redirect(p.back);
+  } catch (e) { console.error('callback', e.message); res.redirect('/auth/login'); }
+});
+app.get('/auth/logout', async (req, res) => {
+  const sid = unsign(cookies(req).ghs); const s = sid && sessions.get(sid);
+  if (sid) sessions.delete(sid);
+  setCookie(res, 'ghs', '', 0);
+  try { const c = await oidc(); return res.redirect(c.endSessionUrl({ id_token_hint: s?.tokens.id_token, post_logout_redirect_uri: `${APP_URL}/` })); }
+  catch { res.redirect('/'); }
+});
+
+// everything below needs a session
+app.use(async (req, res, next) => {
+  if (req.path === '/healthz' || req.path.startsWith('/assets/') || /\.(css|js|svg|png|ico|webmanifest)$/.test(req.path)) return next();
+  const s = await session(req);
+  if (!s) return req.path.startsWith('/api/') ? res.status(401).json({ error: 'signin' }) : res.redirect(`/auth/login?back=${encodeURIComponent(req.path)}`);
+  req.s = s; next();
+});
+app.get('/healthz', (_req, res) => res.send('ok'));
+
+const settle = async (p) => { try { return await p; } catch (e) { console.warn(e.message); return null; } };
+app.get('/api/home', async (req, res) => {
+  const { tokens, user } = req.s, t = tokens.access_token;
+  const tz = /^[A-Za-z_]+\/[A-Za-z_]+$/.test(req.query.tz || '') ? req.query.tz : 'Asia/Dubai';
+  const now = Date.now();
+  const dayStart = startOfDay(now, tz), dayEnd = dayStart + 86_400_000;
+  const [mail, events, files, storage] = await Promise.all([
+    settle(NC.mail(t, 8)), settle(NC.agenda(t, user.id, dayStart, dayEnd)), settle(NC.recentFiles(t, user.id, 6)), settle(NC.storage(t, user.id))]);
+  res.set('Cache-Control', 'no-store').json({ user, links: LINKS, now, mail, events, files, storage, briefing: briefing({ mail, events, now }) });
+});
+function startOfDay(t, tz) {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(new Date(t)).reduce((a, x) => ((a[x.type] = x.value), a), {});
+  return t - (((+p.hour * 60 + +p.minute) * 60 + +p.second) * 1000) - (t % 1000);
+}
+function briefing({ mail, events, now }) {
+  const out = [];
+  const next = (events || []).find((e) => e.start > now && !e.allDay);
+  if (next) out.push(`Next: ${next.title} at ${new Date(next.start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' })}${next.meet ? ' (online)' : ''}.`);
+  if (mail?.connected) {
+    const unread = (mail.messages || []).filter((m) => m.unread);
+    if (unread.length) out.push(`${mail.unread} unread email${mail.unread === 1 ? '' : 's'}; newest from ${unread[0].from}: "${unread[0].subject}".`);
+    const flagged = (mail.messages || []).filter((m) => m.flagged);
+    if (flagged.length) out.push(`${flagged.length} flagged email${flagged.length === 1 ? '' : 's'} waiting for you.`);
+  } else if (mail && !mail.connected) out.push('Connect your mailbox in Mail once to see your inbox here.');
+  if (!(events || []).length) out.push('No meetings left on your calendar today.');
+  return out.slice(0, 3);
+}
+
+app.use(express.static('public', { maxAge: '1h', index: false }));
+app.get(['/', '/home'], (_req, res) => res.sendFile('index.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
+app.listen(Number(env.PORT || 3000), () => console.log(`Workspace home on ${APP_URL}`));
