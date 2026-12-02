@@ -1,0 +1,8 @@
+{
+  "name": "gh-meet-effects",
+  "private": true,
+  "description": "Background blur and virtual backgrounds for GlobalHostia Meet (bundled into public/vendor at image build time)",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "@livekit/track-processors": "0.8.3", "livekit-client": "2.5.7" },
+  "devDependencies": { "esbuild": "0.25.10" }
+}

@@ -14,7 +14,7 @@
   function loadBrand(room) {
     fetch(`/api/config${room ? `?room=${room}` : ''}`).then((r) => r.json()).then((c) => {
       $('brand').textContent = c.brand; document.title = `Meet · ${c.brand}`;
-      const b = c.company;
+      const b = c.company; window.__ghBrand = b || null;
       if (b?.logo) { const img = document.querySelector('.brand__mark img'); img.src = b.logo; img.parentElement.classList.add('has-logo'); }
       if (/^#[0-9a-f]{6}$/i.test(b?.color || '')) {
         const mix = (hex, to, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) + (parseInt(to.slice(i, i + 2), 16) - parseInt(hex.slice(i, i + 2), 16)) * t).toString(16).padStart(2, '0')).join('');
@@ -78,6 +78,7 @@
   function stopPreview() {
     if (S.stream) S.stream.getTracks().forEach((t) => t.stop());
     S.stream = null; cancelAnimationFrame(S.meterRaf);
+    if (S.previewTrack) { S.previewTrack.stopProcessor?.().catch(() => {}); S.previewTrack = null; S.proc = null; }
     if (S.audioCtx) { S.audioCtx.close().catch(() => {}); S.audioCtx = null; }
   }
   async function startPreview() {
@@ -104,6 +105,18 @@
   function paintPreview() {
     const v = S.stream && S.stream.getVideoTracks()[0];
     $('preview').srcObject = v ? new MediaStream([v]) : null;
+    if (S.previewTrack) { S.previewTrack.stopProcessor?.().catch(() => {}); S.previewTrack = null; }
+    const want = v && S.bg && S.bg.mode !== 'none' && window.GHEffects?.supported() ? savedBg() : null;
+    if (want) {
+      (async () => {
+        try {
+          if (want.mode === 'image' && !want.image && want.make) want.image = want.make();
+          const lt = new LK.LocalVideoTrack(v, undefined, true); S.previewTrack = lt;
+          await lt.setProcessor(await ensureProc(want));
+          if (S.previewTrack === lt && lt.processor?.processedTrack) $('preview').srcObject = new MediaStream([lt.processor.processedTrack]);
+        } catch (e) { console.warn('preview background', e); }
+      })();
+    }
     $('previewOff').hidden = !!v;
     $('previewState').textContent = v ? 'Camera preview' : (S.camOn ? 'No camera found' : 'Camera off');
     $('pMic').setAttribute('aria-pressed', String(S.micOn)); $('pCam').setAttribute('aria-pressed', String(S.camOn));
@@ -160,12 +173,99 @@
     S.waitId = ''; $('wait').hidden = true; $('joinForm').hidden = false;
   };
 
+
+  // ---------- background: blur or an image (runs on this device; nothing is uploaded) ----------
+  const BG = (() => { try { return JSON.parse(store.get('gh-meet-bg') || '{}'); } catch { return {}; } })();
+  S.bg = { mode: BG.mode || 'none', id: BG.id || 'none', image: BG.image || '' };
+  S.proc = null; S.previewTrack = null;
+  const fxOk = () => !!(window.GHEffects && window.GHEffects.supported());
+  function paintBg(draw) { const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const x = c.getContext('2d'); draw(x, c); return c.toDataURL('image/jpeg', 0.88); }
+  const grad = (x, stops, x0 = 0, y0 = 0, x1 = 1280, y1 = 720) => { const g = x.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, col]) => g.addColorStop(o, col)); return g; };
+  function presets() {
+    const brand = window.__ghBrand || null, color = /^#[0-9a-f]{6}$/i.test(brand?.color || '') ? brand.color : '#5b34d0';
+    const list = [
+      { id: 'none', label: 'No effect', mode: 'none' },
+      { id: 'blur', label: 'Blur', mode: 'blur', radius: 10 },
+      { id: 'blur2', label: 'Strong blur', mode: 'blur', radius: 22 },
+      { id: 'banner', label: brand?.name ? `${brand.name} banner` : 'Company banner', mode: 'image', make: () => paintBg((x) => {
+        x.fillStyle = grad(x, [[0, color], [1, '#14112a']]); x.fillRect(0, 0, 1280, 720);
+        x.globalAlpha = 0.14; x.fillStyle = '#fff'; for (let i = 0; i < 9; i++) { x.beginPath(); x.arc(1280 - i * 40, -60 + i * 30, 260 + i * 40, 0, Math.PI * 2); x.fill(); } x.globalAlpha = 1;
+        x.fillStyle = 'rgba(255,255,255,.92)'; x.font = '700 54px Inter, system-ui, sans-serif'; x.textAlign = 'right';
+        x.fillText(brand?.name || 'GlobalHostia Workspace', 1220, 110); x.font = '500 26px Inter, system-ui, sans-serif'; x.fillStyle = 'rgba(255,255,255,.7)'; x.fillText('Workspace Meet', 1220, 152); }) },
+      { id: 'gh', label: 'GlobalHostia', mode: 'image', make: () => paintBg((x) => {
+        x.fillStyle = grad(x, [[0, '#E8508A'], [0.6, '#A3205A'], [1, '#3b0d24']]); x.fillRect(0, 0, 1280, 720);
+        x.fillStyle = 'rgba(255,212,0,.9)'; x.beginPath(); x.moveTo(980, 0); x.lineTo(1280, 0); x.lineTo(1280, 300); x.closePath(); x.fill();
+        x.fillStyle = 'rgba(255,255,255,.9)'; x.font = '700 44px Inter, system-ui, sans-serif'; x.textAlign = 'left'; x.fillText('GlobalHostia', 60, 660); }) },
+      { id: 'office', label: 'Office', mode: 'image', make: () => paintBg((x) => {
+        x.fillStyle = grad(x, [[0, '#e9e4da'], [1, '#c9c0b0']], 0, 0, 0, 720); x.fillRect(0, 0, 1280, 720);
+        x.fillStyle = '#b9ad98'; x.fillRect(0, 520, 1280, 200); x.fillStyle = 'rgba(255,255,255,.55)';
+        for (let i = 0; i < 4; i++) x.fillRect(90 + i * 300, 80, 220, 330); x.fillStyle = '#6f8f5a'; x.beginPath(); x.ellipse(1150, 470, 70, 120, 0, 0, Math.PI * 2); x.fill(); x.fillStyle = '#8a6d4c'; x.fillRect(1120, 520, 60, 120); }) },
+      { id: 'night', label: 'Night', mode: 'image', make: () => paintBg((x) => {
+        x.fillStyle = grad(x, [[0, '#0b1026'], [1, '#2b1b4f']], 0, 0, 0, 720); x.fillRect(0, 0, 1280, 720);
+        for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(255,255,255,${(i % 5) / 6 + 0.1})`; x.fillRect((i * 211) % 1280, (i * 97) % 420, 2, 2); }
+        x.fillStyle = '#05070f'; for (let i = 0; i < 16; i++) { const w = 50 + (i * 37) % 70, h = 120 + (i * 53) % 260; x.fillRect(i * 82, 720 - h, w, h); } }) },
+    ];
+    if (S.bg.id === 'upload' && S.bg.image) list.push({ id: 'upload', label: 'Your image', mode: 'image', image: S.bg.image });
+    return list;
+  }
+  async function ensureProc(opt) {
+    const mode = opt.mode === 'blur' ? { mode: 'background-blur', blurRadius: opt.radius || 10 } : opt.mode === 'image' ? { mode: 'virtual-background', imagePath: opt.image } : { mode: 'disabled' };
+    if (!S.proc) S.proc = window.GHEffects.create(mode); else await S.proc.switchTo(mode);
+    return S.proc;
+  }
+  async function applyBg(opt, save = true) {
+    if (opt.mode === 'image' && !opt.image && opt.make) opt.image = opt.make();
+    S.bg = { mode: opt.mode, id: opt.id, image: opt.mode === 'image' ? opt.image : '' };
+    if (save) store.set('gh-meet-bg', JSON.stringify(S.bg.id === 'upload' || S.bg.mode !== 'image' ? S.bg : { ...S.bg, image: '' }));
+    if (opt.mode !== 'none' && !fxOk()) { toast('Background effects are not supported in this browser'); return; }
+    try {
+      if (S.room) {
+        const pub = S.room.localParticipant.getTrackPublication(LK.Track.Source.Camera), track = pub && pub.track;
+        if (track) { if (opt.mode === 'none') { if (track.getProcessor && track.getProcessor()) await track.stopProcessor(); } else { const p = await ensureProc(opt); if (track.getProcessor?.() !== p) await track.setProcessor(p); } }
+      } else paintPreview();
+    } catch (e) { console.warn('background', e); toast('Could not apply the background on this device'); }
+    markBg();
+  }
+  function markBg() { document.querySelectorAll('.bgopt').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === S.bg.id))); ['pBg', 'bg'].forEach((id) => $(id) && $(id).setAttribute('aria-pressed', String(S.bg.mode !== 'none'))); }
+  function openBg() {
+    const g = $('bgGrid'); g.replaceChildren();
+    for (const o of presets()) {
+      const b = el('button', `bgopt${o.mode === 'none' ? ' bgopt--plain' : o.mode === 'blur' ? ' bgopt--blur' : ''}`); b.type = 'button'; b.dataset.id = o.id;
+      b.setAttribute('aria-label', o.label); b.append(el('span', null, o.label));
+      if (o.mode === 'image') { if (!o.image && o.make) o.image = o.make(); b.style.backgroundImage = `url("${o.image}")`; }
+      b.onclick = () => applyBg(o); g.append(b);
+    }
+    $('bgNote').textContent = fxOk() ? 'Only your camera picture changes. The effect runs on this device.' : 'This browser cannot change the background. Try Chrome, Edge or the Workspace app.';
+    markBg(); $('bgSheet').hidden = false; $('bgClose').focus();
+  }
+  $('pBg').onclick = openBg; $('bg').onclick = openBg;
+  $('bgClose').onclick = () => { $('bgSheet').hidden = true; };
+  $('bgSheet').onclick = (e) => { if (e.target === $('bgSheet')) $('bgSheet').hidden = true; };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('bgSheet').hidden) $('bgSheet').hidden = true; });
+  $('bgFile').onchange = (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    if (f.size > 8 * 1024 * 1024) return toast('Pick an image under 8 MB');
+    const img = new Image(); img.onload = () => {
+      const data = paintBg((x) => { const r = Math.max(1280 / img.width, 720 / img.height), w = img.width * r, h = img.height * r; x.drawImage(img, (1280 - w) / 2, (720 - h) / 2, w, h); });
+      URL.revokeObjectURL(img.src); applyBg({ id: 'upload', label: 'Your image', mode: 'image', image: data }); openBg();
+    };
+    img.onerror = () => toast('That image could not be opened'); img.src = URL.createObjectURL(f); e.target.value = '';
+  };
+  /** Restore the saved choice (images other than uploads are drawn again on this device). */
+  function savedBg() { if (S.bg.mode === 'none') return null; const o = presets().find((p) => p.id === S.bg.id); return o ? { ...o, image: S.bg.id === 'upload' ? S.bg.image : o.image } : null; }
+
   // ---------- call ----------
   async function join(t) {
     stopPreview();
+    // quality: clean 48 kHz voice (echo cancellation, noise suppression, voice isolation where the browser has it,
+    // redundant audio against packet loss), 720p camera with simulcast, sharp 1080p screen sharing
+    const P = LK.VideoPresets, SP = LK.ScreenSharePresets, AP = LK.AudioPresets;
     const room = new LK.Room({ adaptiveStream: true, dynacast: true,
-      audioCaptureDefaults: S.dev.audioinput ? { deviceId: S.dev.audioinput } : undefined,
-      videoCaptureDefaults: S.dev.videoinput ? { deviceId: S.dev.videoinput } : undefined,
+      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48000, voiceIsolation: true, ...(S.dev.audioinput ? { deviceId: S.dev.audioinput } : {}) },
+      videoCaptureDefaults: { resolution: P.h720.resolution, ...(S.dev.videoinput ? { deviceId: S.dev.videoinput } : {}) },
+      publishDefaults: { audioPreset: AP.speech ? { maxBitrate: 64_000 } : undefined, dtx: true, red: true, simulcast: true,
+        videoEncoding: P.h720.encoding, videoSimulcastLayers: [P.h180, P.h360], videoCodec: 'vp9', backupCodec: true,
+        screenShareEncoding: (SP.h1080fps15 || SP.h1080fps30).encoding, degradationPreference: 'balanced' },
       audioOutput: S.dev.audiooutput ? { deviceId: S.dev.audiooutput } : undefined });
     S.room = room;
     const E = LK.RoomEvent;
@@ -181,6 +281,7 @@
     show('call'); loadBrand(S.code);
     if (window.matchMedia('(max-width: 900px)').matches) $('call').classList.add('no-side');
     await room.localParticipant.setCameraEnabled(S.camOn).catch(() => toast('Camera not available'));
+    { const b = savedBg(); if (b && S.camOn) setTimeout(() => applyBg(b, false), 300); }
     await room.localParticipant.setMicrophoneEnabled(S.micOn).catch(() => toast('Microphone not available'));
     setPressed('mic', S.micOn); setPressed('cam', S.camOn);
     $('rec').hidden = !S.isHost; $('openRow').hidden = !S.isHost;
@@ -320,10 +421,10 @@
 
   // controls
   $('mic').onclick = async () => { const on = !S.room.localParticipant.isMicrophoneEnabled; await S.room.localParticipant.setMicrophoneEnabled(on).catch(() => toast('Microphone not available')); setPressed('mic', on); render(); };
-  $('cam').onclick = async () => { const on = !S.room.localParticipant.isCameraEnabled; await S.room.localParticipant.setCameraEnabled(on).catch(() => toast('Camera not available')); setPressed('cam', on); render(); };
+  $('cam').onclick = async () => { const on = !S.room.localParticipant.isCameraEnabled; await S.room.localParticipant.setCameraEnabled(on).catch(() => toast('Camera not available')); setPressed('cam', on); if (on) { const b = savedBg(); if (b) applyBg(b, false); } render(); };
   $('share').onclick = async () => {
     const on = !S.room.localParticipant.isScreenShareEnabled;
-    try { await S.room.localParticipant.setScreenShareEnabled(on); setPressed('share', on); render(); } catch { toast('Screen sharing was not started'); }
+    try { await S.room.localParticipant.setScreenShareEnabled(on, { audio: true, contentHint: 'detail', resolution: { width: 1920, height: 1080, frameRate: 15 } }); setPressed('share', on); render(); } catch { toast('Screen sharing was not started'); }
   };
   async function toggleRecording() {
     $('rec').disabled = true;
