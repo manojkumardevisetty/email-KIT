@@ -265,3 +265,4 @@ body[data-themes*="dark"] .message-composer input.subject{color:#f2effa}
 .message-composer .toolbar{padding:4px 18px!important}
 .message-composer .editable{background:transparent!important}
 .modal-container:has(.message-composer) .modal-container__content{overflow:auto}
+.message-composer .toolbar{border-bottom:0!important;padding:2px 14px 0!important;min-height:0!important}.message-composer .toolbar .ck.ck-toolbar{min-height:34px}
