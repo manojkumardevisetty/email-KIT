@@ -98,3 +98,51 @@ export async function removeDevice(email, id, oidc) {
   try { await (await oidc()).revoke(open(r.refresh), 'refresh_token'); } catch { /* ignore */ }
   await drop(id); return true;
 }
+
+// ---------- push notifications (Expo push service: APNs on iPhone/iPad, FCM on Android) ----------
+/** Save this device's push token and what it wants to hear about. */
+export async function setPush(bearer, prefs) {
+  const p = parse(bearer); if (!p) return false;
+  const rec = await load(p.id); if (!rec) return false;
+  const a = Buffer.from(rec.hash), b = Buffer.from(sha(p.secret).toString('base64url'));
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+  const token = String(prefs.token || '');
+  const push = token && /^(Expo|Exponent)PushToken\[[\w-]{10,80}\]$/.test(token)
+    ? { token, mail: prefs.mail !== false, chat: prefs.chat !== false, preview: prefs.preview !== false, seen: rec.push?.seen || {} } : null;
+  const next = { ...rec, push };
+  await writeFile(fileOf(rec.id), JSON.stringify(next), { mode: 0o600 });
+  const c = cache.get(rec.id); if (c) c.rec = next;
+  return true;
+}
+/** Every device that has push on, with a way to get its access token (used by the push poller). */
+export async function pushDevices() {
+  const out = [];
+  for (const f of await readdir(DIR).catch(() => [])) {
+    if (!f.endsWith('.json')) continue;
+    const r = await load(f.slice(0, -5)); if (r?.push?.token) out.push(r);
+  }
+  return out;
+}
+export async function accessFor(rec, oidc) {
+  const c = cache.get(rec.id);
+  if (c && c.exp - Date.now() > 30_000) return c.access;
+  let t;
+  try { t = await (await oidc()).refresh(open(rec.refresh)); }
+  catch (e) { if (/invalid_grant|expired|revoked|not active|disabled/i.test(e.message || '')) await drop(rec.id); return null; }
+  const fresh = (await load(rec.id)) || rec;
+  const next = { ...fresh, refresh: t.refresh_token ? seal(t.refresh_token) : fresh.refresh };
+  await writeFile(fileOf(rec.id), JSON.stringify(next), { mode: 0o600 }).catch(() => {});
+  cache.set(rec.id, { rec: next, access: t.access_token, exp: (t.expires_at || 0) * 1000 });
+  return t.access_token;
+}
+export async function saveSeen(id, seen) {
+  const r = await load(id); if (!r?.push) return;
+  r.push.seen = seen;
+  await writeFile(fileOf(id), JSON.stringify(r), { mode: 0o600 }).catch(() => {});
+  const c = cache.get(id); if (c) c.rec = r;
+}
+export async function setPushOff(id) {
+  const r = await load(id); if (!r) return;
+  r.push = null; await writeFile(fileOf(id), JSON.stringify(r), { mode: 0o600 }).catch(() => {});
+  const c = cache.get(id); if (c) c.rec = r;
+}

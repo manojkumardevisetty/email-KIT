@@ -1,0 +1,66 @@
+// Push poller for the mobile app: every minute, for each device with push on, look for new inbox mail and new chat
+// messages with the person's own token and send a notification through the Expo push service.
+// Calendar reminders are scheduled on the phone itself (local notifications), so they work offline too.
+import * as Mobile from './mobile.js';
+import * as NC from './nextcloud.js';
+import * as W from './work.js';
+
+const EXPO = 'https://exp.host/--/api/v2/push/send';
+const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
+
+export async function send(messages) {
+  if (!messages.length) return [];
+  const out = [];
+  for (let i = 0; i < messages.length; i += 90) {
+    const r = await fetch(EXPO, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(messages.slice(i, i + 90)), signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    out.push(...(j.data || []));
+  }
+  return out;
+}
+
+/** What is new for one device since last time (pure: easy to test). */
+export function diff(seen, { mail, rooms }, prefs) {
+  const next = { mail: seen.mail || 0, chat: { ...(seen.chat || {}) } }, notes = [];
+  const first = !seen.mail && !seen.chat;
+  if (mail?.connected && prefs.mail) {
+    const fresh = (mail.messages || []).filter((m) => m.unread && m.id > (seen.mail || 0));
+    next.mail = Math.max(seen.mail || 0, ...(mail.messages || []).map((m) => m.id));
+    if (!first) for (const m of fresh.slice(0, 3)) notes.push({ kind: 'mail', id: m.id, title: prefs.preview ? m.from : 'New email', body: prefs.preview ? clip(m.subject, 120) : 'Open Workspace to read it.', badge: mail.unread });
+  }
+  if (rooms && prefs.chat) {
+    for (const r of rooms) {
+      const at = r.last?.at || 0;
+      if (!first && r.unread > 0 && at > (seen.chat?.[r.token] || 0)) notes.push({ kind: 'chat', token: r.token, title: prefs.preview ? r.name : 'New chat message', body: prefs.preview ? clip(`${r.type === 'group' && r.last?.who ? `${r.last.who}: ` : ''}${r.last?.text || ''}`, 140) : 'Open Workspace to read it.' });
+      if (at) next.chat[r.token] = Math.max(at, seen.chat?.[r.token] || 0);
+    }
+  }
+  return { next, notes: notes.slice(0, 5) };
+}
+
+let running = false;
+export async function tick(oidc) {
+  if (running) return; running = true;
+  try {
+    for (const d of await Mobile.pushDevices()) {
+      try {
+        const t = await Mobile.accessFor(d, oidc); if (!t) continue;
+        const [mail, rooms] = await Promise.all([
+          d.push.mail ? NC.mail(t, 10).catch(() => null) : null,
+          d.push.chat ? W.rooms(t).catch(() => null) : null]);
+        const { next, notes } = diff(d.push.seen || {}, { mail, rooms }, d.push);
+        if (notes.length) {
+          const res = await send(notes.map((n) => ({ to: d.push.token, title: n.title, body: n.body, sound: 'default', priority: 'high',
+            channelId: n.kind === 'mail' ? 'mail' : 'chat', ...(n.badge != null ? { badge: n.badge } : {}),
+            data: n.kind === 'mail' ? { url: `/message/${n.id}` } : { url: `/chat/${n.token}` } })));
+          if (res.some((x) => x?.details?.error === 'DeviceNotRegistered')) { await Mobile.setPushOff(d.id); continue; }
+        }
+        await Mobile.saveSeen(d.id, next);
+      } catch (e) { console.warn('push', e.message); }
+    }
+  } finally { running = false; }
+}
+export function start(oidc) {
+  if (process.env.MOBILE_PUSH === '0') return;
+  setInterval(() => tick(oidc).catch(() => {}), Number(process.env.MOBILE_PUSH_EVERY || 60) * 1000).unref();
+}
