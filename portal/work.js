@@ -38,7 +38,8 @@ export async function boxes(t) {
   return { connected: true, accountId: id, email: a.emailAddress, name: a.name, delimiter: delim, boxes: list };
 }
 const who = (a) => (a || []).map((x) => ({ name: x.label || x.email, email: x.email || '' }));
-const tagsOf = (m) => (m.tags || []).filter((x) => x && x.imapLabel && x.imapLabel !== '$important').map((x) => ({ label: x.imapLabel, name: x.displayName || x.imapLabel, color: x.color || '' }));
+// Mail returns tags as an object keyed by IMAP label ({"$label1": {...}}), or [] when there are none
+const tagsOf = (m) => Object.values(m.tags || {}).filter((x) => x && x.imapLabel && x.imapLabel !== '$important').map((x) => ({ label: x.imapLabel, name: x.displayName || x.imapLabel, color: x.color || '' }));
 const slim = (m) => ({ tags: tagsOf(m), id: m.databaseId ?? m.id, subject: m.subject || '(no subject)', from: who(m.from)[0] || { name: 'Unknown', email: '' },
   to: who(m.to), date: (m.dateInt || 0) * 1000, unread: !m.flags?.seen, flagged: !!m.flags?.flagged, important: !!m.flags?.important,
   answered: !!m.flags?.answered, attachments: !!m.flags?.hasAttachments, preview: String(m.previewText || m.summary || '').slice(0, 180), thread: m.threadRootId || '' });
