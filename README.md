@@ -95,6 +95,8 @@ bash scripts/setup.sh                    # starts everything, sets up sign-in an
 
 Backups: `crontab -e` → `30 2 * * * /opt/gh-workspace/scripts/backup.sh >> /var/log/gh-backup.log 2>&1`
 
+Privacy check (each Mail account belongs to its own user): `15 3 * * * /opt/gh-workspace/scripts/mail-account-audit.sh >> /var/log/gh-mail-audit.log 2>&1` (run with `--fix` to detach wrong ones).
+
 ## Updating
 
 ```bash
