@@ -303,3 +303,10 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .setc textarea,.setc input[type=date],.setc input:not([type]){width:100%;box-sizing:border-box}
 .ooobar{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#fff4d6;color:#7a5200;font-size:12.5px;font-weight:600}
 [data-theme=dark] .ooobar{background:#3a2e0d;color:#ffd77a}.ooobar button{margin-left:auto;border:0;background:none;color:inherit;font:700 12.5px var(--body);cursor:pointer;text-decoration:underline}
+/* mail import */
+.impbar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden}.impbar__i{height:8px;border-radius:4px;background:var(--violet);transition:width .6s var(--ease)}
+.impbar--busy .impbar__i{animation:impslide 1.4s ease-in-out infinite}@keyframes impslide{0%{transform:translateX(-100%)}100%{transform:translateX(1300%)}}
+@media (prefers-reduced-motion:reduce){.impbar--busy .impbar__i{animation:none;width:30%!important}}
+.impres{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:13.5px}.impres svg{width:18px;height:18px;flex:none;margin-top:1px}
+.impres--failed{background:#fdecea;color:#8a1c1c}[data-theme=dark] .impres--failed{background:#3a1d1d;color:#ffb4ab}
+.imphelp{padding:8px 10px;border-radius:8px;background:var(--field);line-height:1.45}

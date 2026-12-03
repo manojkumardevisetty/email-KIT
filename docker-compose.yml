@@ -184,8 +184,21 @@ services:
       SUMMARY_MODEL: "${SUMMARY_MODEL}"
     ports: ["127.0.0.1:${PORTAL_PORT:-3010}:3000"]   # for a host nginx; Caddy reaches it on the internal network
     depends_on: [nextcloud, keycloak]
-    volumes: [portal_data:/data, recordings:/recordings:ro]   # company brands and logos; meeting recordings (read only)
+    volumes: [portal_data:/data, recordings:/recordings:ro, imports:/imports]   # company brands and logos; meeting recordings (read only); mail import jobs
     mem_limit: 256m
+
+  importer:                             # "Bring your old email": copies Gmail / Yahoo / Zoho / GoDaddy / IMAP mail into Workspace (imapsync)
+    <<: *restart
+    build: ./importer
+    environment:
+      PORTAL_SESSION_SECRET: "${PORTAL_SESSION_SECRET}"            # decrypts the old-mailbox password the portal saved (same key)
+      STALWART_MASTER_USER: "${STALWART_MASTER_USER:-mailmaster}"  # writes into the person's mailbox (scripts/mail-sso.sh)
+      STALWART_MASTER_PASSWORD: "${STALWART_MASTER_PASSWORD}"
+      IMPORT_MAIL_HOST: stalwart
+    volumes: [imports:/imports]
+    depends_on: [stalwart]
+    cpus: 1
+    mem_limit: 512m
 
   transcriber:                          # recording -> transcript -> AI summary -> email
     <<: *restart
@@ -243,3 +256,4 @@ volumes:
   whisper_models: {}
   kuma_data: {}
   portal_data: {}
+  imports: {}

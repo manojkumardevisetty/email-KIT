@@ -58,6 +58,51 @@
       el('label', 'sharerow', el('div', null, el('b', null, 'Reply automatically while I\'m away'), el('div', 'small dim', 'Each sender gets the reply once every few days, not on every email.')), on),
       el('div', 'grid2x', GH.field('From', from), GH.field('Until (optional)', until)), GH.field('Subject', subj, '${subject} is replaced with the subject of their email.'), GH.field('Message', msg), save));
   })();
+  // bring old email (Gmail, Yahoo, Zoho, GoDaddy, iCloud, IMAP)
+  (async () => {
+    let st; try { st = await api('/api/w/import'); } catch { return; }
+    const body = el('div', 'form');
+    const c = card('download', 'Bring your old email', el('div', 'small dim', 'Copy your old emails and folders from Gmail, Yahoo, Zoho, GoDaddy, iCloud or any other provider into Workspace. Your old mailbox is not changed.'), body);
+    box.firstChild.append(c);
+    let timer = null;
+    const fmt = (n) => Number(n || 0).toLocaleString();
+    const draw = () => {
+      clearTimeout(timer); body.replaceChildren();
+      if (st.state === 'queued' || st.state === 'running') {
+        const pct = st.total ? Math.min(100, Math.round((st.done / st.total) * 100)) : 0;
+        const barI = el('div', 'impbar__i'); barI.style.width = `${st.total ? pct : 8}%`;
+        body.append(el('div', null, el('b', null, st.state === 'queued' ? 'Starting…' : `Copying from ${st.source}`)),
+          el('div', 'impbar' + (st.total ? '' : ' impbar--busy'), barI),
+          el('div', 'small dim', st.total ? `${fmt(st.done)} of ${fmt(st.total)} emails${st.folder ? ` · ${st.folder}` : ''}` : `${fmt(st.done)} emails so far`),
+          el('div', 'small dim', 'You can close this page. It keeps going and new emails keep arriving here as usual.'),
+          btn('btn', 'x', 'Stop', async () => { st = await api('/api/w/import/cancel', { method: 'POST' }); draw(); }));
+        timer = setTimeout(async () => { try { st = { ...st, ...(await api('/api/w/import')) }; } catch {} draw(); }, 4000);
+        return;
+      }
+      if (['done', 'failed', 'cancelled'].includes(st.state)) {
+        const msg = st.state === 'done' ? `Done. ${fmt(st.done)} emails copied from ${st.source}. Your old folders are in Mail.` : st.state === 'cancelled' ? `Stopped. ${fmt(st.done)} emails were copied.` : `${st.error || 'The copy stopped.'} ${fmt(st.done)} emails were copied.`;
+        body.append(el('div', 'impres impres--' + st.state, ico(st.state === 'done' ? 'check' : 'x'), el('span', null, msg)),
+          btn('btn', 'refresh', 'Copy again (only new emails)', () => { st = { state: 'none', providers: st.providers }; draw(); }));
+        return;
+      }
+      const sel = el('select'); for (const p of st.providers) sel.append(new Option(p.name, p.id));
+      const help = el('div', 'small dim imphelp');
+      const email = el('input'); email.type = 'email'; email.autocomplete = 'off'; email.placeholder = 'you@gmail.com';
+      const pass = el('input'); pass.type = 'password'; pass.autocomplete = 'off'; pass.placeholder = 'App password';
+      const host = el('input'); host.placeholder = 'imap.your-old-provider.com'; const hostF = GH.field('IMAP server', host, 'Port 993 (SSL) is used.');
+      const sync = () => { const p = st.providers.find((x) => x.id === sel.value); help.textContent = p.help; hostF.hidden = !p.needsHost; go.disabled = p.blocked; pass.placeholder = sel.value === 'godaddy' ? 'Password' : 'App password'; };
+      const go = btn('btn btn--pri', 'download', 'Check and start', async () => {
+        go.disabled = true; go.textContent = 'Checking your old mailbox…';
+        try { st = { ...(await api('/api/w/import', { method: 'POST', body: { provider: sel.value, email: email.value, password: pass.value, host: host.value } })), providers: st.providers }; pass.value = ''; toast('Import started'); draw(); }
+        catch (e) { toast(e.message, 7000); go.disabled = false; go.replaceChildren(ico('download'), 'Check and start'); }
+      });
+      sel.onchange = sync;
+      body.append(GH.field('Where is your old email?', sel), help, GH.field('Old email address', email), GH.field('Password', pass, 'Only used for this copy. It is deleted when the copy ends.'), hostF, go,
+        el('div', 'small dim', 'Contacts and calendars: export them from your old provider (.vcf and .ics files), then use Import in ', (() => { const a = el('a', null, 'Contacts'); a.href = me.links.classicContacts; a.target = '_blank'; return a; })(), ' and ', (() => { const a = el('a', null, 'Calendar'); a.href = me.links.classicCalendar; a.target = '_blank'; return a; })(), '.'));
+      sync();
+    };
+    draw();
+  })();
   if (me.user.role !== 'user') { const a = el('a', 'btn btn--pri', ico('people'), 'Open company admin'); a.href = '/admin';
     box.firstChild.append(card('people', 'Company', el('div', 'small dim', 'Add people and mailboxes, shared addresses, logo, DNS and your own web address.'), a)); }
 })();

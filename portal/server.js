@@ -15,6 +15,7 @@ import * as Legal from './legal.js';
 import * as Push from './push.js';
 import * as RecShare from './recshare.js';
 import * as Prefs from './prefs.js';
+import * as Importer from './importer.js';
 import { createReadStream, statSync, readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
 
@@ -353,6 +354,17 @@ app.post('/api/w/mail/folders/:id/rename', jsonBody, W_((t, r) => W.renameBox(t,
 app.delete('/api/w/mail/folders/:id', W_((t, r) => W.deleteBox(t, r.params.id)));
 app.get('/api/w/mail/labels', W_((t) => W.labels(t)));
 app.get('/api/w/mail/ooo', W_((t) => W.ooo(t)));
+// bring old email from Gmail / Yahoo / Zoho / GoDaddy / iCloud / IMAP (importer service)
+const importLimit = new Map();
+app.get('/api/w/import', async (req, res) => res.set('Cache-Control', 'no-store').json({ ...(await Importer.status(req.s.user.email)), providers: Importer.providers() }));
+app.post('/api/w/import', jsonBody, async (req, res) => {
+  const k = req.s.user.email, now = Date.now(), hits = (importLimit.get(k) || []).filter((x) => now - x < 15 * 60e3);
+  if (hits.length >= 8) return res.status(429).json({ error: 'Too many tries. Wait 15 minutes and try again.' });
+  importLimit.set(k, [...hits, now]);
+  try { res.json(await Importer.start(req.s.user, req.body || {})); } catch (e) { res.status(e.status || 500).json({ error: e.status ? e.message : 'Could not start the import. Try again.' }); if (!e.status) console.error('import', e); }
+});
+app.post('/api/w/import/cancel', async (req, res) => res.json(await Importer.cancel(req.s.user.email)));
+app.post('/api/w/import/clear', async (req, res) => res.json(await Importer.clear(req.s.user.email)));
 app.post('/api/w/mail/ooo', jsonBody, W_((t, r) => W.setOoo(t, r.body || {})));
 app.post('/api/w/mail/message/:id/snooze', jsonBody, W_((t, r) => r.body?.until ? W.snooze(t, r.params.id, r.body.until) : W.unsnooze(t, r.params.id)));
 app.get('/api/w/mail/settings', async (req, res) => {

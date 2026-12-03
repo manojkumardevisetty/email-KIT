@@ -6,7 +6,7 @@ COPY *.js ./
 COPY public ./public
 ENV PORT=3000
 EXPOSE 3000
-RUN mkdir -p /data && chown node:node /data
+RUN mkdir -p /data /imports && chown node:node /data /imports
 VOLUME /data
 USER node
 CMD ["node", "server.js"]
