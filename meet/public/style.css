@@ -298,3 +298,15 @@ body.mini #grid{display:block!important;position:absolute;inset:0;padding:0;gap:
 body.mini #grid .tile{display:none!important}
 body.mini #grid .tile.is-main{display:block!important;position:absolute!important;inset:0!important;width:auto!important;height:auto!important;max-width:none!important;border-radius:0!important;transform:none!important}
 body.mini #grid .tile.is-main .tile__name{font-size:11px;padding:2px 6px;left:6px;bottom:6px}
+
+/* waiting room: who is knocking, with Let in / Deny right on the call (Google Meet style) */
+.knock{position:absolute;top:56px;left:50%;transform:translateX(-50%);z-index:12;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px 12px;
+  width:min(440px,calc(100% - 24px));padding:12px 12px 12px 14px;border-radius:18px;background:var(--panel);color:var(--ink);border:1px solid var(--line);
+  box-shadow:0 18px 48px rgba(0,0,0,.35);animation:knockIn .35s var(--ease) both}
+.knock__av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:14px}
+.knock__t{display:flex;flex-direction:column;min-width:0}.knock__t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}.knock__t span{color:var(--dim);font-size:12.5px}
+.knock__b{display:flex;gap:8px}.knock__b .btn{padding:8px 14px}
+.knock__all{grid-column:1/-1;justify-self:end;font-size:13px}
+@keyframes knockIn{from{opacity:0;transform:translate(-50%,-10px)}}
+@media (max-width:640px){.knock{top:calc(env(safe-area-inset-top,0px) + 54px);grid-template-columns:auto 1fr}.knock__b{grid-column:1/-1}.knock__b .btn{flex:1}}
+body.mini .knock{display:none!important}

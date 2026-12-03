@@ -126,6 +126,12 @@
       <span class="chip"><svg class="ic14"><use href="#i-shield"/></svg>Encrypted</span>
     </div>
     <div id="grid" class="grid" aria-live="polite"></div>
+    <div class="knock" id="knock" role="alertdialog" aria-live="assertive" aria-labelledby="knockT" hidden>
+      <div class="knock__av" id="knockAv"></div>
+      <div class="knock__t"><b id="knockT"></b><span id="knockS">wants to join this call</span></div>
+      <div class="knock__b"><button class="btn" id="knockNo" type="button">Deny</button><button class="btn btn--primary" id="knockYes" type="button">Let in</button></div>
+      <button class="linkbtn knock__all" id="knockAll" type="button" hidden></button>
+    </div>
     <div class="alone" id="alone" hidden>
       <h2>You're the only one here</h2>
       <p>Share this meeting link with others you want in the meeting.</p>

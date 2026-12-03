@@ -172,7 +172,7 @@ app.post('/api/record/start', async (req, res) => {
     const info = await egress.startRoomCompositeEgress(room,
       { file: new EncodedFileOutput({ fileType: EncodedFileType.MP4, filepath: `/out/${file}` }) },
       { layout: 'grid' });
-    Object.assign(r, { egressId: info.egressId, file, title: clean(req.body?.title, 120) || room });
+    Object.assign(r, { egressId: info.egressId, recStarted: Date.now(), file, title: clean(req.body?.title, 120) || room });
     res.json({ ok: true });
   } catch (e) {
     const msg = String(e?.message || e); console.error('record start', msg);
@@ -196,6 +196,19 @@ async function finishRecording(r, job) {
   }
   r.lastRecording = { file: job.file, status: 'failed', error: 'The recorder did not finish in time.' };
 }
+// the recorder can stop on its own (everyone left, "Source closed", time limit): still save it and send the notes
+setInterval(async () => {
+  for (const [room, r] of rooms) {
+    if (!r.egressId) continue;
+    let info; try { info = (await egress.listEgress({ egressId: r.egressId }))[0]; } catch { continue; }
+    const st = Number(info?.status);
+    if (st >= 3 || (info && st === 0 && !info.startedAt && Date.now() - (r.recStarted || 0) > 600e3)) {
+      const job = { id: r.egressId, file: r.file, meta: { room, title: r.title, emails: [...r.emails], file: r.file } };
+      console.log('recording ended by itself', room, st);
+      r.lastRecording = { file: r.file, status: 'saving' }; delete r.egressId; finishRecording(r, job);
+    }
+  }
+}, 20e3).unref?.();
 app.get('/api/record/status/:room', (req, res) => res.json(rooms.get(String(req.params.room).toLowerCase())?.lastRecording || {}));
 
 app.post('/api/record/stop', async (req, res) => {

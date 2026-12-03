@@ -43,7 +43,7 @@
   const chime = (kind) => {
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume();
-      const notes = { join: [523.25, 659.25], leave: [659.25, 440], self: [523.25, 659.25, 783.99], end: [783.99, 587.33, 392] }[kind] || [600];
+      const notes = { join: [523.25, 659.25], leave: [659.25, 440], self: [523.25, 659.25, 783.99], end: [783.99, 587.33, 392], knock: [659.25, 880, 659.25, 880], hand: [783.99, 1046.5], host: [392, 523.25, 659.25, 783.99] }[kind] || [600];
       notes.forEach((f, i) => {
         const o = actx.createOscillator(), g = actx.createGain(), at = actx.currentTime + i * 0.13;
         o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.16, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.32);
@@ -51,6 +51,9 @@
       });
     } catch {}
   };
+  // desktop notification when the call is in another tab or window (asked for when you join)
+  const notify = (title, body, tag) => { try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') { const n = new Notification(title, { body, tag, icon: '/logo.svg' }); n.onclick = () => { focus(); n.close(); }; } } catch {} toApp({ type: 'notify', title, body }); };
+  const hostOf = (p) => { try { return !!JSON.parse(p.metadata || '{}').host; } catch { return false; } };
   const toApp = (msg) => { try { window.ReactNativeWebView?.postMessage(JSON.stringify(msg)); } catch {} };
   const copyLink = async () => {
     const link = `${location.origin}/${S.code}`;
@@ -116,22 +119,23 @@
       loop();
     } else $('meter').style.width = '0';
   }
-  function paintPreview() {
+  function paintPreview(user) {
     const v = S.stream && S.stream.getVideoTracks()[0];
     $('preview').srcObject = v ? new MediaStream([v]) : null;
     if (S.previewTrack) { S.previewTrack.stopProcessor?.().catch(() => {}); S.previewTrack = null; }
     const want = v && S.bg && S.bg.mode !== 'none' && window.GHEffects?.supported() ? savedBg() : null;
     if (want) {
       (async () => {
+        let lt;
         try {
           if (want.mode === 'image' && !want.image && want.make) want.image = want.make();
-          const lt = new LK.LocalVideoTrack(v, undefined, true); S.previewTrack = lt;
+          lt = new LK.LocalVideoTrack(v, undefined, true); S.previewTrack = lt;
+          if (user) toast('Applying background…', 2000);
           await within(lt.setProcessor(await within(ensureProc(want))));
-          if (S.previewTrack === lt) {
-            if (!lt.processor?.processedTrack) throw new Error('no processed track');
-            const pv = $('preview'); pv.srcObject = new MediaStream([lt.processor.processedTrack]); pv.play?.().catch(() => {});   // iPhone: a new srcObject needs play()
-          }
-        } catch (e) { fxFail('preview', e); }
+          if (!lt.processor?.processedTrack) throw new Error('no processed track');
+          if (!(await frames(lt.processor.processedTrack))) throw new Error('no frames');
+          if (S.previewTrack === lt) { const pv = $('preview'); pv.srcObject = new MediaStream([lt.processor.processedTrack]); pv.play?.().catch(() => {}); }   // iPhone: a new srcObject needs play()
+        } catch (e) { fxFail('preview', e); if (lt && S.previewTrack === lt) bgFailed(); }
       })();
     }
     $('previewOff').hidden = !!v;
@@ -161,6 +165,7 @@
     $('joinErr').textContent = '';
     const name = $('name').value.trim(), email = $('email').value.trim();
     store.set('gh-meet-name', name); store.set('gh-meet-email', email);
+    try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch {}
     $('joinBtn').disabled = true;
     const t = await post('/api/token', { room: S.code, name, email, hostKey: S.hostKey });
     $('joinBtn').disabled = false;
@@ -198,7 +203,7 @@
   const fxOk = () => !!(window.GHEffects && window.GHEffects.supported());
   // background effect failed on this device: say so on screen (it used to fail silently) and log it on the server
   const fxFail = (where, e) => {
-    console.warn('background', where, e); toast('This background could not start on this device');
+    console.warn('background', where, e);
     try { fetch('/api/clientlog', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ where, msg: String(e?.stack || e?.message || e).slice(0, 400) }) }); } catch {}
   };
   // a processor that never starts (no error, no picture) counts as failed after 12 s
@@ -237,6 +242,15 @@
     if (!S.proc) S.proc = window.GHEffects.create(mode); else await S.proc.switchTo(mode);
     return S.proc;
   }
+  // an effect that "works" but never produces a picture (some phones and in-app browsers): check, undo, and say so
+  const FX_FAIL = 'Background effects did not start on this device. Try Chrome or Edge on a computer, or an Android phone.';
+  function frames(track, ms = 5000) {
+    return new Promise((ok) => {
+      if (!track) return ok(false);
+      const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = new MediaStream([track]); v.play().catch(() => {});
+      const t0 = Date.now(); const tick = () => { if (v.videoWidth > 0 && v.currentTime > 0) { v.srcObject = null; ok(true); } else if (Date.now() - t0 > ms) { v.srcObject = null; ok(false); } else setTimeout(tick, 250); }; tick();
+    });
+  }
   async function applyBg(opt, save = true) {
     if (opt.mode === 'image' && !opt.image && opt.make) opt.image = opt.make();
     S.bg = { mode: opt.mode, id: opt.id, image: opt.mode === 'image' ? opt.image : '' };
@@ -245,11 +259,16 @@
     try {
       if (S.room) {
         const pub = S.room.localParticipant.getTrackPublication(LK.Track.Source.Camera), track = pub && pub.track;
-        if (track) { if (opt.mode === 'none') { if (track.getProcessor && track.getProcessor()) await track.stopProcessor(); } else { const p = await within(ensureProc(opt)); if (track.getProcessor?.() !== p) await within(track.setProcessor(p)); } }
-      } else paintPreview();
-    } catch (e) { fxFail('call', e); }
+        if (track) { if (opt.mode === 'none') { if (track.getProcessor && track.getProcessor()) await track.stopProcessor(); } else {
+          if (save) toast('Applying background…', 2000);
+          const p = await within(ensureProc(opt)); if (track.getProcessor?.() !== p) await within(track.setProcessor(p));
+          if (!(await frames(p.processedTrack))) { await track.stopProcessor().catch(() => {}); throw new Error('no frames'); } } }
+        else if (opt.mode !== 'none') toast('Turn on your camera to use a background');
+      } else paintPreview(true);
+    } catch (e) { fxFail('call', e); bgFailed(); }
     markBg();
   }
+  function bgFailed() { S.bg = { mode: 'none', id: 'none', image: '' }; store.set('gh-meet-bg', JSON.stringify(S.bg)); markBg(); toast(FX_FAIL, 6000); if (!S.room) paintPreview(); }
   function markBg() { document.querySelectorAll('.bgopt').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === S.bg.id))); ['pBg', 'bg'].forEach((id) => $(id) && $(id).setAttribute('aria-pressed', String(S.bg.mode !== 'none'))); }
   function openBg() {
     const g = $('bgGrid'); g.replaceChildren();
@@ -299,9 +318,9 @@
     const E = LK.RoomEvent;
     [E.ParticipantConnected, E.ParticipantDisconnected, E.TrackSubscribed, E.TrackUnsubscribed, E.LocalTrackPublished,
       E.LocalTrackUnpublished, E.TrackMuted, E.TrackUnmuted, E.ActiveSpeakersChanged].forEach((ev) => room.on(ev, render));
-    room.on(E.ParticipantConnected, (p) => { toast(`${p.name || 'Someone'} joined`); chime('join'); shareStateWith(p); });
+    room.on(E.ParticipantConnected, (p) => { const h = hostOf(p); toast(`${p.name || 'Someone'} joined${h ? ' (host)' : ''}`); chime(h ? 'host' : 'join'); notify(`${p.name || 'Someone'} joined the call`, `Meeting ${S.code}`, 'gh-join'); shareStateWith(p); });
     // the leave sound waits a moment: when the host ends the meeting everyone drops at once, and only the end sound should play
-    room.on(E.ParticipantDisconnected, (p) => { S.hands.delete(p.identity); toast(`${p.name || 'Someone'} left`); clearTimeout(S.leaveT); S.leaveT = setTimeout(() => S.room && chime('leave'), 400); render(); });
+    room.on(E.ParticipantDisconnected, (p) => { S.hands.delete(p.identity); toast(`${p.name || 'Someone'} left${hostOf(p) ? ' — the host left the call' : ''}`); clearTimeout(S.leaveT); S.leaveT = setTimeout(() => S.room && chime('leave'), 400); render(); });
     room.on(E.Disconnected, (reason) => {
       clearInterval(S.timerT); clearTimeout(S.hostT);
       const byHost = reason === LK.DisconnectReason?.ROOM_DELETED || S.endedByMe;
@@ -428,7 +447,16 @@
       const no = el('button', 'btn', 'Deny'); no.type = 'button'; no.onclick = () => hostAction('deny', { id: w.id });
       row.append(yes, no); box.appendChild(row);
     }
-    if (list.length > before) toast(`${list[list.length - 1].name} is waiting to join`);
+    // a clear card on the call (not just a badge) until the host answers; sound + notification for each new person
+    const known = S.knownWait || (S.knownWait = new Set()); const fresh = list.filter((w) => !known.has(w.id)); list.forEach((w) => known.add(w.id));
+    if (fresh.length) { chime('knock'); notify(`${fresh[0].name} is waiting to join`, 'Open the call to let them in', 'gh-knock'); }
+    const k = $('knock'), w0 = list[0]; k.hidden = !w0;
+    if (w0) {
+      $('knockT').textContent = w0.name; $('knockAv').textContent = initials(w0.name); $('knockAv').style.background = colorFor(w0.name);
+      $('knockS').textContent = list.length > 1 ? `and ${list.length - 1} more want to join` : 'wants to join this call';
+      $('knockYes').onclick = () => hostAction('admit', { id: w0.id }); $('knockNo').onclick = () => hostAction('deny', { id: w0.id });
+      $('knockAll').hidden = list.length < 2; $('knockAll').textContent = `Let all ${list.length} in`; $('knockAll').onclick = () => hostAction('admitAll');
+    }
   }
   function hostPoll() { clearTimeout(S.hostT); hostAction('list').finally(() => { S.hostT = setTimeout(hostPoll, 3000); }); }
   $('admitAll').onclick = () => hostAction('admitAll');
@@ -440,7 +468,7 @@
     let m; try { m = JSON.parse(dec.decode(payload)); } catch { return; }
     const name = p?.name || 'Guest';
     if (topic === 'chat' && typeof m.text === 'string') addMsg(name, m.text.slice(0, 1000), false);
-    else if (topic === 'hand' && p) { S.hands.set(p.identity, !!m.up); render(); if (m.up) toast(`${name} raised a hand`); }
+    else if (topic === 'hand' && p) { S.hands.set(p.identity, !!m.up); render(); if (m.up) { toast(`${name} raised a hand`); chime('hand'); notify(`${name} raised a hand`, `Meeting ${S.code}`, 'gh-hand'); } }
     else if (topic === 'react' && typeof m.e === 'string') floatReaction(m.e, name);
     else if (topic === 'notes' && typeof m.text === 'string' && document.activeElement !== $('notes')) $('notes').value = m.text.slice(0, 8000);
   }

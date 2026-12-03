@@ -308,7 +308,7 @@
       const payload = { to: to.value, cc: cc.value, bcc: bcc.value, subject: subj.value, text: ta.value, html: ta.innerHTML, attachments: files.map((f) => ({ id: f.id, name: f.name })), inReplyTo: d.inReplyTo, sendAt };
       const go = async () => {
         window.removeEventListener('pagehide', flush); pending = null;
-        try { const r = await api('/api/w/mail/send', { method: 'POST', body: payload }); close(); toast(r.scheduled ? 'Scheduled' : 'Sent'); }
+        try { const r = await api('/api/w/mail/send', { method: 'POST', body: payload }); close(); toast(r.scheduled ? 'Scheduled' : 'Sent'); if (!r.scheduled) window.GHSound?.('sent'); }
         catch (e) { c.hidden = false; open = c; sb.disabled = false; toast(`Not sent: ${e.message}`, 6000); }
       };
       // undo window: the email waits 10 seconds before it goes (Gmail-style); closing the tab sends it right away
@@ -363,6 +363,8 @@
     else if (S.cur && e.key === 'v') moveDialog(S.cur);
     else if (S.cur && e.key === 'b' && !inSnoozed()) snoozeDialog(S.cur);
   });
+  addEventListener('gh:newmail', async () => { if (S.q || S.box?.role !== 'inbox') return; try { const d = await api(`/api/w/mail/messages?box=${S.box.id}`);
+    const fresh = d.messages.filter((m) => !S.msgs.some((x) => x.id === m.id)); if (fresh.length) { S.msgs.unshift(...fresh); renderList(); } } catch {} });
   setInterval(async () => { if (document.hidden || S.q) return; try { const d = await api(`/api/w/mail/messages?box=${S.box.id}`);
     const fresh = d.messages.filter((m) => !S.msgs.some((x) => x.id === m.id)); if (fresh.length) { S.msgs.unshift(...fresh); renderList(); } } catch {} }, 60000);
   // ---------- start (after everything above is defined) ----------

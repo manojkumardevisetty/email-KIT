@@ -318,6 +318,16 @@ app.use('/api/w/files', needs('files')); app.use(['/api/w/chat', '/api/w/chat-ne
 const uid = (req) => req.s.user.id;
 // mail
 app.get('/api/w/mail/boxes', W_((t) => W.boxes(t)));
+// small "anything new?" check for sounds and desktop notifications on every page (cached 20 s per person)
+const pulseCache = new Map();
+app.get('/api/w/mail/pulse', W_(async (t, r) => {
+  const k = r.s.user.email, c = pulseCache.get(k); if (c && Date.now() - c.at < 20e3) return c.v;
+  const b = await W.boxes(t); const inbox = b.connected && b.boxes.find((x) => x.role === 'inbox');
+  let latest = [];
+  if (inbox) { const m = await W.messages(t, inbox.id, { limit: 5 }); latest = (m.messages || []).map((x) => ({ id: x.id, from: x.from?.name || x.from?.email || '', subject: x.subject, unread: x.unread, date: x.date })); }
+  const v = { unread: inbox ? inbox.unread : 0, latest }; pulseCache.set(k, { at: Date.now(), v }); if (pulseCache.size > 5000) pulseCache.clear();
+  return v;
+}));
 app.get('/api/w/mail/messages', W_((t, r) => W.messages(t, r.query.box, { cursor: r.query.cursor, q: r.query.q })));
 app.get('/api/w/mail/message/:id', W_((t, r) => W.message(t, r.params.id)));
 app.get('/api/w/mail/message/:id/view', async (req, res) => {           // the email itself, shown in a locked-down frame (no scripts, remote images only on request)
