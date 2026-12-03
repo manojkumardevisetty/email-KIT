@@ -215,9 +215,10 @@
         const need = d.records.filter((r) => r.required && !r.ok).length;
         return h('article', { class: 'panel' },
           h('div', { class: 'ph' }, h('h2', null, d.domain), h('span', { class: `pill ${d.live ? 'pill--ok' : d.ready ? 'pill--warn' : 'pill--bad'}` }, d.live ? 'Email is live' : d.ready ? 'Ready to switch MX' : `${need} to add`),
+            h('button', { class: 'btn', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(d.text); toast('All steps copied'); } catch { toast('Copy is not allowed in this browser'); } } }, 'Copy all steps'),
             h('button', { class: 'btn', type: 'button', onclick: () => send(d) }, 'Email these steps')),
           h('div', { class: 'dsum' },
-            h('div', null, h('small', null, 'DNS managed at'), h('b', null, d.provider.name)),
+            h('div', null, h('small', null, 'DNS managed at'), h('b', null, d.provider.name), d.zone && d.zone !== d.domain ? h('div', { class: 'dim small' }, `in the ${d.zone} zone`) : null),
             h('div', null, h('small', null, 'Email today'), h('b', null, d.mailer.name)),
             d.provider.url ? h('div', null, h('small', null, 'Open'), h('a', { href: d.provider.url, target: '_blank', rel: 'noopener' }, `${d.provider.name} DNS settings ↗`)) : null),
           h('ol', { class: 'dsteps' }, d.plan.map((s) => h('li', { class: s.done ? 'done' : '' }, h('div', null, h('b', null, s.t), h('p', null, s.d))))),

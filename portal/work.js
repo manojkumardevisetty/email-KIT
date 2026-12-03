@@ -12,11 +12,16 @@ const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i;
 
 // ================= MAIL =================
+const tokenEmail = (t) => { try { return String(JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString()).email || '').toLowerCase(); } catch { return ''; } };
+/** The person's own mailbox: the Mail account whose address is their sign-in email (falls back to the first account). */
 async function account(t) {
   const acc = await j(await nc(t, '/apps/mail/api/accounts'));
   if (!Array.isArray(acc) || !acc.length) return null;
-  return acc[0];
+  const me = tokenEmail(t);
+  return acc.find((a) => String(a.emailAddress || '').toLowerCase() === me) || acc[0];
 }
+/** Address the person would send from (null when Mail is not set up). */
+export async function fromAddress(t) { const a = await account(t); return a ? String(a.emailAddress || '').toLowerCase() : null; }
 const ROLE_ORDER = ['inbox', 'flagged', 'drafts', 'sent', 'archive', 'junk', 'trash'];
 export async function boxes(t) {
   const a = await account(t);

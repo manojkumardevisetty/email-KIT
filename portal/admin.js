@@ -6,6 +6,7 @@ import { resolveMx, resolveTxt, resolveCname, resolve4 } from 'node:dns/promises
 import { writeFile, mkdir, appendFile } from 'node:fs/promises';
 import * as Brands from './brands.js';
 import * as DNS from './dnssetup.js';
+import * as W from './work.js';
 
 const env = process.env;
 const BASE = env.BASE_DOMAIN;
@@ -246,13 +247,15 @@ async function dkimFor(d) {
   return wanted;
 }
 export async function dns({ b }) {
-  return Promise.all(b.domains.map(async (d) => { const c = await DNS.checkDomain(d, await dkimFor(d)); return { ...c, plan: DNS.plan(c) }; }));
+  return Promise.all(b.domains.map(async (d) => { const c = await DNS.checkDomain(d, await dkimFor(d)); return { ...c, plan: DNS.plan(c), text: DNS.instructions(c, b.name) }; }));
 }
 /** Email the full setup instructions for one domain to the person who manages it (sent from the admin's own mailbox). */
 export async function sendDnsInstructions(ctx, token, body, send) {
   const domain = clean(body.domain, 253).toLowerCase(), to = clean(body.to, 254).toLowerCase();
   if (!ctx.b.domains.includes(domain)) throw forbid('That domain is not part of your company');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) throw bad('Enter the email address of the person who manages your domain');
+  const from = await W.fromAddress(token).catch(() => null);
+  if (from !== String(ctx.who).toLowerCase()) throw forbid(from ? `Your Mail is connected to ${from}, not ${ctx.who}. Use "Copy all steps" and send them yourself.` : 'Your own mailbox is not set up in Mail. Use "Copy all steps" and send them yourself.');
   const c = await DNS.checkDomain(domain, await dkimFor(domain));
   await send(token, { to, cc: '', bcc: '', subject: `Email setup for ${domain}: DNS records to add`, text: DNS.instructions(c, ctx.b.name) });
   await audit(ctx.b, ctx.who, `sent DNS instructions for ${domain} to ${to}`);

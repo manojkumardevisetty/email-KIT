@@ -2,7 +2,7 @@
 // registered elsewhere (GoDaddy, Cloudflare, Namecheap, …) without losing mail: the exact records, a live check of
 // each one, who hosts the DNS today (with steps and a direct link for that provider), who handles their email today,
 // and a safe switch-over plan. Pure helpers are exported for tests.
-import { resolveMx, resolveNs, resolveTxt, resolveCname, resolveSrv } from 'node:dns/promises';
+import { resolveMx, resolveNs, resolveTxt, resolveCname, resolveSrv, resolve4, resolve6 } from 'node:dns/promises';
 
 const env = process.env;
 const BASE = env.BASE_DOMAIN || 'globalhostia.com';
@@ -55,8 +55,8 @@ export function mailerOf(mx, mailHost = MAIL_HOST()) {
 
 // ---------- the records ----------
 /** The records the domain needs. `host` is what most panels want (@ = the domain itself); `name` is the full name. */
-export function recordsFor(domain, dkim, mailHost = MAIL_HOST()) {
-  const rel = (n) => (n === domain ? '@' : n.endsWith(`.${domain}`) ? n.slice(0, -domain.length - 1) : n);
+export function recordsFor(domain, dkim, mailHost = MAIL_HOST(), zone = domain) {
+  const rel = (n) => (n === zone ? '@' : n.endsWith(`.${zone}`) ? n.slice(0, -zone.length - 1) : n);
   const R = (type, name, value, extra = {}) => ({ type, name, host: rel(name), value, ttl: 3600, ...extra });
   return [
     R('MX', domain, mailHost, { priority: 10, required: true, key: 'mx', why: 'Delivers your email to GlobalHostia Workspace.', switch: true }),
@@ -70,11 +70,32 @@ export function recordsFor(domain, dkim, mailHost = MAIL_HOST()) {
   ];
 }
 
+/** The DNS zone that holds this domain: the domain itself, or the nearest parent with name servers (for subdomains). */
+export async function zoneOf(domain, lookup = (n) => resolveNs(n)) {
+  const parts = domain.split('.');
+  for (let i = 0; i < parts.length - 1; i++) {
+    const z = parts.slice(i).join('.');
+    const ns = await lookup(z).catch(() => []);
+    if (ns.length) return { zone: z, ns };
+  }
+  return { zone: domain, ns: [] };
+}
+/** Does this SPF record let the mail server send for the domain? */
+export function spfAllows(spf, { mailHost, mxOurs, ips = [], base = BASE }) {
+  const t = ` ${String(spf || '').toLowerCase()} `;
+  if (!/^ v=spf1 /.test(t)) return false;
+  if (t.includes(` a:${mailHost} `) || t.includes(` +a:${mailHost} `) || t.includes(`include:${base} `) || t.includes(`include:_spf.${base} `)) return true;
+  if (mxOurs && /\s\+?mx(\s|\/)/.test(t)) return true;
+  return ips.some((ip) => t.includes(` ip4:${ip} `) || t.includes(` ip4:${ip}/`) || t.includes(` ip6:${ip} `) || t.includes(` ip6:${ip}/`));
+}
+
 /** Check each record against live DNS. */
 export async function checkDomain(domain, dkim) {
   const mailHost = MAIL_HOST();
-  const [ns, mx, rootTxt] = await Promise.all([resolveNs(domain).catch(() => []), resolveMx(domain).catch(() => []), txt(domain)]);
-  const recs = recordsFor(domain, dkim, mailHost);
+  const [{ zone, ns }, mx, rootTxt, ip4, ip6] = await Promise.all([zoneOf(domain), resolveMx(domain).catch(() => []), txt(domain),
+    resolve4(mailHost).catch(() => []), resolve6(mailHost).catch(() => [])]);
+  const recs = recordsFor(domain, dkim, mailHost, zone);
+  const mxOurs = mx.some((m) => norm(m.exchange) === mailHost);
   const spfs = rootTxt.filter((t) => /^v=spf1/i.test(t));
   for (const r of recs) {
     let found = '', ok = false, note = '';
@@ -84,7 +105,7 @@ export async function checkDomain(domain, dkim) {
       if (!ok && mx.some((m) => norm(m.exchange) === mailHost)) note = 'Remove the other MX records so all email comes here.';
     } else if (r.key === 'spf') {
       found = spfs.join(' | ');
-      ok = spfs.length === 1 && (spfs[0].includes(mailHost) || spfs[0].includes(`include:${BASE}`));
+      ok = spfs.length === 1 && spfAllows(spfs[0], { mailHost, mxOurs, ips: [...ip4, ...ip6] });
       if (spfs.length > 1) note = 'There are several SPF records; merge them into one.';
       else if (spfs.length === 1 && !ok) note = `Add a:${mailHost} to your existing SPF record (before ~all or -all).`;
     } else if (r.key === 'dkim') {
@@ -102,8 +123,8 @@ export async function checkDomain(domain, dkim) {
   const provider = providerOf(ns), mailer = mailerOf(mx, mailHost);
   const required = recs.filter((r) => r.required);
   return {
-    domain, ns: ns.map(norm),
-    provider: provider ? { id: provider.id, name: provider.name, url: provider.url(domain), steps: provider.steps } : { id: 'other', name: ns[0] ? norm(ns[0]) : 'unknown', url: '', steps: ['Sign in where your domain is registered (or where its DNS is hosted) and open the DNS settings or "DNS zone".', 'Add each record below. Host @ means the domain itself.'] },
+    domain, zone, ns: ns.map(norm),
+    provider: provider ? { id: provider.id, name: provider.name, url: provider.url(zone), steps: provider.steps } : { id: 'other', name: ns[0] ? norm(ns[0]) : 'unknown', url: '', steps: ['Sign in where your domain is registered (or where its DNS is hosted) and open the DNS settings or "DNS zone".', 'Add each record below. Host @ means the domain itself.'] },
     mailer, records: recs,
     ready: required.filter((r) => !r.switch).every((r) => r.ok), live: required.every((r) => r.ok),
   };
@@ -111,6 +132,12 @@ export async function checkDomain(domain, dkim) {
 
 /** The safe order of work, so no email is lost while moving. */
 export function plan(c) {
+  if (c.mailer.id === 'us') return [
+    { t: 'Email already runs on GlobalHostia Workspace', d: 'Your MX record points here, so email for this domain already arrives in Workspace. Nothing to switch.', done: true },
+    { t: 'Finish the trust records', d: 'Make sure SPF, DKIM and DMARC below show OK so your email lands in inboxes, not spam.', done: c.ready },
+    { t: 'Optional: automatic app setup', d: 'Add the recommended autoconfig and autodiscover records so Outlook, Apple Mail and phones set themselves up.' },
+    { t: 'Set up phones and computers', d: `Install the GlobalHostia Workspace app (iPhone, iPad, Android) and sign in with the work email. Outlook, Apple Mail and other apps: server ${MAIL_HOST()}, IMAP port 993 (SSL), SMTP port 465 (SSL), user name = the full email address.` },
+  ];
   const from = c.mailer.id === 'other' || c.mailer.id === 'mixed' ? c.mailer.name : c.mailer.id === 'none' ? '' : c.mailer.name;
   return [
     { t: 'Create the mailboxes first', d: 'In Users, add a mailbox for every address people use today (and shared addresses like info@ or sales@ in Groups). Nothing changes for senders yet.' },
@@ -124,7 +151,7 @@ export function plan(c) {
 
 /** Plain-text instructions to send to the person who manages the domain. */
 export function instructions(c, company) {
-  const lines = [`Email setup for ${c.domain} — ${company}`, '', `The DNS for ${c.domain} is managed at: ${c.provider.name}${c.provider.url ? ` (${c.provider.url})` : ''}`, `Email today: ${c.mailer.name}`, '', 'Steps:'];
+  const lines = [`Email setup for ${c.domain} — ${company}`, '', `The DNS for ${c.domain} is managed at: ${c.provider.name}${c.provider.url ? ` (${c.provider.url})` : ''}${c.zone && c.zone !== c.domain ? ` — add the records in the ${c.zone} zone` : ''}`, `Email today: ${c.mailer.name}`, '', 'Steps:'];
   plan(c).forEach((s, i) => lines.push(`${i + 1}. ${s.t}: ${s.d}`));
   lines.push('', `How to add records at ${c.provider.name}:`); c.provider.steps.forEach((s) => lines.push(`- ${s}`));
   lines.push('', 'Records (TTL 3600 / 1 hour):');
