@@ -29,7 +29,7 @@
   tick(); setInterval(tick, 30000);
   $('theme').onclick = () => { const r = document.documentElement, t = r.dataset.theme === 'dark' ? 'light' : 'dark'; r.dataset.theme = t; store.set('gh-theme', t); };
   $('name').value = store.get('gh-meet-name'); $('email').value = store.get('gh-meet-email');
-  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 3600); };
+  const toast = (msg, ms = 3600) => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); };
   const post = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     .then(async (r) => ({ ok: r.ok, status: r.status, ...(await r.json().catch(() => ({}))) }));
   const COLORS = ['#3b6ff0', '#14a89c', '#e8475d', '#8a5cf0', '#f28a26', '#2492e6', '#c5386f', '#2fb35a'];
@@ -435,7 +435,7 @@
     toast(stopping ? 'Saving the recording…' : 'Recording started. Everyone sees the recording sign.');
     if (stopping) (async () => { for (let i = 0; i < 70; i++) { await new Promise((ok) => setTimeout(ok, 3000));
       const st = await fetch(`/api/record/status/${encodeURIComponent(S.code)}`).then((x) => x.json()).catch(() => ({}));
-      if (st.status === 'saved') return toast('Recording saved. The transcript and summary will be emailed shortly, and it is in Recordings.');
+      if (st.status === 'saved') return toast('Recording saved. It is in Recordings for 30 days, then deleted for good. The transcript and summary will be emailed shortly.', 8000);
       if (st.status === 'failed') return toast(`The recording could not be saved: ${st.error || 'unknown error'}`); } })();
   }
   $('rec').onclick = toggleRecording;

@@ -3,7 +3,7 @@
 // (room, title, who to email the transcript to), which the transcriber picks up when the file is complete.
 import express from 'express';
 import { AccessToken, EgressClient, EncodedFileOutput, EncodedFileType } from 'livekit-server-sdk';
-import { writeFile, stat } from 'node:fs/promises';
+import { writeFile, stat, readdir, unlink } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 
 const { LIVEKIT_URL, LIVEKIT_API_KEY: KEY, LIVEKIT_API_SECRET: SECRET } = process.env;
@@ -47,6 +47,22 @@ async function tokenFor(room, name, host) {
   at.addGrant({ room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true, roomAdmin: !!host });
   return at.toJwt();
 }
+// Recordings are kept for RECORDING_KEEP_DAYS (default 30) after the meeting, then deleted with their transcript,
+// captions, summary and notes. Deleted recordings cannot be restored. Runs at start and every hour.
+const KEEP_DAYS = Math.max(1, Number(process.env.RECORDING_KEEP_DAYS) || 30);
+async function sweepRecordings() {
+  let names; try { names = await readdir('/recordings'); } catch { return; }
+  const cutoff = Date.now() - KEEP_DAYS * 864e5; let gone = 0;
+  for (const n of names.filter((x) => /^[\w.-]{3,160}\.mp4$/.test(x))) {
+    const st = await stat(`/recordings/${n}`).catch(() => null); if (!st || st.mtimeMs > cutoff) continue;
+    const base = n.replace(/\.mp4$/, '');
+    for (const f of names.filter((x) => x === n || x.startsWith(`${n}.`) || x.startsWith(`${base}.`))) await unlink(`/recordings/${f}`).catch(() => {});
+    gone++;
+  }
+  if (gone) console.log(`recordings: deleted ${gone} older than ${KEEP_DAYS} days`);
+}
+sweepRecordings(); setInterval(sweepRecordings, 3600e3).unref?.();
+
 setInterval(() => {                                // forget waiting-room requests after 15 minutes
   const old = Date.now() - 15 * 60_000;
   for (const r of rooms.values()) for (const [id, w] of r.waiting) if (w.at < old) r.waiting.delete(id);

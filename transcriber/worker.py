@@ -78,7 +78,11 @@ def send(meta, transcript, vtt, summary):
     msg["Subject"] = f"Meeting notes: {title}"
     msg["From"] = f"{BRAND} Meet <{os.environ.get('MAIL_FROM', user)}>"
     msg["To"] = ", ".join(to)
-    body = (summary + "\n\n---\n\n" if summary else "") + "Full transcript is attached.\n\n" + f"{BRAND}"
+    days = int(os.environ.get("RECORDING_KEEP_DAYS", "30") or 30)
+    body = ((summary + "\n\n---\n\n" if summary else "") + "Full transcript is attached.\n\n"
+            + f"Watch or download the recording in {BRAND} Workspace > Recordings. "
+            + f"Important: the recording is deleted automatically {days} days after the meeting and cannot be restored. Download it before then if you need to keep it.\n\n"
+            + f"{BRAND}")
     msg.set_content(body)
     msg.add_attachment(transcript.encode(), maintype="text", subtype="plain", filename=f"{meta.get('room')}-transcript.txt")
     msg.add_attachment(vtt.encode(), maintype="text", subtype="vtt", filename=f"{meta.get('room')}-captions.vtt")

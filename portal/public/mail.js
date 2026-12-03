@@ -259,7 +259,7 @@
   const startBox = S.acc.boxes.find((b) => String(b.id) === params.get('box')) || S.acc.boxes.find((b) => b.role === 'inbox') || S.acc.boxes[0];
   await openBox(startBox);
   if (params.get('m')) openMsg(Number(params.get('m')));
-  if (params.get('compose')) compose({ to: params.get('to') || '' });
+  if (params.get('compose')) compose({ to: params.get('to') || '', subject: params.get('subject') || '', text: params.get('body') || '' });
 
   })();
 })();

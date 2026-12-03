@@ -151,6 +151,7 @@ services:
       LIVEKIT_HTTP: "${LIVEKIT_HTTP:-http://host.docker.internal:7880}"
       PORTAL_INTERNAL: http://portal:3000          # company name, colour and logo for meetings
       PORTAL_PUBLIC: "https://app.${BASE_DOMAIN}"
+      RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-30}"   # recordings + transcripts are deleted after this many days
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: [recordings:/recordings]
     mem_limit: 512m
@@ -171,6 +172,7 @@ services:
       WORKSPACE_TIMEZONE: "${WORKSPACE_TIMEZONE:-UTC}"                # events made without a browser zone (mobile, AI connector)
       MOBILE_REDIRECTS: "${MOBILE_REDIRECTS:-globalhostia-workspace://auth}"
       PRIVACY_EMAIL: "${PRIVACY_EMAIL:-support@globalhostia.com}"
+      RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-30}"
       STALWART_ADMIN_USER: "${STALWART_ADMIN_USER:-admin}"         # mail server admin, for the company admin page
       DKIM_SELECTORS: "${DKIM_SELECTORS:-}"                       # optional, e.g. 202501r,202501e (mail admin → Domains → DKIM)
       STALWART_ADMIN_PASSWORD: "${STALWART_ADMIN_PASSWORD}"
@@ -197,6 +199,7 @@ services:
       SMTP_USER: "${TRANSCRIPT_SMTP_USER}"
       SMTP_PASSWORD: "${TRANSCRIPT_SMTP_PASSWORD}"
       MAIL_FROM: "${TRANSCRIPT_FROM}"
+      RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-30}"
     volumes:
       - recordings:/recordings
       - whisper_models:/models

@@ -257,3 +257,16 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .attach svg{width:15px;height:15px;flex:none}.attach__n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .attach--up{opacity:.6}.attach .iconbtn{width:26px;height:26px}
 .composer.drop{outline:2px dashed var(--violet);outline-offset:-6px}
+/* recording expiry notice */
+.expiry{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--field)}
+.expiry>svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--violet);stroke-width:1.8;stroke-linecap:round}
+.expiry>div{flex:1;min-width:0;line-height:1.45}.expiry .btn{flex:none}
+.expiry--soon{border-color:#f2b8b5;background:#fdecea}.expiry--soon>svg{stroke:#c62828}
+[data-theme=dark] .expiry--soon{background:#3a1d1d;border-color:#6b2b2b}
+.small.warn{color:#c62828;font-weight:600}
+@media (max-width:700px){.expiry{flex-wrap:wrap}.expiry .btn{width:100%;justify-content:center}}
+.sharerow{display:flex;align-items:center;gap:14px;padding:12px;border:1px solid var(--line);border-radius:12px;cursor:pointer}.sharerow>div{flex:1}
+.switch{appearance:none;width:44px;height:26px;border-radius:13px;background:var(--line);position:relative;cursor:pointer;flex:none;transition:background .2s}
+.switch:before{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s var(--ease)}
+.switch:checked{background:var(--violet)}.switch:checked:before{transform:translateX(18px)}
+.shareacts{display:flex;gap:8px;flex-wrap:wrap}

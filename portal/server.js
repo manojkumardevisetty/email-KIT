@@ -13,7 +13,8 @@ import * as Link from './link.js';
 import * as Mobile from './mobile.js';
 import * as Legal from './legal.js';
 import * as Push from './push.js';
-import { createReadStream, statSync } from 'node:fs';
+import * as RecShare from './recshare.js';
+import { createReadStream, statSync, readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
 
 const env = process.env;
@@ -127,6 +128,35 @@ app.get('/auth/callback', async (req, res) => {
     res.redirect(p.back);
   } catch (e) { console.error('callback', e.message); res.redirect('/auth/login'); }
 });
+// ---------- public recording links (/r/<token>) ----------
+function streamRecording(req, res, file) {
+    const p = W.recordingPath(file), size = statSync(p).size, m = /bytes=(\d*)-(\d*)/.exec(req.get('range') || '');
+    res.set({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600' });
+    if (req.query.download) res.set('Content-Disposition', `attachment; filename="${file.replace(/[^\w.-]/g, '_')}"`);
+    if (!m) { res.set('Content-Length', String(size)); return createReadStream(p).pipe(res); }
+    const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])), end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start >= size || start > end) return res.status(416).set('Content-Range', `bytes */${size}`).end();
+    res.status(206).set({ 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1) });
+    createReadStream(p, { start, end }).pipe(res);
+}
+async function sharedRec(token) {
+  const sh = await RecShare.byToken(token); if (!sh) return null;
+  try { const st = statSync(W.recordingPath(sh.file)); return { sh, st }; } catch { await RecShare.remove(sh.file); return null; }
+}
+const PUBLIC_CSP = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+app.get('/r/_/logo.svg', (_req, res) => res.sendFile('logo.svg', { root: 'public', maxAge: '1d' }));
+app.get('/r/:token', async (req, res) => {
+  const x = await sharedRec(req.params.token);
+  res.set({ 'Content-Security-Policy': PUBLIC_CSP, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' });
+  if (!x) return res.status(404).type('html').send(RecShare.gone());
+  let title = 'Meeting'; try { const m = JSON.parse(readFileSync(`${W.recordingPath(x.sh.file)}.json`, 'utf8')); title = m.title || m.room || title; } catch {}
+  res.type('html').send(RecShare.page({ token: req.params.token, title, at: x.st.mtimeMs, expires: x.st.mtimeMs + W.KEEP_DAYS * 864e5, size: x.st.size, brand: 'GlobalHostia' }).replace('src="/logo.svg"', 'src="/r/_/logo.svg"'));
+});
+app.get('/r/:token/video', async (req, res) => {
+  const x = await sharedRec(req.params.token); if (!x) return res.status(404).send('Not found');
+  try { streamRecording(req, res, x.sh.file); } catch { res.status(404).send('Not found'); }
+});
+setInterval(() => RecShare.prune(async (f) => { try { statSync(W.recordingPath(f)); return true; } catch { return false; } }).catch(() => {}), 3600e3).unref();
 // ---------- public legal pages (store listings link here) ----------
 app.get('/legal/:page', (req, res, next) => {
   const html = Legal.page(req.params.page); if (!html) return next();
@@ -384,15 +414,15 @@ app.post('/api/w/rec/:file/ask', jsonBody, W_(async (_t, r) => { const x = await
 app.get('/api/w/rec/:file/video', async (req, res) => {
   try {
     await W.recording(req.s.user.email, req.params.file);
-    const p = W.recordingPath(req.params.file), size = statSync(p).size, m = /bytes=(\d*)-(\d*)/.exec(req.get('range') || '');
-    res.set({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600' });
-    if (!m) { res.set('Content-Length', String(size)); return createReadStream(p).pipe(res); }
-    const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])), end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
-    if (start >= size || start > end) return res.status(416).set('Content-Range', `bytes */${size}`).end();
-    res.status(206).set({ 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1) });
-    createReadStream(p, { start, end }).pipe(res);
+    streamRecording(req, res, req.params.file);
   } catch (e) { res.status(e.status || 404).send('Not found'); }
 });
+// public share link (anyone who received the recording can turn it on/off)
+app.get('/api/w/rec/:file/share', W_(async (_t, r) => { await W.recording(r.s.user.email, r.params.file); const x = await RecShare.forFile(r.params.file);
+  return { on: !!x, url: x ? `${await baseUrl(r)}/r/${x.token}` : null }; }));
+app.post('/api/w/rec/:file/share', jsonBody, W_(async (_t, r) => { await W.recording(r.s.user.email, r.params.file);
+  if (r.body?.on === false) { await RecShare.remove(r.params.file); return { on: false, url: null }; }
+  const x = await RecShare.create(r.params.file, r.s.user.email); return { on: true, url: `${await baseUrl(r)}/r/${x.token}` }; }));
 
 // ---------- company admin ----------
 app.use('/api/admin', (req, res, next) => (req.method !== 'GET' && req.get('x-gh') !== '1') ? res.status(403).json({ error: 'Bad request' }) : next());

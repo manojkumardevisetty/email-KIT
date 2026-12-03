@@ -245,6 +245,8 @@ export async function unshare(t, id) { if (!/^\d+$/.test(String(id))) throw bad(
 // ================= RECORDINGS =================
 const REC = process.env.RECORDINGS_DIR || '/recordings';
 const RFILE = /^[\w.-]{3,160}\.mp4$/;
+export const KEEP_DAYS = Math.max(1, Number(process.env.RECORDING_KEEP_DAYS) || 30);
+const expiresAt = (at) => at + KEEP_DAYS * 864e5;
 async function meta(file) {
   for (const f of [`${file}.json`, `${file.replace(/\.mp4$/, '')}.json`]) { try { return JSON.parse(await readFile(`${REC}/${f}`, 'utf8')); } catch {} }
   return null;
@@ -258,7 +260,7 @@ export async function recordings(email) {
     const m = await meta(n); if (!m || !(m.emails || []).map((x) => String(x).toLowerCase()).includes(email)) continue;
     const s = await stat(`${REC}/${n}`).catch(() => null); if (!s) continue;
     const done = !!(await stat(`${REC}/${n}.done`).catch(() => null)) || !!(await readOpt(`${n.replace(/\.mp4$/, '')}.txt`) || await readOpt(`${n}.txt`));
-    out.push({ file: n, title: m.title || m.room || 'Meeting', room: m.room || '', at: s.mtimeMs, size: s.size, people: (m.emails || []).length, ready: done });
+    out.push({ file: n, title: m.title || m.room || 'Meeting', room: m.room || '', at: s.mtimeMs, expires: expiresAt(s.mtimeMs), keepDays: KEEP_DAYS, size: s.size, people: (m.emails || []).length, ready: done });
   }
   return out.sort((a, b) => b.at - a.at);
 }
@@ -268,7 +270,8 @@ export async function recording(email, file) {
   if (!m || !(m.emails || []).map((x) => String(x).toLowerCase()).includes(String(email).toLowerCase())) throw new Http(404, 'Recording not found');
   const base = file.replace(/\.mp4$/, '');
   const pick = async (ext) => (await readOpt(`${file}${ext}`)) || (await readOpt(`${base}${ext}`));
-  return { file, title: m.title || m.room || 'Meeting', emails: m.emails || [], transcript: await pick('.txt'), vtt: await pick('.vtt'), summary: await pick('.summary.md') };
+  const st = await stat(`${REC}/${file}`).catch(() => null); const at = st?.mtimeMs || Date.now();
+  return { file, title: m.title || m.room || 'Meeting', at, expires: expiresAt(at), keepDays: KEEP_DAYS, size: st?.size || 0, emails: m.emails || [], transcript: await pick('.txt'), vtt: await pick('.vtt'), summary: await pick('.summary.md') };
 }
 export const recordingPath = (file) => { if (!RFILE.test(file)) throw bad('Bad recording'); return `${REC}/${file}`; };
 
