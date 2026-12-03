@@ -290,12 +290,13 @@
     [E.ParticipantConnected, E.ParticipantDisconnected, E.TrackSubscribed, E.TrackUnsubscribed, E.LocalTrackPublished,
       E.LocalTrackUnpublished, E.TrackMuted, E.TrackUnmuted, E.ActiveSpeakersChanged].forEach((ev) => room.on(ev, render));
     room.on(E.ParticipantConnected, (p) => { toast(`${p.name || 'Someone'} joined`); chime('join'); shareStateWith(p); });
-    room.on(E.ParticipantDisconnected, (p) => { S.hands.delete(p.identity); toast(`${p.name || 'Someone'} left`); chime('leave'); render(); });
+    // the leave sound waits a moment: when the host ends the meeting everyone drops at once, and only the end sound should play
+    room.on(E.ParticipantDisconnected, (p) => { S.hands.delete(p.identity); toast(`${p.name || 'Someone'} left`); clearTimeout(S.leaveT); S.leaveT = setTimeout(() => S.room && chime('leave'), 400); render(); });
     room.on(E.Disconnected, (reason) => {
       clearInterval(S.timerT); clearTimeout(S.hostT);
       const byHost = reason === LK.DisconnectReason?.ROOM_DELETED || S.endedByMe;
       try { S.stream?.getTracks().forEach((x) => x.stop()); room.localParticipant.getTrackPublications?.().forEach((pub) => pub.track?.stop()); } catch {}
-      S.room = null; chime(byHost ? 'end' : 'leave');
+      S.room = null; clearTimeout(S.leaveT); chime(byHost ? 'end' : 'leave');
       $('endedTitle').textContent = S.endedByMe ? 'You ended the meeting for everyone' : byHost ? 'The host ended the meeting' : S.leftByMe ? 'You left the meeting' : 'You were disconnected';
       $('endedSub').textContent = byHost ? 'Everyone has left the call. If it was recorded, notes arrive by email shortly.' : 'Thanks for joining.';
       $('rejoin').hidden = byHost; show('ended');

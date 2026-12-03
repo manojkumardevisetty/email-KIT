@@ -272,11 +272,13 @@ button{font:inherit;color:inherit}
   .grid--pair{grid-template-columns:1fr}
   .grid--pair .tile:not(.is-local){height:100%}
   .alone{top:24%;background:rgba(30,30,34,.92);color:#fff;border-color:transparent}.alone p{color:#c9c9d1}.alone__link{background:#2c2c31}
-  .dock{left:0;right:0;bottom:0;transform:none;max-width:none;justify-content:center;gap:6px;padding:14px 8px calc(env(safe-area-inset-bottom) + 12px);border-radius:0;border:0;box-shadow:none;background:linear-gradient(180deg,transparent,rgba(0,0,0,.8) 40%);-webkit-backdrop-filter:none;backdrop-filter:none;flex-wrap:nowrap;overflow:visible}
-  .ctl{width:44px;height:44px;border-radius:50%;background:rgba(60,60,67,.85);color:#fff}
+  .dock{left:0;right:0;bottom:0;transform:none;max-width:none;justify-content:center;gap:4px;padding:14px 6px calc(env(safe-area-inset-bottom) + 12px);border-radius:0;border:0;box-shadow:none;background:linear-gradient(180deg,transparent,rgba(0,0,0,.8) 40%);-webkit-backdrop-filter:none;backdrop-filter:none;flex-wrap:nowrap;overflow:visible}
+  /* up to 8 round buttons + end must fit 360-390 px: shrink with the screen, background effects stay in the lobby */
+  .ctl{width:min(44px,10.2vw);height:min(44px,10.2vw);border-radius:50%;background:rgba(60,60,67,.85);color:#fff}
+  #bg{display:none}
   .ctl:hover{background:rgba(80,80,88,.9)}
   .ctl[aria-pressed=false]#mic,.ctl[aria-pressed=false]#cam{background:#fff;color:#d2263f}
-  .ctl--end,.ctl--end:hover{width:58px;height:44px;border-radius:22px;padding:0;background:linear-gradient(180deg,#f45b6e,#d93448);color:#fff}.ctl--end span{display:none}
+  .ctl--end,.ctl--end:hover{width:min(58px,13.5vw);height:min(44px,10.2vw);border-radius:22px;padding:0;background:linear-gradient(180deg,#f45b6e,#d93448);color:#fff}.ctl--end span{display:none}
   #share,#copy,.dock__sep{display:none}
   /* lobby: tall preview with the buttons on it, big Join */
   .lobby{padding:12px 14px 24px;gap:14px;align-content:flex-start}
