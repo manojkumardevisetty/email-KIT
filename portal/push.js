@@ -52,7 +52,7 @@ export async function tick(oidc) {
         if (notes.length) {
           const res = await send(notes.map((n) => ({ to: d.push.token, title: n.title, body: n.body, sound: 'default', priority: 'high',
             channelId: n.kind === 'mail' ? 'mail' : 'chat', ...(n.badge != null ? { badge: n.badge } : {}),
-            data: n.kind === 'mail' ? { url: `/message/${n.id}` } : { url: `/chat/${n.token}` } })));
+            subtitle: d.user.email, data: { account: d.user.email, ...(n.kind === 'mail' ? { url: `/message/${n.id}` } : { url: `/chat/${n.token}` }) } })));
           if (res.some((x) => x?.details?.error === 'DeviceNotRegistered')) { await Mobile.setPushOff(d.id); continue; }
         }
         await Mobile.saveSeen(d.id, next);
