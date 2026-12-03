@@ -38,8 +38,16 @@ def transcribe(path):
     if model is None:
         log("loading model", MODEL)
         model = WhisperModel(MODEL, device="cpu", compute_type="int8", cpu_threads=THREADS, download_root="/models")
-    segs, info = model.transcribe(path, vad_filter=True, beam_size=1)
     lines, vtt = [], ["WEBVTT", ""]
+    try:
+        segs, info = model.transcribe(path, vad_filter=True, beam_size=1)
+    except ValueError as e:
+        # no speech at all (everyone muted, or only noise): the voice filter leaves nothing and faster-whisper's
+        # language detection fails with "max() arg is an empty sequence". Still send the email, without a transcript.
+        if "empty sequence" not in str(e):
+            raise
+        log("no speech found in", os.path.basename(path))
+        return "", "", "\n".join(vtt)
     for s in segs:
         txt = s.text.strip()
         if not txt:
@@ -79,13 +87,15 @@ def send(meta, transcript, vtt, summary):
     msg["From"] = f"{BRAND} Meet <{os.environ.get('MAIL_FROM', user)}>"
     msg["To"] = ", ".join(to)
     days = int(os.environ.get("RECORDING_KEEP_DAYS", "30") or 30)
-    body = ((summary + "\n\n---\n\n" if summary else "") + "Full transcript is attached.\n\n"
+    body = ((summary + "\n\n---\n\n" if summary else "")
+            + ("Full transcript is attached.\n\n" if transcript else "No speech was found in this recording, so there is no transcript.\n\n")
             + f"Watch or download the recording in {BRAND.replace(' Workspace', '')} Workspace > Recordings. "
             + f"Important: the recording is deleted automatically {days} days after the meeting and cannot be restored. Download it before then if you need to keep it.\n\n"
             + f"{BRAND}")
     msg.set_content(body)
-    msg.add_attachment(transcript.encode(), maintype="text", subtype="plain", filename=f"{meta.get('room')}-transcript.txt")
-    msg.add_attachment(vtt.encode(), maintype="text", subtype="vtt", filename=f"{meta.get('room')}-captions.vtt")
+    if transcript:
+        msg.add_attachment(transcript.encode(), maintype="text", subtype="plain", filename=f"{meta.get('room')}-transcript.txt")
+        msg.add_attachment(vtt.encode(), maintype="text", subtype="vtt", filename=f"{meta.get('room')}-captions.vtt")
     with smtplib.SMTP(host, int(os.environ.get("SMTP_PORT", "587")), timeout=60) as s:
         s.starttls(context=ssl.create_default_context())
         s.login(user, pw)
