@@ -32,8 +32,9 @@
   mainC.ondrop = (e) => { e.preventDefault(); mainC.classList.remove('dropzone'); if (e.dataTransfer.files.length) upload([...e.dataTransfer.files]); };
 
   async function loadStore() {
-    try { const s = await api('/api/w/files/storage'); const pct = s.total ? Math.min(100, (s.used / s.total) * 100) : 0;
-      const b = el('div', 'bar', el('span')); store.replaceChildren(el('div', 'small', el('b', null, size(s.used)), s.total ? ` of ${size(s.total)} used` : ' used'), b);
+    try { const s = await api('/api/w/files/storage'); const mine = s.personal ?? s.used; const pct = s.total ? Math.min(100, (mine / s.total) * 100) : 0;
+      const b = el('div', 'bar', el('span')); store.replaceChildren(el('div', 'small', el('b', null, size(mine)), s.total ? ` of ${size(s.total)} used` : ' used'), b);
+      for (const f of s.folders || []) store.append(el('div', 'small dim', `${f.name}: ${size(f.size)} (shared company folder)`));
       b.style.margin = '6px 0'; requestAnimationFrame(() => (b.firstChild.style.width = `${pct.toFixed(1)}%`));
       if (pct > 90) store.append(el('small', null, 'Almost full. Ask your company admin for more space.')); } catch {}
   }

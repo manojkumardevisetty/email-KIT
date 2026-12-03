@@ -32,11 +32,20 @@ export const unxml = (s) => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/
 
 // ---------- storage ----------
 export async function storage(token, uid) {
-  const r = await nc(token, `/remote.php/dav/files/${enc(uid)}/`, { method: 'PROPFIND', headers: { Depth: '0', 'Content-Type': 'application/xml' },
-    body: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:quota-used-bytes/><d:quota-available-bytes/></d:prop></d:propfind>' });
+  // personal quota + shared company (team) folders, which Nextcloud does not count in the personal quota
+  const r = await nc(token, `/remote.php/dav/files/${enc(uid)}/`, { method: 'PROPFIND', headers: { Depth: '1', 'Content-Type': 'application/xml' },
+    body: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns"><d:prop><d:quota-used-bytes/><d:quota-available-bytes/><oc:size/><nc:mount-type/><d:displayname/></d:prop></d:propfind>' });
   const x = await r.text();
-  const used = Number(tag(x, 'quota-used-bytes')[0] || 0), avail = Number(tag(x, 'quota-available-bytes')[0]);
-  return { used, total: avail >= 0 ? used + avail : null };
+  const parts = x.split(/<d:response>/i).slice(1);
+  const self = parts[0] || x;
+  const personal = Number(tag(self, 'quota-used-bytes')[0] || 0), avail = Number(tag(self, 'quota-available-bytes')[0]);
+  let company = 0; const folders = [];
+  for (const p of parts.slice(1)) {
+    if (!/group/i.test(tag(p, 'mount-type')[0] || '')) continue;
+    const size = Number(tag(p, 'size')[0] || 0); company += size;
+    folders.push({ name: unxml(tag(p, 'displayname')[0] || decodeURIComponent((tag(p, 'href')[0] || '').replace(/\/$/, '').split('/').pop() || '')), size });
+  }
+  return { used: personal + company, personal, company, folders, total: avail >= 0 ? personal + avail : null };
 }
 
 // ---------- recent files ----------

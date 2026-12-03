@@ -125,8 +125,9 @@
   function renderStorage(s) {
     if (!s) return;
     $('sStore').textContent = size(s.used || 0);
-    $('sStoreN').textContent = s.total ? `of ${size(s.total)}` : 'used';
-    if (s.total) requestAnimationFrame(() => { $('sStoreBar').style.width = `${Math.min(100, (s.used / s.total) * 100).toFixed(1)}%`; });
+    $('sStoreN').textContent = s.company ? `used · ${size(s.personal || 0)} yours, ${size(s.company)} in company folders` : s.total ? `of ${size(s.total)}` : 'used';
+    $('sStoreN').title = s.total ? `Your own space: ${size(s.personal || 0)} of ${size(s.total)}` : '';
+    if (s.total) requestAnimationFrame(() => { $('sStoreBar').style.width = `${Math.min(100, ((s.personal ?? s.used) / s.total) * 100).toFixed(1)}%`; });
   }
 
   async function load() {
