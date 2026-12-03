@@ -2,7 +2,7 @@
 (async () => {
   const { el, ico, btn, api, toast, av, when, size, q, modal, field } = GH;
   const page = GH.$('page');
-  const ROLE_ICON = { inbox: 'inbox', sent: 'send', drafts: 'draft', archive: 'archive', junk: 'junk', trash: 'trash', flagged: 'star' };
+  const ROLE_ICON = { inbox: 'inbox', sent: 'send', drafts: 'draft', archive: 'archive', junk: 'junk', trash: 'trash', flagged: 'star', snoozed: 'clock' };
   const ROLE_NAME = { inbox: 'Inbox', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', junk: 'Junk', trash: 'Deleted' };
   let open = null;
   const S = { me: null, acc: null, box: null, msgs: [], next: null, sel: null, cur: null, filter: 'all', q: '', loading: false, labels: [], label: null };
@@ -51,12 +51,15 @@
   function renderSide() {
     const nb = btn('btn btn--pri', 'pen', 'New email', () => compose({}));
     side.replaceChildren(nb);
-    const main = S.acc.boxes.filter((b) => b.role), other = userFolders();
-    const item = (b) => { const a = el('button', 'nav-i' + (S.box?.id === b.id && !S.label ? ' on' : ''), ico(ROLE_ICON[b.role] || 'folder'), el('span', 'ell', ROLE_NAME[b.role] || b.name));
+    if (S.ooo?.enabled) { const bar = el('div', 'ooobar', ico('clock'), el('span', null, 'Auto-reply is on'));
+      bar.append(btn('', null, 'Turn off', async () => { try { S.ooo = await api('/api/w/mail/ooo', { method: 'POST', body: { ...S.ooo, enabled: false } }); toast('Auto-reply is off'); renderSide(); } catch (e) { toast(e.message); } })); side.append(bar); }
+    const isSnz = (b) => !b.role && /^snoozed$/i.test(b.path);
+    const main = [...S.acc.boxes.filter((b) => b.role), ...S.acc.boxes.filter(isSnz)], other = userFolders().filter((b) => !isSnz(b));
+    const item = (b) => { const a = el('button', 'nav-i' + (S.box?.id === b.id && !S.label ? ' on' : ''), ico(ROLE_ICON[b.role] || (isSnz(b) ? 'clock' : 'folder')), el('span', 'ell', ROLE_NAME[b.role] || b.name));
       if (!b.role && b.depth) a.style.paddingLeft = `${10 + Math.min(4, b.depth) * 14}px`;
       if (b.unread && b.role !== 'sent' && b.role !== 'trash') a.append(el('span', 'n', b.unread > 999 ? '999+' : b.unread));
       a.onclick = () => { S.label = null; openBox(b); }; dropOn(a, b);
-      if (!b.role) { const more = btn('iconbtn more', 'dots', null, (e) => { e.stopPropagation(); folderMenu(b); }, `Folder options: ${b.name}`); a.append(more); a.oncontextmenu = (e) => { e.preventDefault(); folderMenu(b); }; }
+      if (!b.role && !isSnz(b)) { const more = btn('iconbtn more', 'dots', null, (e) => { e.stopPropagation(); folderMenu(b); }, `Folder options: ${b.name}`); a.append(more); a.oncontextmenu = (e) => { e.preventDefault(); folderMenu(b); }; }
       return a; };
     side.append(...main.map(item));
     side.append(el('div', 'sec sec--act', el('span', null, 'Folders'), btn('iconbtn', 'plus', null, () => folderDialog(null), 'New folder')));
@@ -152,6 +155,7 @@
     m.flagged = !!(li?.flagged ?? m.flagged); m.tags = li?.tags || m.tags || [];
     const starB = btn('iconbtn starbtn' + (m.flagged ? ' on' : ''), 'star', null, () => star(m), m.flagged ? 'Remove star (S)' : 'Star (S)'); readStar = starB;
     tb.append(starB, btn('iconbtn', 'tag', null, () => labelMenu(m), 'Labels (L)'),
+      inSnoozed() ? btn('btn', 'inbox', 'Unsnooze', () => unsnooze(m)) : btn('iconbtn', 'clock', null, () => snoozeDialog(m), 'Snooze (B)'),
       btn('iconbtn', 'mail', null, async () => { if (li) li.unread = true; await api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: false } }).catch(() => {}); renderList(); toast('Marked unread'); }, 'Mark unread'),
       btn('iconbtn', 'folder', null, () => moveDialog(m), 'Move to folder'),
       btn('iconbtn', 'trash', null, () => del(m), 'Delete (#)'));
@@ -186,6 +190,28 @@
     } catch { ai.remove(); }
   }
   let readStar = null, readTags = null;
+  const inSnoozed = () => !S.box?.role && /^snoozed$/i.test(S.box?.path || '');
+  function snoozeTimes() {
+    const n = new Date(), at = (d, h) => { const x = new Date(d); x.setHours(h, 0, 0, 0); return x; };
+    const out = [];
+    if (n.getHours() < 17) out.push(['Later today', at(n, 18)]); else { const x = new Date(Date.now() + 3 * 36e5); x.setMinutes(0, 0, 0); out.push(['In 3 hours', x]); }
+    const tm = new Date(n); tm.setDate(n.getDate() + 1); out.push(['Tomorrow', at(tm, 9)]);
+    const sat = new Date(n); sat.setDate(n.getDate() + ((6 - n.getDay() + 7) % 7 || 7)); out.push(['This weekend', at(sat, 9)]);
+    const mon = new Date(n); mon.setDate(n.getDate() + ((1 - n.getDay() + 7) % 7 || 7)); out.push(['Next week', at(mon, 9)]);
+    return out;
+  }
+  function snoozeDialog(m) {
+    const fmt = (d) => d.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    const list = el('div', 'form snz');
+    let cl;
+    const go = async (when) => { cl(); try { await api(`/api/w/mail/message/${m.id}/snooze`, { method: 'POST', body: { until: when.getTime() } }); toast(`Snoozed until ${fmt(when)}`); afterRemove(m); await reloadBoxes(); } catch (e) { toast(e.message); } };
+    for (const [l, d] of snoozeTimes()) list.append(btn('nav-i snz__i', 'clock', null, () => go(d)), ), list.lastChild.append(el('span', 'grow', l), el('span', 'small dim', fmt(d)));
+    const pick = el('input'); pick.type = 'datetime-local'; const t = new Date(Date.now() + 864e5); const pad = (x) => String(x).padStart(2, '0');
+    pick.value = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T09:00`; pick.min = `${new Date().toISOString().slice(0, 16)}`;
+    list.append(field('Pick a date and time', pick));
+    cl = modal('Snooze until…', list, [btn('btn', null, 'Cancel', () => cl()), btn('btn btn--pri', 'clock', 'Snooze', () => { const d = new Date(pick.value); if (!(d > new Date())) return toast('Pick a time in the future'); go(d); })]);
+  }
+  async function unsnooze(m) { try { await api(`/api/w/mail/message/${m.id}/snooze`, { method: 'POST', body: {} }); toast('Back in your Inbox'); afterRemove(m); await reloadBoxes(); } catch (e) { toast(e.message); } }
   function syncReadStar() { if (!readStar || !S.cur) return; readStar.classList.toggle('on', !!S.cur.flagged); readStar.title = S.cur.flagged ? 'Remove star (S)' : 'Star (S)'; readStar.setAttribute('aria-label', readStar.title); }
   function drawReadTags() { if (!readTags || !S.cur) return; readTags.replaceChildren(); const tags = S.cur.tags || [];
     for (const t of tags) { const c = tagChips([t]).firstChild; c.append(btn('tagx', 'x', null, () => setLabel(S.cur, S.labels.find((x) => x.label === t.label) || t, false), `Remove label ${t.name}`)); readTags.append(c); }
@@ -226,6 +252,12 @@
     const setText = (t) => { ta.textContent = ''; for (const [i, line] of String(t || '').split('\n').entries()) { if (i) ta.append(el('br')); if (line) ta.append(line); } };
     Object.defineProperty(ta, 'value', { get: () => ta.innerText.replace(/\u00a0/g, ' ').replace(/\n$/, ''), set: setText });
     ta.value = d.text || '';
+    if (S.sig?.html) { // signature: under a new message, or above the quoted text in replies and forwards
+      const sig = el('div', 'gh-sig'); sig.dataset.sig = '1'; sig.innerHTML = `-- <br>${S.sig.html}`;
+      if (/^\s*$/.test(d.text || '')) { ta.textContent = ''; ta.append(el('br'), el('br'), sig); }
+      else if (/^\n/.test(d.text || '')) { ta.prepend(el('br'), sig); }
+      else ta.append(el('br'), el('br'), sig);
+    }
     const cmd = (c, v) => { ta.focus(); document.execCommand(c, false, v); sync(); };
     const tb = (label, title, on, icon) => { const b = btn('tbtn', icon || null, icon ? null : label, on, title); b.onmousedown = (e) => e.preventDefault(); if (!icon) b.dataset.k = label; return b; };
     const linkIt = () => {
@@ -265,14 +297,26 @@
     c.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); c.classList.add('drop'); } });
     c.addEventListener('dragleave', (e) => { if (e.target === c) c.classList.remove('drop'); });
     c.addEventListener('drop', (e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); c.classList.remove('drop'); addFiles([...e.dataTransfer.files]); } });
-    const close = () => { c.remove(); open = null; };
+    const close = () => { c.remove(); if (open === c) open = null; };
     const head = el('div', 'composer__h', el('span', null, d.replyId ? 'Reply' : 'New email'), btn('iconbtn', 'image', null, () => c.classList.toggle('max'), 'Bigger'), btn('iconbtn', 'x', null, () => {
       if (((ta.value.trim() && ta.value !== (d.text || '')) || files.length) && !c.dataset.sure) { c.dataset.sure = '1'; toast('Press close again to discard this draft'); return; } close(); }, 'Close'));
+    const UNDO_MS = 10_000;
     const send = async (sendAt) => {
       if (files.some((f) => !f.id)) { toast('Wait for the attachments to finish uploading'); return; }
+      if (!to.value.trim() && !cc.value.trim() && !bcc.value.trim()) { toast('Add a recipient'); to.focus(); return; }
       sb.disabled = true;
-      try { const r = await api('/api/w/mail/send', { method: 'POST', body: { to: to.value, cc: cc.value, bcc: bcc.value, subject: subj.value, text: ta.value, html: ta.innerHTML, attachments: files.map((f) => ({ id: f.id, name: f.name })), inReplyTo: d.inReplyTo, sendAt } });
-        close(); toast(r.scheduled ? 'Scheduled' : 'Sent'); } catch (e) { toast(e.message); sb.disabled = false; }
+      const payload = { to: to.value, cc: cc.value, bcc: bcc.value, subject: subj.value, text: ta.value, html: ta.innerHTML, attachments: files.map((f) => ({ id: f.id, name: f.name })), inReplyTo: d.inReplyTo, sendAt };
+      const go = async () => {
+        window.removeEventListener('pagehide', flush); pending = null;
+        try { const r = await api('/api/w/mail/send', { method: 'POST', body: payload }); close(); toast(r.scheduled ? 'Scheduled' : 'Sent'); }
+        catch (e) { c.hidden = false; open = c; sb.disabled = false; toast(`Not sent: ${e.message}`, 6000); }
+      };
+      // undo window: the email waits 10 seconds before it goes (Gmail-style); closing the tab sends it right away
+      const flush = () => { if (pending) { clearTimeout(pending); pending = null; fetch('/api/w/mail/send', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'x-gh': '1' }, body: JSON.stringify(payload) }); } };
+      let pending = setTimeout(go, UNDO_MS);
+      window.addEventListener('pagehide', flush);
+      c.hidden = true; open = null;
+      toast(sendAt ? 'Scheduling…' : 'Sending…', UNDO_MS, { label: 'Undo', run: () => { clearTimeout(pending); pending = null; window.removeEventListener('pagehide', flush); c.hidden = false; open = c; sb.disabled = false; toast('Sending cancelled. Your email is back.'); } });
     };
     const sb = btn('btn btn--pri', 'send', 'Send', () => send());
     const later = btn('btn', 'clock', 'Send later', () => {
@@ -317,6 +361,7 @@
     else if (S.cur && e.key === 's') star(S.cur);
     else if (S.cur && e.key === 'l') { e.preventDefault(); labelMenu(S.cur); }
     else if (S.cur && e.key === 'v') moveDialog(S.cur);
+    else if (S.cur && e.key === 'b' && !inSnoozed()) snoozeDialog(S.cur);
   });
   setInterval(async () => { if (document.hidden || S.q) return; try { const d = await api(`/api/w/mail/messages?box=${S.box.id}`);
     const fresh = d.messages.filter((m) => !S.msgs.some((x) => x.id === m.id)); if (fresh.length) { S.msgs.unshift(...fresh); renderList(); } } catch {} }, 60000);
@@ -332,6 +377,8 @@
   }
   const params = new URLSearchParams(location.search);
   S.labels = await api('/api/w/mail/labels').catch(() => []);
+  S.sig = await api('/api/w/mail/settings').catch(() => null);
+  S.ooo = await api('/api/w/mail/ooo').catch(() => null);
   renderSide();
   const startBox = S.acc.boxes.find((b) => String(b.id) === params.get('box')) || S.acc.boxes.find((b) => b.role === 'inbox') || S.acc.boxes[0];
   await openBox(startBox);

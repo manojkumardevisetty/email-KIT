@@ -76,3 +76,11 @@
 .cp{border:0;background:none;color:var(--violet,#5b34d0);font-weight:600;font-size:12px;cursor:pointer;padding:2px 4px}
 .rwrap{overflow-x:auto}
 @media(max-width:720px){.rtbl thead{display:none}.rtbl tr{display:block;border-bottom:1px solid var(--line)}.rtbl td{display:block;border:0;padding:4px 10px}}
+.editor .gh-sig{color:var(--dim)}
+.sigbox{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--solid)}
+.sigbar{display:flex;gap:4px;flex-wrap:wrap;padding:6px;border-bottom:1px solid var(--line2);align-items:center}
+.sigbtn{min-width:32px;height:30px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--ink);cursor:pointer;font:600 13px var(--body)}.sigbtn:hover{background:var(--soft)}
+.siglink{flex:1;min-width:180px;height:30px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--field);color:var(--ink)}
+.sigedit{min-height:96px;padding:10px 12px;outline:0;font:14px/1.55 var(--body);color:var(--ink)}
+.sigedit.empty:before{content:attr(data-ph);white-space:pre-line;color:var(--dim);pointer-events:none;position:absolute}
+.sigedit a{color:var(--violet)}

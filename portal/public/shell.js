@@ -54,8 +54,9 @@
   const when = (t) => { const d = new Date(t), now = new Date(); if (d.toDateString() === now.toDateString()) return hm(t);
     if (now - d < 6 * 864e5 && now >= d) return d.toLocaleDateString([], { weekday: 'short' }); return d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }); };
   const size = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : b > 0 ? `${Math.max(1, Math.round(b / 1e3))} KB` : '0 KB';
-  function toast(m, ms = 3500) { let t = $('toast'); if (!t) { t = el('div', 'toast'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
-    t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); }
+  function toast(m, ms = 3500, action) { let t = $('toast'); if (!t) { t = el('div', 'toast'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+    t.textContent = m; if (action) { const b = el('button', 'toast__a', action.label); b.type = 'button'; b.onclick = () => { t.hidden = true; clearTimeout(toast.t); action.run(); }; t.append(b); }
+    t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); }
   async function api(path, { method = 'GET', body, raw } = {}) {
     const r = await fetch(path, { method, credentials: 'same-origin', headers: { ...(method !== 'GET' ? { 'x-gh': '1' } : {}), ...(body && !raw ? { 'Content-Type': 'application/json' } : {}) },
       body: raw ? body : body ? JSON.stringify(body) : undefined });

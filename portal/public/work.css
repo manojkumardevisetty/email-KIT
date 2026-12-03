@@ -289,3 +289,17 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .mrow.dragging{opacity:.45}
 .swatches{display:flex;gap:8px;flex-wrap:wrap}.swatch{width:28px;height:28px;border-radius:50%;border:2px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 2px var(--solid)}.swatch.on{border-color:var(--ink)}
 .labelpick .lrow{display:flex;align-items:center;gap:8px;padding:8px 6px;border-radius:8px;cursor:pointer}.labelpick .lrow:hover{background:var(--soft)}
+/* signatures */
+.editor .gh-sig{color:var(--dim)}
+.sigbox{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--solid)}
+.sigbar{display:flex;gap:4px;flex-wrap:wrap;padding:6px;border-bottom:1px solid var(--line2);align-items:center}
+.sigbtn{min-width:32px;height:30px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--ink);cursor:pointer;font:600 13px var(--body)}.sigbtn:hover{background:var(--soft)}
+.siglink{flex:1;min-width:180px;height:30px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--field);color:var(--ink)}
+.sigedit{min-height:96px;padding:10px 12px;outline:0;font:14px/1.55 var(--body);color:var(--ink)}
+.sigedit.empty:before{content:attr(data-ph);white-space:pre-line;color:var(--dim);pointer-events:none;position:absolute}
+.sigedit a{color:var(--violet)}
+.toast__a{margin-left:14px;border:0;background:none;color:#c4b5fd;font:700 13.5px var(--body);cursor:pointer;padding:4px 6px;border-radius:6px}.toast__a:hover{background:rgba(255,255,255,.12)}
+.grid2x{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:560px){.grid2x{grid-template-columns:1fr}}
+.setc textarea,.setc input[type=date],.setc input:not([type]){width:100%;box-sizing:border-box}
+.ooobar{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#fff4d6;color:#7a5200;font-size:12.5px;font-weight:600}
+[data-theme=dark] .ooobar{background:#3a2e0d;color:#ffd77a}.ooobar button{margin-left:auto;border:0;background:none;color:inherit;font:700 12.5px var(--body);cursor:pointer;text-decoration:underline}

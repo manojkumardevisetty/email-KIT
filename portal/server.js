@@ -14,6 +14,7 @@ import * as Mobile from './mobile.js';
 import * as Legal from './legal.js';
 import * as Push from './push.js';
 import * as RecShare from './recshare.js';
+import * as Prefs from './prefs.js';
 import { createReadStream, statSync, readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
 
@@ -351,6 +352,21 @@ app.post('/api/w/mail/folders', jsonBody, W_((t, r) => W.createBox(t, r.body?.na
 app.post('/api/w/mail/folders/:id/rename', jsonBody, W_((t, r) => W.renameBox(t, r.params.id, r.body?.name)));
 app.delete('/api/w/mail/folders/:id', W_((t, r) => W.deleteBox(t, r.params.id)));
 app.get('/api/w/mail/labels', W_((t) => W.labels(t)));
+app.get('/api/w/mail/ooo', W_((t) => W.ooo(t)));
+app.post('/api/w/mail/ooo', jsonBody, W_((t, r) => W.setOoo(t, r.body || {})));
+app.post('/api/w/mail/message/:id/snooze', jsonBody, W_((t, r) => r.body?.until ? W.snooze(t, r.params.id, r.body.until) : W.unsnooze(t, r.params.id)));
+app.get('/api/w/mail/settings', async (req, res) => {
+  const brand = await Brands.byEmail(req.s.user.email);
+  res.set('Cache-Control', 'no-store').json({ ...Prefs.resolve(await Prefs.get(req.s.user.email), brand, req.s.user), companyName: brand?.name || '' });
+});
+app.post('/api/w/mail/settings', jsonBody, async (req, res) => {
+  const patch = {};
+  if (typeof req.body?.signature === 'string') patch.signature = Prefs.clean(req.body.signature);
+  if (typeof req.body?.sigOn === 'boolean') patch.sigOn = req.body.sigOn;
+  await Prefs.set(req.s.user.email, patch);
+  const brand = await Brands.byEmail(req.s.user.email);
+  res.json(Prefs.resolve(await Prefs.get(req.s.user.email), brand, req.s.user));
+});
 app.post('/api/w/mail/labels', jsonBody, W_((t, r) => W.createLabel(t, r.body?.name, r.body?.color)));
 app.post('/api/w/mail/message/:id/label', jsonBody, W_((t, r) => W.setLabel(t, r.params.id, r.body?.label, r.body?.on !== false)));
 app.delete('/api/w/mail/message/:id', W_((t, r) => W.remove(t, r.params.id)));
@@ -458,9 +474,10 @@ app.post('/api/admin/dns/send', A((c, r) => Admin.sendDnsInstructions(c, r.s.tok
 app.post('/api/admin/hosts', A((c, r) => Admin.addHost(c, r.body.host)));
 app.delete('/api/admin/hosts/:host', A((c, r) => Admin.removeHost(c, String(r.params.host).toLowerCase())));
 app.get('/api/admin/audit', A((c) => Admin.auditLog(c)));
+app.post('/api/admin/signature', A((c, r) => Admin.saveSignature(c, r.body)));
 app.get('/api/admin/companies', A((c) => Admin.companies(c), false));
 app.post('/api/admin/companies', A((c, r) => Admin.saveCompany(c, r.body), false));
-app.get('/api/admin/me', A((c) => ({ super: c.isSuper, company: c.b ? { slug: c.b.slug, name: c.b.name, domains: c.b.domains, plan: c.b.plan, hosts: c.b.hosts || [], color: c.b.color, logo: Brands.publicView(c.b).logo } : null }), false));
+app.get('/api/admin/me', A((c) => ({ super: c.isSuper, company: c.b ? { slug: c.b.slug, name: c.b.name, domains: c.b.domains, plan: c.b.plan, hosts: c.b.hosts || [], color: c.b.color, logo: Brands.publicView(c.b).logo, signature: c.b.signature || '', sigMode: c.b.sigMode || 'default' } : null }), false));
 app.get('/admin/reveal/:k', (req, res) => {             // temporary password from an AI admin action, shown once
   const r = Link.takeReveal(req.params.k, String(req.s.user.email || '').toLowerCase());
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

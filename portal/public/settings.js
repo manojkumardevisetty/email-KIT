@@ -29,6 +29,35 @@
     card('bell', 'Reminders and invitations', el('div', 'small dim', 'Meeting invitations and reminders are sent to your email. To get them as phone alerts too, open any event and choose "Add to Google / Outlook / Apple".'),
       (() => { const a = el('a', 'btn', ico('cal'), 'Open Calendar'); a.href = '/calendar'; return a; })())
   ));
+  // email signature
+  (async () => {
+    let st; try { st = await api('/api/w/mail/settings'); } catch { return; }
+    const ed = GHSig(st.personal, { label: 'Your email signature' });
+    const on = el('input'); on.type = 'checkbox'; on.className = 'switch'; on.checked = st.sigOn;
+    const save = btn('btn btn--pri', 'check', 'Save signature', async () => { save.disabled = true;
+      try { st = await api('/api/w/mail/settings', { method: 'POST', body: { signature: ed.html(), sigOn: on.checked } }); toast('Signature saved'); note(); } catch (e) { toast(e.message); } save.disabled = false; });
+    const info = el('div', 'small dim');
+    const note = () => { info.textContent = st.companyMode === 'always' && st.company ? 'Your company adds its own signature below yours on every email.' : st.company ? 'If you leave yours empty, your company signature is used.' : 'Added to new emails, replies and forwards. You can still edit it in each email.'; };
+    note();
+    box.firstChild.append(card('pen', 'Email signature', el('label', 'sharerow', el('div', null, el('b', null, 'Add my signature to emails')), on), ed.el, info, save));
+  })();
+  // out-of-office auto-reply
+  (async () => {
+    let st; try { st = await api('/api/w/mail/ooo'); } catch { return; }
+    if (!st.connected) return;
+    const on = el('input'); on.type = 'checkbox'; on.className = 'switch'; on.checked = st.enabled;
+    const d = (v) => (v ? String(v).slice(0, 10) : '');
+    const from = el('input'); from.type = 'date'; from.value = d(st.start) || new Date().toISOString().slice(0, 10);
+    const until = el('input'); until.type = 'date'; until.value = d(st.end);
+    const subj = el('input'); subj.value = st.subject; subj.maxLength = 200;
+    const msg = el('textarea'); msg.rows = 5; msg.value = st.message || `Hello,\n\nThank you for your email. I am out of the office until {date} with limited access to email. For urgent matters, please contact …\n\nBest regards,\n${me.user.name}`;
+    const save = btn('btn btn--pri', 'check', 'Save', async () => { save.disabled = true;
+      try { st = await api('/api/w/mail/ooo', { method: 'POST', body: { enabled: on.checked, start: from.value, end: until.value || null, subject: subj.value, message: msg.value.replace(/\{date\}/g, until.value ? new Date(until.value).toLocaleDateString([], { day: 'numeric', month: 'long' }) : 'I return') } }); msg.value = st.message; toast(st.enabled ? 'Auto-reply is on' : 'Auto-reply is off'); } catch (e) { toast(e.message); } save.disabled = false; });
+    GH.ooo = st;
+    box.firstChild.append(card('clock', 'Out-of-office auto-reply',
+      el('label', 'sharerow', el('div', null, el('b', null, 'Reply automatically while I\'m away'), el('div', 'small dim', 'Each sender gets the reply once every few days, not on every email.')), on),
+      el('div', 'grid2x', GH.field('From', from), GH.field('Until (optional)', until)), GH.field('Subject', subj, '${subject} is replaced with the subject of their email.'), GH.field('Message', msg), save));
+  })();
   if (me.user.role !== 'user') { const a = el('a', 'btn btn--pri', ico('people'), 'Open company admin'); a.href = '/admin';
     box.firstChild.append(card('people', 'Company', el('div', 'small dim', 'Add people and mailboxes, shared addresses, logo, DNS and your own web address.'), a)); }
 })();

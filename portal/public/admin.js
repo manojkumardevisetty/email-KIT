@@ -169,6 +169,16 @@
       h('article', { class: 'panel' }, ls.length ? h('table', { class: 'table' }, h('tbody', null, rows)) : h('div', { class: 'empty' }, 'No shared addresses yet.'))];
   };
 
+  function sigCard() {
+    const ed = window.GHSig(me.company.signature || '', { label: 'Company email signature', placeholder: '{name}\n{company} · Dubai, UAE\nwww.your-company.com' });
+    const mode = h('select', null, h('option', { value: 'default' }, 'Use it when a person has no signature of their own'), h('option', { value: 'always' }, 'Add it to every email, under their own signature'));
+    mode.value = me.company.sigMode || 'default';
+    const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => { const r = await api('/signature', { method: 'POST', body: { html: ed.html(), mode: mode.value } }); me.company.signature = r.html; me.company.sigMode = r.mode; toast('Company signature saved'); }) }, 'Save signature');
+    return h('article', { class: 'panel', style: { padding: '14px' } }, h('div', { class: 'form' },
+      h('h2', { style: { margin: '0 0 4px', fontSize: '16px' } }, 'Company email signature'),
+      h('p', { class: 'dim small', style: { margin: 0 } }, 'Write {name}, {first}, {email} or {company} and each person\'s own details are filled in.'),
+      ed.el, h('label', { class: 'field' }, h('span', null, 'When to add it'), mode), h('div', null, save)));
+  }
   V.look = async () => {
     const m = me.company; let color = m.color || '#5b34d0';
     const name = h('input', { value: m.name, maxlength: 60 });
@@ -195,7 +205,8 @@
           h('div', { class: 'field' }, h('span', null, 'Logo (PNG, JPG, WebP or SVG, under 512 KB; wide logos work best)'), logoBox, h('div', null, h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Upload logo'), file)),
           h('div', { class: 'field' }, h('span', null, 'Main colour (buttons and highlights)'), h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center' } }, sw, pick)))),
         h('article', { class: 'panel', style: { padding: '14px' } }, h('div', { class: 'field' }, h('span', null, 'Preview'), pv),
-          h('p', { class: 'dim small' }, 'Your logo and colour appear on Home, in meetings and on invitations. "Powered by GlobalHostia" stays small in the account menu.')))];
+          h('p', { class: 'dim small' }, 'Your logo and colour appear on Home, in meetings and on invitations. "Powered by GlobalHostia" stays small in the account menu.'))),
+      sigCard()];
   };
 
   V.dns = async () => {

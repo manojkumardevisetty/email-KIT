@@ -143,6 +143,51 @@ export async function setLabel(t, id, label, on) {
   return { ok: true };
 }
 
+// ---------- out-of-office auto-reply (Nextcloud Mail writes a Sieve vacation rule on the mail server) ----------
+export async function ooo(t) {
+  const a = await account(t); if (!a) return { connected: false };
+  const id = a.accountId ?? a.id;
+  const r = await j(await nc(t, `/apps/mail/api/out-of-office/${enc(id)}`)).catch(() => null);
+  const st = r?.state ?? r?.data?.state ?? r ?? {};
+  return { connected: true, enabled: !!st.enabled, start: st.start || null, end: st.end || null, subject: st.subject || 'Out of office: ${subject}', message: st.message || '' };
+}
+export async function setOoo(t, body) {
+  const a = await account(t); if (!a) throw bad('Add your mailbox in Mail first');
+  const id = a.accountId ?? a.id;
+  const enabled = !!body.enabled;
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? new Date(`${String(v).slice(0, 10)}T00:00:00`).toISOString() : null);
+  const start = day(body.start) || new Date(new Date().setHours(0, 0, 0, 0)).toISOString();
+  const end = body.end ? day(body.end) : null;
+  if (end && end < start) throw bad('The end date is before the start date');
+  const message = clean(body.message, 10_000).trim();
+  if (enabled && !message) throw bad('Write the message people will get');
+  const subject = clean(body.subject, 200).trim() || 'Out of office: ${subject}';
+  await nc(t, `/apps/mail/api/out-of-office/${enc(id)}`, json('POST', { enabled, start, end, subject, message }));
+  return ooo(t);
+}
+
+// ---------- snooze (Nextcloud Mail moves the email to "Snoozed" and brings it back at the time) ----------
+async function snoozeBox(t) {
+  const b = await boxes(t); if (!b.connected) throw bad('Add your mailbox in Mail first');
+  let x = b.boxes.find((y) => !y.role && /^snoozed$/i.test(y.path));
+  if (!x) { await createBox(t, 'Snoozed'); x = (await boxes(t)).boxes.find((y) => /^snoozed$/i.test(y.path)); }
+  if (!x) throw new Http(502, 'Could not set up snoozing');
+  return x;
+}
+export async function snooze(t, id, until) {
+  if (!/^\d+$/.test(String(id))) throw bad('Bad message');
+  const at = Math.floor(Number(until) / 1000);
+  if (!at || at * 1000 < Date.now() + 60_000 || at * 1000 > Date.now() + 366 * 864e5) throw bad('Pick a time in the future');
+  const box = await snoozeBox(t);
+  await nc(t, `/apps/mail/api/messages/${id}/snooze`, json('POST', { unixTimestamp: at, destMailboxId: box.id }));
+  return { ok: true, until: at * 1000 };
+}
+export async function unsnooze(t, id) {
+  if (!/^\d+$/.test(String(id))) throw bad('Bad message');
+  await nc(t, `/apps/mail/api/messages/${id}/unsnooze`, json('POST', {}));
+  return { ok: true };
+}
+
 export async function move(t, id, dest) {
   if (!/^\d+$/.test(String(id)) || !/^\d+$/.test(String(dest))) throw bad('Bad folder');
   await nc(t, `/apps/mail/api/messages/${id}/move`, json('POST', { destFolderId: Number(dest) }));

@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { resolveMx, resolveTxt, resolveCname, resolve4 } from 'node:dns/promises';
 import { writeFile, mkdir, appendFile } from 'node:fs/promises';
 import * as Brands from './brands.js';
+import { sanitize } from './richtext.js';
 import * as DNS from './dnssetup.js';
 import * as W from './work.js';
 
@@ -242,6 +243,13 @@ export async function saveLook(ctx, body) {
   if (body.color != null) { if (!Brands.HEX.test(body.color)) throw bad('Pick a colour'); b.color = body.color.toLowerCase(); }
   await Brands.save(b); await audit(b, ctx.who, 'updated look');
   return Brands.publicView(b);
+}
+export async function saveSignature(ctx, body) {
+  const b = ctx.b;
+  b.signature = sanitize(String(body?.html || '').slice(0, 20000));
+  b.sigMode = body?.mode === 'always' ? 'always' : 'default';
+  await Brands.save(b); await audit(b, ctx.who, 'updated company email signature');
+  return { ok: true, html: b.signature, mode: b.sigMode };
 }
 export async function saveLogo(ctx, type, buf) {
   pro(ctx, 'brand');
