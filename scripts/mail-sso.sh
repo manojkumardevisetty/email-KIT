@@ -36,13 +36,6 @@ OCC="docker compose exec -T -u www-data nextcloud php occ"
 
 # ---------- 1. Nextcloud: straight to single sign-on ----------
 $OCC config:app:set user_oidc allow_multiple_user_backends --value=0 >/dev/null
-# workspace time zone (calendar invitation and reminder emails): default for everyone, set on people who have none
-if [ -n "${WORKSPACE_TIMEZONE:-}" ]; then
-  $OCC config:system:set default_timezone --value="$WORKSPACE_TIMEZONE" >/dev/null
-  for u in $($OCC user:list --output=json 2>/dev/null | jq -r 'keys[]'); do
-    $OCC user:setting "$u" core timezone >/dev/null 2>&1 || { $OCC user:setting "$u" core timezone "$WORKSPACE_TIMEZONE" >/dev/null && say "time zone $WORKSPACE_TIMEZONE for $u"; }
-  done
-fi
 $OCC user_oidc:provider 2>/dev/null | grep -q "/realms/${KEYCLOAK_REALM:-workspace}/" \
   || echo "mail-sso: WARNING the Nextcloud OpenID provider does not use realm ${KEYCLOAK_REALM:-workspace} - sessions will not be shared"
 
@@ -75,6 +68,15 @@ DOMAINS=$(J '[["x:Domain/get",{"properties":["name"]},"0"]]' | jq -r '.methodRes
 # ---------- 3 + 4. ghmailsso app, provisioning configs, accounts ----------
 docker compose exec -T nextcloud sh -c 'rm -rf /var/www/html/custom_apps/ghmailsso && cp -r /branding/ghmailsso /var/www/html/custom_apps/ghmailsso && chown -R www-data:www-data /var/www/html/custom_apps/ghmailsso'
 $OCC app:enable ghmailsso >/dev/null
+# a newer ghmailsso version needs Nextcloud's upgrade step, or every page shows "update needed"
+if $OCC status 2>/dev/null | grep -q 'needsDbUpgrade: true'; then $OCC upgrade >/dev/null && say "Nextcloud upgrade step done (ghmailsso updated)"; fi
+# workspace time zone (calendar invitation and reminder emails): default for everyone, set on people who have none
+if [ -n "${WORKSPACE_TIMEZONE:-}" ]; then
+  $OCC config:system:set default_timezone --value="$WORKSPACE_TIMEZONE" >/dev/null
+  for u in $($OCC user:list --output=json 2>/dev/null | jq -r 'keys[]'); do
+    $OCC user:setting "$u" core timezone >/dev/null 2>&1 || { $OCC user:setting "$u" core timezone "$WORKSPACE_TIMEZONE" >/dev/null && say "time zone $WORKSPACE_TIMEZONE for $u"; }
+  done
+fi
 docker compose exec -T -u www-data -e MP="$STALWART_MASTER_PASSWORD" -e MU="$MU" -e MH="$MAIL_HOST" -e DOMAINS="$DOMAINS" -e QUIET="$QUIET" \
   nextcloud php -d memory_limit=512M -r '
 require "/var/www/html/lib/base.php";
