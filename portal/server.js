@@ -319,6 +319,10 @@ app.post('/api/w/mail/message/:id/flags', jsonBody, W_((t, r) => W.flag(t, r.par
 app.post('/api/w/mail/message/:id/move', jsonBody, W_((t, r) => W.move(t, r.params.id, r.body?.box)));
 app.delete('/api/w/mail/message/:id', W_((t, r) => W.remove(t, r.params.id)));
 app.post('/api/w/mail/send', jsonBody, W_((t, r) => W.send(t, r.body || {})));
+app.post('/api/w/mail/attach', express.raw({ type: () => true, limit: '25mb' }), W_((t, r) => {
+  if (!Buffer.isBuffer(r.body) || !r.body.length) throw Object.assign(new Error('Empty file'), { status: 400 });
+  return W.attach(t, r.query.name, r.body, r.get('content-type'));
+}));
 app.post('/api/w/mail/draft', jsonBody, needs('assistant', 'The writing assistant is part of the Pro plan.'), W_(async (t, r) => {
   const b = r.body || {}; let original = '', from = '', subject = '';
   if (b.replyTo) { const m = await W.message(t, b.replyTo); original = m.text; from = m.from.name; subject = m.subject; }

@@ -3,6 +3,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { nc, enc, tag, unxml, NC_URL, calendars } from './nextcloud.js';
+import { sanitize, toText } from './richtext.js';
 
 class Http extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const bad = (m) => new Http(400, m);
@@ -93,15 +94,31 @@ export async function send(t, body) {
   const a = await account(t); if (!a) throw bad('Add your mailbox in Mail first');
   const to = addrs(body.to), cc = addrs(body.cc), bcc = addrs(body.bcc);
   if (!to.length) throw bad('Add at least one recipient');
-  const text = clean(body.text, 500_000), subject = clean(body.subject, 300).replace(/[\r\n]/g, ' ');
-  const html = text.split(/\n{2,}/).map((p) => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')}</p>`).join('');
+  const subject = clean(body.subject, 300).replace(/[\r\n]/g, ' ');
+  // rich text from the composer (sanitized here), or plain text from the apps / AI connector
+  const rich = body.html ? sanitize(clean(body.html, 1_000_000)) : '';
+  const html = rich && toText(rich) ? `<div>${rich}</div>` : clean(body.text, 500_000).split(/\n{2,}/).map((p) => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')}</p>`).join('');
+  const text = rich && toText(rich) ? toText(rich) : clean(body.text, 500_000);
+  const attachments = (Array.isArray(body.attachments) ? body.attachments : []).slice(0, 20)
+    .filter((x) => /^\d+$/.test(String(x?.id))).map((x) => ({ id: Number(x.id), type: 'local', fileName: clean(x.name, 200) }));
+  if (!text.trim() && !attachments.length) throw bad('Write a message or attach a file');
   const sendAt = Number(body.sendAt) > Date.now() + 60_000 ? Math.floor(Number(body.sendAt) / 1000) : null;
   const ob = await j(await nc(t, '/apps/mail/api/outbox', json('POST', { accountId: a.accountId ?? a.id, subject, bodyPlain: text, bodyHtml: html, editorBody: html,
-    isHtml: true, smimeSign: false, smimeEncrypt: false, to, cc, bcc, attachments: [], inReplyToMessageId: clean(body.inReplyTo, 500) || null, sendAt, requestMdn: false, isPgpMime: false })));
+    isHtml: true, smimeSign: false, smimeEncrypt: false, to, cc, bcc, attachments, inReplyToMessageId: clean(body.inReplyTo, 500) || null, sendAt, requestMdn: false, isPgpMime: false })));
   const oid = ob?.data?.id ?? ob?.id;
   if (!oid) throw new Http(502, 'Mail could not queue the message');
   if (!sendAt) await nc(t, `/apps/mail/api/outbox/${oid}`, { method: 'POST' });
   return { ok: true, scheduled: !!sendAt };
+}
+/** Upload one attachment for a message being written (kept by Mail until the message is sent). */
+export async function attach(t, name, bytes, type) {
+  const a = await account(t); if (!a) throw bad('Add your mailbox in Mail first');
+  const fname = clean(name, 200).replace(/[\\/]/g, '_').trim() || 'file';
+  const fd = new FormData(); fd.append('attachment', new Blob([bytes], { type: type || 'application/octet-stream' }), fname);
+  const r = await j(await nc(t, '/apps/mail/api/attachments', { method: 'POST', body: fd, timeout: 60000 }));
+  const id = r?.id ?? r?.data?.id;
+  if (!id) throw new Http(502, 'The file could not be attached');
+  return { id, name: fname, size: bytes.length };
 }
 
 // ================= CALENDAR =================

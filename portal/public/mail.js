@@ -147,13 +147,58 @@
     const ccLine = el('div', 'cline', el('label', null, 'Cc'), cc), bccLine = el('div', 'cline', el('label', null, 'Bcc'), bcc);
     if (!d.cc) ccLine.hidden = true; bccLine.hidden = true;
     const showCc = btn('chip', null, 'Cc Bcc', () => { ccLine.hidden = bccLine.hidden = false; showCc.remove(); });
-    const ta = el('textarea'); ta.value = d.text || ''; ta.placeholder = 'Write your message'; ta.setAttribute('aria-label', 'Message');
+    // rich editor (bold, italic, lists, links, quotes) + attachments, like Gmail
+    const ta = el('div', 'editor'); ta.contentEditable = 'true'; ta.setAttribute('role', 'textbox'); ta.setAttribute('aria-multiline', 'true'); ta.setAttribute('aria-label', 'Message');
+    ta.dataset.ph = 'Write your message';
+    const setText = (t) => { ta.textContent = ''; for (const [i, line] of String(t || '').split('\n').entries()) { if (i) ta.append(el('br')); if (line) ta.append(line); } };
+    Object.defineProperty(ta, 'value', { get: () => ta.innerText.replace(/\u00a0/g, ' ').replace(/\n$/, ''), set: setText });
+    ta.value = d.text || '';
+    const cmd = (c, v) => { ta.focus(); document.execCommand(c, false, v); sync(); };
+    const tb = (label, title, on, icon) => { const b = btn('tbtn', icon || null, icon ? null : label, on, title); b.onmousedown = (e) => e.preventDefault(); if (!icon) b.dataset.k = label; return b; };
+    const linkIt = () => {
+      const sel = window.getSelection(); const range = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+      const u = el('input'); u.placeholder = 'https://'; u.value = 'https://';
+      const txt = el('input'); txt.placeholder = 'Text to show (optional)'; txt.value = range ? String(range) : '';
+      let cl; cl = modal('Add a link', el('div', 'form', field('Link', u), field('Text', txt)), [btn('btn', null, 'Cancel', () => cl()), btn('btn btn--pri', 'link', 'Add link', () => {
+        let href = u.value.trim(); if (!href || href === 'https://') return u.focus();
+        if (!/^(https?:|mailto:)/i.test(href)) href = (/@/.test(href) && !/\//.test(href) ? 'mailto:' : 'https://') + href;
+        cl(); ta.focus(); if (range) { sel.removeAllRanges(); sel.addRange(range); }
+        const a = el('a', null, txt.value.trim() || href.replace(/^mailto:/, '')); a.href = href;
+        if (range && !range.collapsed) { range.deleteContents(); range.insertNode(a); } else if (range) range.insertNode(a); else ta.append(a);
+        sync(); })]);
+    };
+    const files = []; const chips = el('div', 'attachrow'); chips.hidden = true;
+    const MAX = 25 * 1024 * 1024; const total = () => files.reduce((n, f) => n + f.size, 0);
+    const drawChips = () => { chips.textContent = ''; chips.hidden = !files.length;
+      for (const f of files) { const c2 = el('span', 'attach' + (f.id ? '' : ' attach--up'), ico('clip'), el('span', 'attach__n', f.name), el('small', 'dim', f.id ? size(f.size) : 'Uploading…'));
+        c2.append(btn('iconbtn', 'x', null, () => { files.splice(files.indexOf(f), 1); drawChips(); }, `Remove ${f.name}`)); chips.append(c2); } };
+    const addFiles = async (list) => {
+      for (const file of list) {
+        if (total() + file.size > MAX) { toast('Attachments can be up to 25 MB in total. For bigger files, share a link from Files.'); break; }
+        const f = { name: file.name, size: file.size, id: null }; files.push(f); drawChips();
+        try { const r = await api(`/api/w/mail/attach?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, raw: true }); f.id = r.id; }
+        catch (e) { files.splice(files.indexOf(f), 1); toast(`${file.name}: ${e.message}`); }
+        drawChips();
+      }
+    };
+    const pick = el('input'); pick.type = 'file'; pick.multiple = true; pick.hidden = true; pick.onchange = () => { addFiles([...pick.files]); pick.value = ''; };
+    const bar = el('div', 'toolbar', tb('B', 'Bold (Ctrl+B)', () => cmd('bold')), tb('I', 'Italic (Ctrl+I)', () => cmd('italic')), tb('U', 'Underline (Ctrl+U)', () => cmd('underline')), tb('S', 'Strikethrough', () => cmd('strikeThrough')),
+      el('span', 'tsep'), tb('', 'Bulleted list', () => cmd('insertUnorderedList'), 'ul'), tb('', 'Numbered list', () => cmd('insertOrderedList'), 'ol'), tb('', 'Quote', () => cmd('formatBlock', 'blockquote'), 'quote'),
+      el('span', 'tsep'), tb('', 'Add a link (Ctrl+K)', linkIt, 'link'), tb('', 'Attach files', () => pick.click(), 'clip'), tb('', 'Clear formatting', () => { cmd('removeFormat'); cmd('unlink'); }, 'eraser'), pick);
+    const sync = () => { for (const b of bar.querySelectorAll('[data-k]')) { const k = { B: 'bold', I: 'italic', U: 'underline', S: 'strikeThrough' }[b.dataset.k]; try { b.classList.toggle('on', document.queryCommandState(k)); } catch {} } ta.classList.toggle('empty', !ta.innerText.trim()); };
+    ta.addEventListener('keyup', sync); ta.addEventListener('mouseup', sync); ta.addEventListener('input', sync);
+    ta.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); linkIt(); } });
+    ta.addEventListener('paste', (e) => { if (e.clipboardData?.files?.length) { e.preventDefault(); addFiles([...e.clipboardData.files]); } });
+    c.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); c.classList.add('drop'); } });
+    c.addEventListener('dragleave', (e) => { if (e.target === c) c.classList.remove('drop'); });
+    c.addEventListener('drop', (e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); c.classList.remove('drop'); addFiles([...e.dataTransfer.files]); } });
     const close = () => { c.remove(); open = null; };
     const head = el('div', 'composer__h', el('span', null, d.replyId ? 'Reply' : 'New email'), btn('iconbtn', 'image', null, () => c.classList.toggle('max'), 'Bigger'), btn('iconbtn', 'x', null, () => {
-      if ((ta.value.trim() && ta.value !== (d.text || '')) && !c.dataset.sure) { c.dataset.sure = '1'; toast('Press close again to discard this draft'); return; } close(); }, 'Close'));
+      if (((ta.value.trim() && ta.value !== (d.text || '')) || files.length) && !c.dataset.sure) { c.dataset.sure = '1'; toast('Press close again to discard this draft'); return; } close(); }, 'Close'));
     const send = async (sendAt) => {
+      if (files.some((f) => !f.id)) { toast('Wait for the attachments to finish uploading'); return; }
       sb.disabled = true;
-      try { const r = await api('/api/w/mail/send', { method: 'POST', body: { to: to.value, cc: cc.value, bcc: bcc.value, subject: subj.value, text: ta.value, inReplyTo: d.inReplyTo, sendAt } });
+      try { const r = await api('/api/w/mail/send', { method: 'POST', body: { to: to.value, cc: cc.value, bcc: bcc.value, subject: subj.value, text: ta.value, html: ta.innerHTML, attachments: files.map((f) => ({ id: f.id, name: f.name })), inReplyTo: d.inReplyTo, sendAt } });
         close(); toast(r.scheduled ? 'Scheduled' : 'Sent'); } catch (e) { toast(e.message); sb.disabled = false; }
     };
     const sb = btn('btn btn--pri', 'send', 'Send', () => send());
@@ -164,7 +209,7 @@
       let cl; cl = modal('Send later', el('div', 'form', field('Send at', when, 'Goes out within about 5 minutes of this time.')), [btn('btn', null, 'Cancel', () => cl()), btn('btn btn--pri', 'clock', 'Schedule', () => { cl(); send(new Date(when.value).getTime()); })]);
     });
     const foot = el('div', 'composer__f', sb, later, el('span', 'grow'), showCc);
-    const parts = [head, el('div', 'cline', el('label', null, 'To'), to), ccLine, bccLine, el('div', 'cline', el('label', null, 'Subject'), subj), ta];
+    const parts = [head, el('div', 'cline', el('label', null, 'To'), to), ccLine, bccLine, el('div', 'cline', el('label', null, 'Subject'), subj), bar, ta, chips];
     if (S.me.assistant) {
       const ask = el('input', 'inp'); ask.placeholder = d.replyId ? 'Tell the assistant what to reply, e.g. "agree, ask for Thursday 3pm"' : 'Tell the assistant what to write';
       const go = btn('btn', 'spark', 'Write', async () => {
@@ -179,7 +224,8 @@
     c.append(...parts);
     c.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') send(); if (e.key === 'Escape') head.querySelector('[aria-label=Close]').click(); };
     document.body.append(c); (d.to ? (d.replyId ? ta : subj) : to).focus();
-    if (d.replyId) { ta.setSelectionRange(0, 0); }
+    if (d.replyId) { const r0 = document.createRange(); r0.setStart(ta, 0); r0.collapse(true); const s0 = window.getSelection(); s0.removeAllRanges(); s0.addRange(r0); }
+    sync();
   }
 
   // ---------- search + keys ----------

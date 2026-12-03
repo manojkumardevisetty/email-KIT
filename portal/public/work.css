@@ -241,3 +241,19 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .pick .prow{grid-template-columns:20px 1fr}
 @media (max-width:900px){.chat{grid-template-columns:minmax(0,1fr)}.chat.reading .clist{display:none}.chat:not(.reading) .cview{display:none}}
 .setc .top__r{flex-wrap:wrap}
+/* rich composer */
+.toolbar{display:flex;align-items:center;gap:2px;flex-wrap:wrap;padding:4px 10px;border-bottom:1px solid var(--line2)}
+.tbtn{display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:32px;padding:0 6px;border:0;border-radius:8px;background:none;color:var(--ink);cursor:pointer;font:700 14px var(--body)}
+.tbtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tbtn:hover{background:var(--field)}.tbtn.on{background:var(--field);color:var(--violet)}
+.tbtn[data-k=I]{font-style:italic;font-family:Georgia,serif}.tbtn[data-k=U]{text-decoration:underline}.tbtn[data-k=S]{text-decoration:line-through}
+.tsep{width:1px;height:18px;margin:0 4px;background:var(--line2)}
+.editor{flex:1;overflow:auto;padding:12px 14px;font:14px/1.6 var(--body);color:var(--ink);outline:0;word-break:break-word}
+.editor.empty:before{content:attr(data-ph);color:var(--dim);pointer-events:none;position:absolute}
+.editor a{color:var(--violet)}.editor blockquote{margin:6px 0;padding-left:12px;border-left:3px solid var(--line);color:var(--dim)}
+.editor ul,.editor ol{padding-left:22px;margin:4px 0}
+.attachrow{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-top:1px solid var(--line2);max-height:110px;overflow:auto}
+.attach{display:inline-flex;align-items:center;gap:6px;max-width:260px;padding:4px 4px 4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field);font-size:12.5px}
+.attach svg{width:15px;height:15px;flex:none}.attach__n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.attach--up{opacity:.6}.attach .iconbtn{width:26px;height:26px}
+.composer.drop{outline:2px dashed var(--violet);outline-offset:-6px}
