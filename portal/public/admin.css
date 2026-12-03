@@ -57,3 +57,22 @@
 .logo-box img{max-height:56px;max-width:80%;object-fit:contain}
 .btn--danger{color:#c3223f!important;border-color:#f3c9d1}
 @media (max-width:900px){.side{position:static;height:auto;width:auto;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.side a{flex:none}.shell{flex-direction:column}.grid4{grid-template-columns:1fr 1fr}.grid2,.row2{grid-template-columns:1fr}.table .hide-sm{display:none}}
+
+/* ---------- connect your domain ---------- */
+.dsum{display:flex;flex-wrap:wrap;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line2)}
+.dsum div{flex:1 1 180px;min-width:0}.dsum small{display:block;color:var(--dim);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.dsteps{list-style:none;margin:0;padding:8px 14px 12px;counter-reset:s}
+.dsteps li{counter-increment:s;display:grid;grid-template-columns:28px 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line2)}
+.dsteps li:last-child{border-bottom:0}
+.dsteps li::before{content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--soft);color:var(--soft-ink);display:grid;place-items:center;font-weight:700;font-size:12px}
+.dsteps li.done::before{content:"✓";background:#e6f7f4;color:#0f7f74}
+.dsteps b{display:block}.dsteps p{margin:2px 0 0;color:var(--dim);font-size:13px}
+.prov{margin:0;padding:10px 14px 12px 34px;font-size:13px;color:var(--ink)}.prov li{margin:4px 0}
+.rtbl{width:100%;border-collapse:collapse;font-size:13px}
+.rtbl th{text-align:left;font-size:11px;color:var(--dim);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
+.rtbl td{padding:9px 10px;border-bottom:1px solid var(--line2);vertical-align:top}
+.rtbl .v{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all}
+.rtbl .why{color:var(--dim);font-size:12px;margin-top:3px}
+.cp{border:0;background:none;color:var(--violet,#5b34d0);font-weight:600;font-size:12px;cursor:pointer;padding:2px 4px}
+.rwrap{overflow-x:auto}
+@media(max-width:720px){.rtbl thead{display:none}.rtbl tr{display:block;border-bottom:1px solid var(--line)}.rtbl td{display:block;border:0;padding:4px 10px}}

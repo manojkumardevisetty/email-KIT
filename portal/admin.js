@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { resolveMx, resolveTxt, resolveCname, resolve4 } from 'node:dns/promises';
 import { writeFile, mkdir, appendFile } from 'node:fs/promises';
 import * as Brands from './brands.js';
+import * as DNS from './dnssetup.js';
 
 const env = process.env;
 const BASE = env.BASE_DOMAIN;
@@ -231,33 +232,31 @@ export async function saveLogo(ctx, type, buf) {
 
 // ---------- DNS and own web address ----------
 const txt = async (n) => (await resolveTxt(n).catch(() => [])).map((r) => r.join(''));
-export async function dns({ b }) {
-  const out = [];
-  for (const d of b.domains) {
-    const mx = await resolveMx(d).catch(() => []);
-    const spf = (await txt(d)).find((t) => t.startsWith('v=spf1')) || '';
-    const dmarc = (await txt(`_dmarc.${d}`)).find((t) => t.startsWith('v=DMARC1')) || '';
-    // DKIM: records the mail server publishes for the domain (any property holding *._domainkey), else the selectors in DKIM_SELECTORS
-    const wanted = [];
-    try { const dom = (await jmap('x:Domain/get', { ids: [await domainId(d)] })).list?.[0];
-      (function walk(o) { if (!o || typeof o !== 'object') return; const n = o.name || o.host || '', v = o.content || o.value || o.data;
-        if (/_domainkey/.test(n) && typeof v === 'string') wanted.push({ name: n.replace(/\.$/, ''), content: v }); Object.values(o).forEach(walk); })(dom);
-    } catch {}
-    const dkim = [];
-    for (const r of wanted) { const got = (await txt(r.name)).join('');
-      dkim.push({ name: r.name, value: r.content, ok: !!got && got.replace(/\s/g, '').includes(String(r.content).replace(/\s/g, '').slice(-40)) }); }
-    if (!wanted.length) for (const sel of String(env.DKIM_SELECTORS || '').split(/[\s,]+/).filter(Boolean)) {
-      const name = `${sel}._domainkey.${d}`, got = (await txt(name)).join('');
-      dkim.push({ name, value: 'the DKIM key from the mail admin (Domains → DKIM)', ok: /p=/.test(got) }); }
-    const mxHost = `mx.${BASE}`;
-    out.push({ domain: d, checks: [
-      { key: 'MX', ok: mx.some((m) => m.exchange.toLowerCase() === mxHost), want: `${d}  MX 10  ${mxHost}`, have: mx.map((m) => `${m.priority} ${m.exchange}`).join(', ') },
-      { key: 'SPF', ok: /mx|include:|a:|ip4:/.test(spf) && spf.includes(`mx.${BASE}`) || spf.includes(`include:${BASE}`) || /\bmx\b/.test(spf), want: `${d}  TXT  "v=spf1 mx include:${BASE} -all"`, have: spf },
-      { key: 'DMARC', ok: !!dmarc, want: `_dmarc.${d}  TXT  "v=DMARC1; p=quarantine; rua=mailto:dmarc@${d}"`, have: dmarc },
-      ...dkim.map((k) => ({ key: 'DKIM', ok: k.ok, want: `${k.name}  TXT  "${k.value}"`, have: k.ok ? 'found' : '' }))
-    ] });
+async function dkimFor(d) {
+  // DKIM: records the mail server publishes for the domain (any property holding *._domainkey), else DKIM_SELECTORS
+  const wanted = [];
+  try { const dom = (await jmap('x:Domain/get', { ids: [await domainId(d)] })).list?.[0];
+    (function walk(o) { if (!o || typeof o !== 'object') return; const n = o.name || o.host || '', v = o.content || o.value || o.data;
+      if (/_domainkey/.test(n) && typeof v === 'string') wanted.push({ name: n.replace(/\.$/, ''), value: v }); Object.values(o).forEach(walk); })(dom);
+  } catch {}
+  if (!wanted.length) for (const sel of String(env.DKIM_SELECTORS || '').split(/[\s,]+/).filter(Boolean)) {
+    const name = `${sel}._domainkey.${d}`, got = (await txt(name)).join('');
+    wanted.push({ name, value: got || 'copy the DKIM key from the mail admin (Domains → DKIM)' });
   }
-  return out;
+  return wanted;
+}
+export async function dns({ b }) {
+  return Promise.all(b.domains.map(async (d) => { const c = await DNS.checkDomain(d, await dkimFor(d)); return { ...c, plan: DNS.plan(c) }; }));
+}
+/** Email the full setup instructions for one domain to the person who manages it (sent from the admin's own mailbox). */
+export async function sendDnsInstructions(ctx, token, body, send) {
+  const domain = clean(body.domain, 253).toLowerCase(), to = clean(body.to, 254).toLowerCase();
+  if (!ctx.b.domains.includes(domain)) throw forbid('That domain is not part of your company');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) throw bad('Enter the email address of the person who manages your domain');
+  const c = await DNS.checkDomain(domain, await dkimFor(domain));
+  await send(token, { to, cc: '', bcc: '', subject: `Email setup for ${domain}: DNS records to add`, text: DNS.instructions(c, ctx.b.name) });
+  await audit(ctx.b, ctx.who, `sent DNS instructions for ${domain} to ${to}`);
+  return { ok: true };
 }
 export async function addHost(ctx, hostIn) {
   pro(ctx, 'host');

@@ -163,6 +163,7 @@ services:
       OIDC_CLIENT_ID: workspace-app
       OIDC_CLIENT_SECRET: "${PORTAL_OIDC_SECRET}"
       PORTAL_SESSION_SECRET: "${PORTAL_SESSION_SECRET}"
+      MAIL_HOST: "${MAIL_HOST}"
       NEXTCLOUD_URL: http://nextcloud
       PORTAL_ADMIN_SECRET: "${PORTAL_ADMIN_SECRET}"               # sign-in admin service account (scripts/portal.sh)
       WORKSPACE_LINK_SECRET: "${WORKSPACE_LINK_SECRET}"           # AI connector link with globalhostia.com (same value in the website's env)

@@ -414,6 +414,7 @@ app.delete('/api/admin/lists/:email', A((c, r) => Admin.removeList(c, em(r))));
 app.post('/api/admin/look', A((c, r) => Admin.saveLook(c, r.body)));
 app.post('/api/admin/logo', express.raw({ type: ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'], limit: '600kb' }), A((c, r) => Admin.saveLogo(c, r.get('content-type'), r.body)));
 app.get('/api/admin/dns', A((c) => Admin.dns(c)));
+app.post('/api/admin/dns/send', A((c, r) => Admin.sendDnsInstructions(c, r.s.tokens.access_token, r.body || {}, W.send)));
 app.post('/api/admin/hosts', A((c, r) => Admin.addHost(c, r.body.host)));
 app.delete('/api/admin/hosts/:host', A((c, r) => Admin.removeHost(c, String(r.params.host).toLowerCase())));
 app.get('/api/admin/audit', A((c) => Admin.auditLog(c)));

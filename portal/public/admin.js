@@ -44,7 +44,7 @@
       h('p', { class: 'dim', style: { margin: 0 } }, intro),
       h('div', { class: 'field' }, h('span', null, 'Email'), h('div', { class: 'code' }, email)),
       h('div', { class: 'field' }, h('span', null, 'Temporary password (shown only once)'), h('div', { class: 'secret' }, h('div', { class: 'code' }, pw), copy)),
-      h('p', { class: 'dim small', style: { margin: 0 } }, 'They choose their own password the first time they sign in. Mail apps on phones use the same email and password.')),
+      h('p', { class: 'dim small', style: { margin: 0 } }, 'Unless this is a service account, they choose their own password the first time they sign in. Mail apps on phones use the same email and password.')),
     [h('button', { class: 'btn btn--pri', type: 'button', onclick: () => { close(); render(); } }, 'Done')]);
   }
 
@@ -68,7 +68,7 @@
             h('button', { class: 'btn', type: 'button', onclick: () => go('users', true) }, 'Add a user'),
             h('button', { class: 'btn', type: 'button', onclick: () => go('lists') }, 'Create sales@ or support@'),
             h('button', { class: 'btn', type: 'button', onclick: () => go('look') }, 'Upload your logo'),
-            h('button', { class: 'btn', type: 'button', onclick: () => go('dns') }, 'Check DNS'),
+            h('button', { class: 'btn', type: 'button', onclick: () => go('dns') }, 'Connect your domain'),
             h('button', { class: 'btn', type: 'button', onclick: () => go('web') }, 'Use your own web address'))),
         h('article', { class: 'panel' }, h('div', { class: 'ph' }, h('h2', null, 'Your plan')),
           h('div', { style: { padding: '12px 14px', lineHeight: 1.7 } }, `${({ mail: 'Mail', business: 'Business', pro: 'Pro' })[p.tier] || 'Pro'} plan · ${p.mailboxes} mailboxes · ${p.storageGb} GB in total · up to ${p.perUserGb} GB per person.`,
@@ -200,11 +200,41 @@
 
   V.dns = async () => {
     const list = await api('/dns');
-    return [h('div', { class: 'head' }, h('h1', null, 'Domain and DNS'), h('button', { class: 'btn', type: 'button', onclick: render }, 'Check again')),
-      h('p', { class: 'dim', style: { margin: 0 } }, 'These records make sure your email arrives in inboxes and nobody can send email pretending to be you. Add any red ones at your domain provider.'),
-      ...list.map((d) => h('article', { class: 'panel' }, h('div', { class: 'ph' }, h('h2', null, d.domain), h('span', { class: `pill ${d.checks.every((c) => c.ok) ? 'pill--ok' : 'pill--warn'}` }, d.checks.every((c) => c.ok) ? 'All good' : `${d.checks.filter((c) => !c.ok).length} to fix`)),
-        d.checks.map((c) => h('div', { class: 'check' }, h('b', null, c.key), h('div', { style: { minWidth: 0 } }, h('div', { class: 'code' }, c.want), c.have && !c.ok ? h('small', { class: 'dim' }, `Found now: ${c.have}`) : null),
-          h('span', { class: `pill ${c.ok ? 'pill--ok' : 'pill--bad'}` }, c.ok ? 'OK' : 'Missing')))))];
+    const copy = (v) => h('button', { class: 'cp', type: 'button', 'aria-label': `Copy ${v}`, onclick: async (e) => {
+      try { await navigator.clipboard.writeText(v); e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy'; }, 1500); } catch { toast('Select the text and copy it'); } } }, 'Copy');
+    const status = (r) => h('span', { class: `pill ${r.ok ? 'pill--ok' : r.switch && !r.ok ? 'pill--warn' : r.required ? 'pill--bad' : ''}` }, r.ok ? 'OK' : r.switch ? 'At switch-over' : r.required ? 'Missing' : 'Recommended');
+    const send = (d) => {
+      const to = h('input', { type: 'email', placeholder: 'it@yourcompany.com', autocomplete: 'email' });
+      const go2 = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(go2, async () => { await api('/dns/send', { method: 'POST', body: { domain: d.domain, to: to.value } }); close(); toast(`Instructions sent to ${to.value}`); }) }, 'Send');
+      modal(`Send the setup for ${d.domain}`, h('div', { class: 'form' }, h('p', { style: { margin: 0 } }, 'We email the full step-by-step guide and every record from your mailbox, so whoever manages the domain can do it.'),
+        h('label', { class: 'field' }, h('span', null, 'Email of the person who manages your domain'), to)), [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), go2]);
+    };
+    return [h('div', { class: 'head' }, h('h1', null, 'Connect your domain'), h('button', { class: 'btn', type: 'button', onclick: render }, 'Check again')),
+      h('p', { class: 'dim', style: { margin: 0 } }, 'Your domain can stay where it is (GoDaddy, Cloudflare, Namecheap…). Add these records there to receive and send email with Workspace. Follow the steps in order and no email is lost.'),
+      ...list.map((d) => {
+        const need = d.records.filter((r) => r.required && !r.ok).length;
+        return h('article', { class: 'panel' },
+          h('div', { class: 'ph' }, h('h2', null, d.domain), h('span', { class: `pill ${d.live ? 'pill--ok' : d.ready ? 'pill--warn' : 'pill--bad'}` }, d.live ? 'Email is live' : d.ready ? 'Ready to switch MX' : `${need} to add`),
+            h('button', { class: 'btn', type: 'button', onclick: () => send(d) }, 'Email these steps')),
+          h('div', { class: 'dsum' },
+            h('div', null, h('small', null, 'DNS managed at'), h('b', null, d.provider.name)),
+            h('div', null, h('small', null, 'Email today'), h('b', null, d.mailer.name)),
+            d.provider.url ? h('div', null, h('small', null, 'Open'), h('a', { href: d.provider.url, target: '_blank', rel: 'noopener' }, `${d.provider.name} DNS settings ↗`)) : null),
+          h('ol', { class: 'dsteps' }, d.plan.map((s) => h('li', { class: s.done ? 'done' : '' }, h('div', null, h('b', null, s.t), h('p', null, s.d))))),
+          h('div', { class: 'ph' }, h('h2', null, `How to add records at ${d.provider.name}`)),
+          h('ul', { class: 'prov' }, d.provider.steps.map((x) => h('li', null, x))),
+          h('div', { class: 'ph' }, h('h2', null, 'Records')),
+          h('div', { class: 'rwrap' }, h('table', { class: 'rtbl' },
+            h('thead', null, h('tr', null, ['Type', 'Host / Name', 'Value / Points to', 'Priority', 'TTL', 'Status'].map((x) => h('th', null, x)))),
+            h('tbody', null, d.records.map((r) => h('tr', null,
+              h('td', null, h('b', null, r.type)),
+              h('td', null, h('span', { class: 'v' }, r.host), copy(r.host), h('div', { class: 'why' }, `Full name: ${r.name}`)),
+              h('td', null, h('span', { class: 'v' }, r.value), copy(r.value), h('div', { class: 'why' }, r.why), r.note ? h('div', { class: 'why', style: { color: '#a25410' } }, r.note) : null,
+                r.found && !r.ok ? h('div', { class: 'why' }, `Found now: ${r.found}`) : null),
+              h('td', null, r.type === 'MX' ? String(r.priority) : '—'),
+              h('td', null, '1 hour'),
+              h('td', null, status(r))))))));
+      })];
   };
 
   V.web = async () => {
