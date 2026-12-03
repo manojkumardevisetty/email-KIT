@@ -13,6 +13,8 @@
 #      Mail only does it when it knows the login password (never, with single sign-on).
 #   4. Every person gets their account now; a mailbox they had added by hand is removed once the provisioned one
 #      signs in (no duplicates). Sending stays limited to the person's own address (Stalwart enforces it).
+#   5. WORKSPACE_TIMEZONE (e.g. Asia/Dubai) becomes the Nextcloud default and is set on people without one; the
+#      ghmailsso app sets it on new people at their first request.
 #
 # Idempotent. Run after setup.sh / branding.sh, and again when a company adds a mail domain. Root crontab:
 #   */5 * * * * /opt/gh-workspace/scripts/mail-sso.sh --quiet >> /var/log/gh-mail-sso.log 2>&1
@@ -34,6 +36,13 @@ OCC="docker compose exec -T -u www-data nextcloud php occ"
 
 # ---------- 1. Nextcloud: straight to single sign-on ----------
 $OCC config:app:set user_oidc allow_multiple_user_backends --value=0 >/dev/null
+# workspace time zone (calendar invitation and reminder emails): default for everyone, set on people who have none
+if [ -n "${WORKSPACE_TIMEZONE:-}" ]; then
+  $OCC config:system:set default_timezone --value="$WORKSPACE_TIMEZONE" >/dev/null
+  for u in $($OCC user:list --output=json 2>/dev/null | jq -r 'keys[]'); do
+    $OCC user:setting "$u" core timezone >/dev/null 2>&1 || { $OCC user:setting "$u" core timezone "$WORKSPACE_TIMEZONE" >/dev/null && say "time zone $WORKSPACE_TIMEZONE for $u"; }
+  done
+fi
 $OCC user_oidc:provider 2>/dev/null | grep -q "/realms/${KEYCLOAK_REALM:-workspace}/" \
   || echo "mail-sso: WARNING the Nextcloud OpenID provider does not use realm ${KEYCLOAK_REALM:-workspace} - sessions will not be shared"
 

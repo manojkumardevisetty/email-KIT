@@ -3,22 +3,29 @@ declare(strict_types=1);
 namespace OCA\GhMailSso;
 
 use OCP\AppFramework\Middleware;
+use OCP\IConfig;
 use OCP\IUserSession;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
 
 /**
+ * Any request of a signed-in person: set the workspace time zone if they have none.
  * Before any Mail controller runs for a signed-in person: provision their account (one per person, from the
  * domain config made by scripts/mail-sso.sh) and set the master password on it. Mail's own middleware only
  * does the password part when the login password is known, which it never is with OpenID Connect sign-in.
  */
 class ProvisionMiddleware extends Middleware {
-	public function __construct(private IUserSession $session, private ContainerInterface $c, private LoggerInterface $log) {}
+	public function __construct(private IUserSession $session, private ContainerInterface $c, private LoggerInterface $log, private IConfig $config) {}
 
 	public function beforeController($controller, $methodName) {
-		if (!str_starts_with(get_class($controller), 'OCA\\Mail\\')) return;
 		$user = $this->session->getUser();
-		if ($user === null || !class_exists(\OCA\Mail\Service\Provisioning\Manager::class)) return;
+		if ($user === null) return;
+		// every person gets the workspace time zone until they pick their own (calendar emails and reminders use it)
+		$tz = $this->config->getSystemValueString('default_timezone', '');
+		if ($tz !== '' && $this->config->getUserValue($user->getUID(), 'core', 'timezone', '') === '') {
+			$this->config->setUserValue($user->getUID(), 'core', 'timezone', $tz);
+		}
+		if (!str_starts_with(get_class($controller), 'OCA\\Mail\\') || !class_exists(\OCA\Mail\Service\Provisioning\Manager::class)) return;
 		try {
 			$m = $this->c->get(\OCA\Mail\Service\Provisioning\Manager::class);
 			$configs = $m->getConfigs();

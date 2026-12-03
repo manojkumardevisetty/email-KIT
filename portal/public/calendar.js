@@ -185,7 +185,7 @@
       if (online.checked) { const r = crypto.getRandomValues(new Uint8Array(10)), a = 'abcdefghijkmnopqrstuvwxyz23456789', c = [...r].map((x) => a[x % a.length]).join('');
         meet = `${(S.me.links.meet || '').replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}`; }
       save.disabled = true;
-      try { const r = await api('/api/w/cal/events', { method: 'POST', body: { title: t.value, start: st, end: en, allDay: all.checked, attendees: who.value,
+      try { const r = await api('/api/w/cal/events', { method: 'POST', body: { title: t.value, start: st, end: en, allDay: all.checked, attendees: who.value, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
           location: loc.value || meet, description: [desc.value, meet ? `Join online: ${meet}` : ''].filter(Boolean).join('\n\n'), alarm: Number(alarm.value), calendar: cal.value } });
         close(); toast(r.invited ? `Saved. Invitations sent to ${r.invited}.` : 'Saved'); S.date = startDay(day); load(); }
       catch (e) { toast(e.message); save.disabled = false; }

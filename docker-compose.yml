@@ -168,6 +168,7 @@ services:
       PORTAL_ADMIN_SECRET: "${PORTAL_ADMIN_SECRET}"               # sign-in admin service account (scripts/portal.sh)
       WORKSPACE_LINK_SECRET: "${WORKSPACE_LINK_SECRET}"           # AI connector link with globalhostia.com (same value in the website's env)
       LINK_RETURN_HOSTS: "${LINK_RETURN_HOSTS:-globalhostia.com,www.globalhostia.com}"
+      WORKSPACE_TIMEZONE: "${WORKSPACE_TIMEZONE:-UTC}"                # events made without a browser zone (mobile, AI connector)
       MOBILE_REDIRECTS: "${MOBILE_REDIRECTS:-globalhostia-workspace://auth}"
       PRIVACY_EMAIL: "${PRIVACY_EMAIL:-support@globalhostia.com}"
       STALWART_ADMIN_USER: "${STALWART_ADMIN_USER:-admin}"         # mail server admin, for the company admin page

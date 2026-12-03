@@ -125,11 +125,25 @@ export async function attach(t, name, bytes, type) {
 const icsText = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 const fold = (l) => { const out = []; let s = l; while (s.length > 74) { out.push(s.slice(0, 74)); s = ' ' + s.slice(74); } out.push(s); return out.join('\r\n'); };
-export function ics({ uid, title, start, end, allDay, location, description, organizer, attendees = [], alarmMin = 10, method }) {
+/** IANA zone name if valid (e.g. "Asia/Dubai"), else null. */
+export const validTz = (z) => { try { return z && /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/.test(z) ? (new Intl.DateTimeFormat('en-US', { timeZone: z }), String(z)) : null; } catch { return null; } };
+// wall-clock time of ms in zone tz as 20261204T130000, and that zone's UTC offset at ms as +0400
+const zoneParts = (ms, tz) => new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  .formatToParts(new Date(ms)).reduce((a, x) => ((a[x.type] = x.value), a), {});
+const local = (ms, tz) => { const p = zoneParts(ms, tz); return `${p.year}${p.month}${p.day}T${p.hour}${p.minute}${p.second}`; };
+const offset = (ms, tz) => { const p = zoneParts(ms, tz); const m = Math.round((Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000) / 60000);
+  const a = Math.abs(m); return `${m < 0 ? '-' : '+'}${String(Math.floor(a / 60)).padStart(2, '0')}${String(a % 60).padStart(2, '0')}`; };
+export function ics({ uid, title, start, end, allDay, location, description, organizer, attendees = [], alarmMin = 10, method, tz }) {
+  // timed events carry the person's time zone (TZID + VTIMEZONE), so invitation and reminder emails show e.g. "1:00 PM (Asia/Dubai)", not UTC
+  const zone = !allDay && validTz(tz) && tz !== 'UTC' && tz !== 'Etc/UTC' ? tz : null;
   const d = (ms) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, '');
-  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GlobalHostia//Workspace//EN', 'CALSCALE:GREGORIAN', ...(method ? [`METHOD:${method}`] : []), 'BEGIN:VEVENT',
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GlobalHostia//Workspace//EN', 'CALSCALE:GREGORIAN', ...(method ? [`METHOD:${method}`] : []),
+    // one fixed-offset rule (the offset at the event's start) describes a single, non-repeating event exactly
+    ...(zone ? ['BEGIN:VTIMEZONE', `TZID:${zone}`, 'BEGIN:STANDARD', 'DTSTART:19700101T000000', `TZOFFSETFROM:${offset(start, zone)}`, `TZOFFSETTO:${offset(start, zone)}`, 'END:STANDARD', 'END:VTIMEZONE'] : []),
+    'BEGIN:VEVENT',
     `UID:${uid}`, `DTSTAMP:${stamp(Date.now())}`,
-    allDay ? `DTSTART;VALUE=DATE:${d(start)}` : `DTSTART:${stamp(start)}`, allDay ? `DTEND;VALUE=DATE:${d(Math.max(end, start + 864e5))}` : `DTEND:${stamp(end)}`,
+    allDay ? `DTSTART;VALUE=DATE:${d(start)}` : zone ? `DTSTART;TZID=${zone}:${local(start, zone)}` : `DTSTART:${stamp(start)}`,
+    allDay ? `DTEND;VALUE=DATE:${d(Math.max(end, start + 864e5))}` : zone ? `DTEND;TZID=${zone}:${local(end, zone)}` : `DTEND:${stamp(end)}`,
     `SUMMARY:${icsText(title)}`];
   if (location) L.push(`LOCATION:${icsText(location)}`);
   if (description) L.push(`DESCRIPTION:${icsText(description)}`);
@@ -152,7 +166,8 @@ export async function createEvent(t, user, body) {
   if (!cal) throw bad('No calendar to save to');
   const uid = `${randomUUID()}@globalhostia`;
   const data = ics({ uid, title, start, end, allDay: !!body.allDay, location: clean(body.location, 300), description: clean(body.description, 5000),
-    organizer: attendees.length ? { name: user.name, email: user.email } : null, attendees: attendees.filter((a) => a !== user.email.toLowerCase()), alarmMin: Number(body.alarm ?? 10) });
+    organizer: attendees.length ? { name: user.name, email: user.email } : null, attendees: attendees.filter((a) => a !== user.email.toLowerCase()), alarmMin: Number(body.alarm ?? 10),
+    tz: validTz(body.tz) || validTz(process.env.WORKSPACE_TIMEZONE) || 'UTC' });
   await nc(t, `${cal.href.replace(/\/?$/, '/')}${enc(uid.split('@')[0])}.ics`, { method: 'PUT', body: data, headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' } });
   return { ok: true, invited: attendees.length };
 }

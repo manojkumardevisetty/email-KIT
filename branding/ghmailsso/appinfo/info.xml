@@ -3,8 +3,8 @@
 	<id>ghmailsso</id>
 	<name>GlobalHostia mail single sign-on</name>
 	<summary>Opens each person's own mailbox in Mail without asking for a password</summary>
-	<description>Mail account provisioning with a master password (scripts/mail-sso.sh) only stores that password when Nextcloud knows the person's login password, which never happens with single sign-on. On every Mail request this makes sure the person's provisioned account exists and carries the master password.</description>
-	<version>1.0.0</version>
+	<description>Mail account provisioning with a master password (scripts/mail-sso.sh) only stores that password when Nextcloud knows the person's login password, which never happens with single sign-on. It also gives every person the workspace time zone (default_timezone) until they choose their own. On every Mail request this makes sure the person's provisioned account exists and carries the master password.</description>
+	<version>1.1.0</version>
 	<licence>agpl</licence>
 	<author>GlobalHostia</author>
 	<namespace>GhMailSso</namespace>

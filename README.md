@@ -101,7 +101,9 @@ master account `mailmaster` (only the "impersonate" permission, password in `.en
 from the stack's Docker network), adds a Nextcloud Mail provisioning config per mail domain (login `person@domain%mailmaster`,
 IMAP `MAIL_HOST:993` / SMTP `MAIL_HOST:465`, SSL) and installs the `ghmailsso` app that sets the master password on each Mail
 request. Hand-added duplicates are removed once the provisioned account signs in. Sending stays limited to the person's own
-address. Re-run for new company domains, or from cron: `*/5 * * * * /opt/gh-workspace/scripts/mail-sso.sh --quiet >> /var/log/gh-mail-sso.log 2>&1`
+address. It also applies `WORKSPACE_TIMEZONE` (e.g. `Asia/Dubai`) as everyone's default time zone; calendar events from
+the app carry the person's time zone, so invitation and reminder emails show local time, not UTC. New company domains are
+picked up by the cron line within 5 minutes: `*/5 * * * * /opt/gh-workspace/scripts/mail-sso.sh --quiet >> /var/log/gh-mail-sso.log 2>&1`
 
 Privacy check (each Mail account belongs to its own user): `15 3 * * * /opt/gh-workspace/scripts/mail-account-audit.sh >> /var/log/gh-mail-audit.log 2>&1` (run with `--fix` to detach wrong ones).
 
