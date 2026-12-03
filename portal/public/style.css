@@ -143,3 +143,6 @@ li.skel{list-style:none;margin:0}
   .hello .btn:not(.btn--pri){display:none}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}}
+
+/* one-time 'Turn on notifications' bar (notify.js) */
+.nbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:900;display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:calc(100vw - 32px);padding:10px 12px 10px 16px;border-radius:14px;background:var(--panel,#fff);color:var(--ink,#111);border:1px solid var(--line,#e5e5ea);box-shadow:0 12px 36px rgba(0,0,0,.18);font-size:13.5px;animation:nbar .3s ease both}.nbar span{flex:1;min-width:180px}@keyframes nbar{from{opacity:0;transform:translate(-50%,10px)}}

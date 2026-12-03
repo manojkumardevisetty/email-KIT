@@ -36,9 +36,7 @@
     yes.onclick = async () => { unlock(); try { await Notification.requestPermission(); } catch {} done(); if (can()) GHNotify('Notifications are on', 'You will hear a chime and see new mail here.'); };
     no.onclick = done; bar.append(yes, no); document.body.appendChild(bar);
   }
-  const css = document.createElement('style');
-  css.textContent = '.nbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:900;display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:calc(100vw - 32px);padding:10px 12px 10px 16px;border-radius:14px;background:var(--panel,#fff);color:var(--ink,#111);border:1px solid var(--line,#e5e5ea);box-shadow:0 12px 36px rgba(0,0,0,.18);font-size:13.5px;animation:nbar .3s ease both}.nbar span{flex:1;min-width:180px}@keyframes nbar{from{opacity:0;transform:translate(-50%,10px)}}';
-  document.head.appendChild(css);
+  // the bar's look is in style.css (.nbar): the page's security policy blocks styles added from script
 
   // new mail: poll the inbox lightly, also while the tab is in the background
   let seen = null, timer = 0;
