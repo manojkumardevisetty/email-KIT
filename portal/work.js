@@ -172,6 +172,11 @@ async function snoozeBox(t) {
   let x = b.boxes.find((y) => !y.role && /^snoozed$/i.test(y.path));
   if (!x) { await createBox(t, 'Snoozed'); x = (await boxes(t)).boxes.find((y) => /^snoozed$/i.test(y.path)); }
   if (!x) throw new Http(502, 'Could not set up snoozing');
+  // Mail's wake-up job only brings back mail for accounts whose snooze folder is set (classic Mail sets it in its settings)
+  const a = await account(t);
+  if (a && Number(a.snoozeMailboxId) !== Number(x.id)) {
+    await nc(t, `/apps/mail/api/accounts/${enc(a.accountId ?? a.id)}`, json('PATCH', { snoozeMailboxId: x.id }));
+  }
   return x;
 }
 export async function snooze(t, id, until) {

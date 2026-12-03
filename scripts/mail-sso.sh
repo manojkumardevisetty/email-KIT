@@ -9,7 +9,7 @@
 #      short: Mail stores the whole login in 64 characters.
 #   3. Nextcloud Mail account provisioning, one config per mail domain on Stalwart (not "*": people whose email is
 #      elsewhere, e.g. @gmail.com, have no mailbox here and must not get a broken one). IMAP MAIL_HOST:993 SSL,
-#      SMTP MAIL_HOST:465 SSL, master password. The ghmailsso app sets that password on each Mail request, because
+#      SMTP MAIL_HOST:465 SSL, ManageSieve MAIL_HOST:4190 STARTTLS (out-of-office), master password. The ghmailsso app sets that password on each Mail request, because
 #      Mail only does it when it knows the login password (never, with single sign-on).
 #   4. Every person gets their account now; a mailbox they had added by hand is removed once the provisioned one
 #      signs in (no duplicates). Sending stays limited to the person's own address (Stalwart enforces it).
@@ -87,7 +87,9 @@ foreach (preg_split("/\s+/", trim(getenv("DOMAINS"))) as $d) {
   $cfg = ["provisioningDomain" => $d, "emailTemplate" => "%EMAIL%",
     "imapUser" => "%EMAIL%%" . getenv("MU"), "imapHost" => getenv("MH"), "imapPort" => 993, "imapSslMode" => "ssl",
     "smtpUser" => "%EMAIL%%" . getenv("MU"), "smtpHost" => getenv("MH"), "smtpPort" => 465, "smtpSslMode" => "ssl",
-    "masterPasswordEnabled" => true, "masterPassword" => getenv("MP"), "sieveEnabled" => false];
+    "masterPasswordEnabled" => true, "masterPassword" => getenv("MP"),
+    // ManageSieve (out-of-office replies, filters): STARTTLS on 4190, same master login; Mail uses the IMAP password for it
+    "sieveEnabled" => true, "sieveUser" => "%EMAIL%%" . getenv("MU"), "sieveHost" => getenv("MH"), "sievePort" => 4190, "sieveSslMode" => "tls"];
   if (isset($have[$d])) { $m->updateProvisioning($cfg + ["id" => $have[$d]]); } else { $m->newProvisioning($cfg); $say("Mail provisioning for @$d"); }
 }
 $configs = $m->getConfigs();
