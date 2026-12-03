@@ -28,8 +28,9 @@ export async function boxes(t, { force = false } = {}) {
   const a = await account(t);
   if (!a) return { connected: false };
   const id = a.accountId ?? a.id;
-  // forceSync re-reads the folder list from the mail server (Mail otherwise refreshes it only every 2 hours)
-  const d = await j(await nc(t, `/apps/mail/api/mailboxes?accountId=${enc(id)}${force ? '&forceSync=true' : ''}`));
+  // force: re-read the folder list from the mail server now (Mail otherwise does it only every 2 hours; Mail's API has no
+  // option for it, the ghmailsso app does it on this header)
+  const d = await j(await nc(t, `/apps/mail/api/mailboxes?accountId=${enc(id)}`, force ? { headers: { 'X-GH-Folder-Sync': '1' }, timeout: 30000 } : {}));
   const raw = d?.mailboxes || d || [];
   const delim = raw.find((b) => b.delimiter)?.delimiter || '/';
   const list = raw.map((b) => ({ id: b.databaseId ?? b.id, name: b.displayName || String(b.name).split(b.delimiter || delim).pop(), path: b.name,

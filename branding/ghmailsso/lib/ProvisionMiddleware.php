@@ -4,6 +4,7 @@ namespace OCA\GhMailSso;
 
 use OCP\AppFramework\Middleware;
 use OCP\IConfig;
+use OCP\IRequest;
 use OCP\IUserSession;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
@@ -13,9 +14,11 @@ use Psr\Log\LoggerInterface;
  * Before any Mail controller runs for a signed-in person: provision their account (one per person, from the
  * domain config made by scripts/mail-sso.sh) and set the master password on it. Mail's own middleware only
  * does the password part when the login password is known, which it never is with OpenID Connect sign-in.
+ * Folder list with header X-GH-Folder-Sync: 1 (portal, once an import finishes): re-read the folders from the mail
+ * server now. Mail otherwise refreshes the list only every 2 hours and its API has no way to force it.
  */
 class ProvisionMiddleware extends Middleware {
-	public function __construct(private IUserSession $session, private ContainerInterface $c, private LoggerInterface $log, private IConfig $config) {}
+	public function __construct(private IUserSession $session, private ContainerInterface $c, private LoggerInterface $log, private IConfig $config, private IRequest $request) {}
 
 	public function beforeController($controller, $methodName) {
 		$user = $this->session->getUser();
@@ -37,6 +40,11 @@ class ProvisionMiddleware extends Middleware {
 			}
 			if ($m->provisionSingleUser($configs, $user)) {
 				$m->updatePassword($user, null, $configs);   // master password when the config has one
+			}
+			if ($methodName === 'index' && $controller instanceof \OCA\Mail\Controller\MailboxesController
+				&& $this->request->getHeader('X-GH-Folder-Sync') === '1') {
+				$account = $this->c->get(\OCA\Mail\Service\AccountService::class)->find($user->getUID(), (int)$this->request->getParam('accountId'));
+				$this->c->get(\OCA\Mail\IMAP\MailboxSync::class)->sync($account, $this->log, true);
 			}
 		} catch (\Throwable $e) {
 			$this->log->warning('ghmailsso: provisioning failed for ' . $user->getUID(), ['exception' => $e]);
