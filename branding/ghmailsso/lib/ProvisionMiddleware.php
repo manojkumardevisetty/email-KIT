@@ -1,0 +1,38 @@
+<?php
+declare(strict_types=1);
+namespace OCA\GhMailSso;
+
+use OCP\AppFramework\Middleware;
+use OCP\IUserSession;
+use Psr\Container\ContainerInterface;
+use Psr\Log\LoggerInterface;
+
+/**
+ * Before any Mail controller runs for a signed-in person: provision their account (one per person, from the
+ * domain config made by scripts/mail-sso.sh) and set the master password on it. Mail's own middleware only
+ * does the password part when the login password is known, which it never is with OpenID Connect sign-in.
+ */
+class ProvisionMiddleware extends Middleware {
+	public function __construct(private IUserSession $session, private ContainerInterface $c, private LoggerInterface $log) {}
+
+	public function beforeController($controller, $methodName) {
+		if (!str_starts_with(get_class($controller), 'OCA\\Mail\\')) return;
+		$user = $this->session->getUser();
+		if ($user === null || !class_exists(\OCA\Mail\Service\Provisioning\Manager::class)) return;
+		try {
+			$m = $this->c->get(\OCA\Mail\Service\Provisioning\Manager::class);
+			$configs = $m->getConfigs();
+			if ($configs === []) return;
+			// first request of a brand-new single sign-on user: the account exists but its email is filled in a moment
+			// later; the user id is that email, so use it now (otherwise the first Mail view says "connect your mailbox")
+			if (($user->getEMailAddress() ?? '') === '' && filter_var($user->getUID(), FILTER_VALIDATE_EMAIL)) {
+				$user->setSystemEMailAddress($user->getUID());
+			}
+			if ($m->provisionSingleUser($configs, $user)) {
+				$m->updatePassword($user, null, $configs);   // master password when the config has one
+			}
+		} catch (\Throwable $e) {
+			$this->log->warning('ghmailsso: provisioning failed for ' . $user->getUID(), ['exception' => $e]);
+		}
+	}
+}

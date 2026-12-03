@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>ghmailsso</id>
+	<name>GlobalHostia mail single sign-on</name>
+	<summary>Opens each person's own mailbox in Mail without asking for a password</summary>
+	<description>Mail account provisioning with a master password (scripts/mail-sso.sh) only stores that password when Nextcloud knows the person's login password, which never happens with single sign-on. On every Mail request this makes sure the person's provisioned account exists and carries the master password.</description>
+	<version>1.0.0</version>
+	<licence>agpl</licence>
+	<author>GlobalHostia</author>
+	<namespace>GhMailSso</namespace>
+	<category>integration</category>
+	<dependencies><nextcloud min-version="30" max-version="33"/></dependencies>
+</info>

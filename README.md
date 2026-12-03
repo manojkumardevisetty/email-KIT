@@ -95,6 +95,14 @@ bash scripts/setup.sh                    # starts everything, sets up sign-in an
 
 Backups: `crontab -e` → `30 2 * * * /opt/gh-workspace/scripts/backup.sh >> /var/log/gh-backup.log 2>&1`
 
+One sign-in (no Nextcloud login page, no "Connect your mailbox"): `bash scripts/mail-sso.sh` after `STALWART_ADMIN_PASSWORD`
+and `MAIL_HOST` are set. It sends Nextcloud `/login` straight to Keycloak (admin escape: `/login?direct=1`), creates a Stalwart
+master account `mailmaster` (only the "impersonate" permission, password in `.env` as `STALWART_MASTER_PASSWORD`, usable only
+from the stack's Docker network), adds a Nextcloud Mail provisioning config per mail domain (login `person@domain%mailmaster`,
+IMAP `MAIL_HOST:993` / SMTP `MAIL_HOST:465`, SSL) and installs the `ghmailsso` app that sets the master password on each Mail
+request. Hand-added duplicates are removed once the provisioned account signs in. Sending stays limited to the person's own
+address. Re-run for new company domains, or from cron: `*/5 * * * * /opt/gh-workspace/scripts/mail-sso.sh --quiet >> /var/log/gh-mail-sso.log 2>&1`
+
 Privacy check (each Mail account belongs to its own user): `15 3 * * * /opt/gh-workspace/scripts/mail-account-audit.sh >> /var/log/gh-mail-audit.log 2>&1` (run with `--fix` to detach wrong ones).
 
 ## Updating
