@@ -123,7 +123,7 @@
     const v = S.stream && S.stream.getVideoTracks()[0];
     $('preview').srcObject = v ? new MediaStream([v]) : null;
     if (S.previewTrack) { S.previewTrack.stopProcessor?.().catch(() => {}); S.previewTrack = null; }
-    const want = v && S.bg && S.bg.mode !== 'none' && window.GHEffects?.supported() ? savedBg() : null;
+    const want = v && S.bg && S.bg.mode !== 'none' && fxOk() ? savedBg() : null;
     if (want) {
       (async () => {
         let lt;
@@ -297,7 +297,8 @@
     img.onerror = () => toast('That image could not be opened'); img.src = URL.createObjectURL(f); e.target.value = '';
   };
   /** Restore the saved choice (images other than uploads are drawn again on this device). */
-  function savedBg() { if (S.bg.mode === 'none') return null; const o = presets().find((p) => p.id === S.bg.id); return o ? { ...o, image: S.bg.id === 'upload' ? S.bg.image : o.image } : null; }
+  function savedBg() { if (S.bg.mode === 'none' || !fxOk()) return null;   // a background saved earlier is not used where effects are off (iPhone/iPad)
+    const o = presets().find((p) => p.id === S.bg.id); return o ? { ...o, image: S.bg.id === 'upload' ? S.bg.image : o.image } : null; }
 
   // ---------- call ----------
   async function join(t) {
