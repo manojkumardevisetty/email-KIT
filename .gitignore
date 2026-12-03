@@ -6,3 +6,4 @@ caddy/sites/*.caddy
 !caddy/sites/_empty.caddy
 meet/effects/node_modules/
 meet/public/vendor/
+__pycache__/
