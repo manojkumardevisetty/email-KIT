@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 python3
  && echo "${IMAPSYNC_SHA256}  /usr/local/bin/imapsync" | sha256sum -c - && chmod 755 /usr/local/bin/imapsync \
  && imapsync --version \
  && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/* \
- && useradd -r -u 1000 importer && mkdir -p /imports && chown 1000 /imports
+ && useradd -r -m -d /home/importer -u 1000 importer && mkdir -p /imports && chown 1000 /imports
 COPY worker.py /app/worker.py
 USER importer
 ENTRYPOINT ["/usr/bin/tini", "--"]
