@@ -5,7 +5,7 @@
   const ROLE_ICON = { inbox: 'inbox', sent: 'send', drafts: 'draft', archive: 'archive', junk: 'junk', trash: 'trash', flagged: 'star' };
   const ROLE_NAME = { inbox: 'Inbox', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', junk: 'Junk', trash: 'Deleted' };
   let open = null;
-  const S = { me: null, acc: null, box: null, msgs: [], next: null, sel: null, cur: null, filter: 'all', q: '', loading: false };
+  const S = { me: null, acc: null, box: null, msgs: [], next: null, sel: null, cur: null, filter: 'all', q: '', loading: false, labels: [], label: null };
 
   // ---------- layout ----------
   const wrap = el('div', 'app3 mail');
@@ -14,7 +14,7 @@
   const read = el('section', 'panel col read');
   wrap.append(side, listCol, read); page.append(wrap);
   const listHead = el('div', 'toolbar'); const listTitle = el('h2', null, 'Inbox');
-  const chips = el('div', 'seg'); const FIL = [['all', 'All'], ['unread', 'Unread'], ['flagged', 'Flagged']];
+  const chips = el('div', 'seg'); const FIL = [['all', 'All'], ['unread', 'Unread'], ['flagged', 'Starred'], ['att', 'Files']];
   for (const [k, l] of FIL) { const b = btn(k === 'all' ? 'on' : '', null, l, () => { S.filter = k; chips.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); renderList(); }); chips.append(b); }
   listHead.append(listTitle, chips, btn('iconbtn', 'refresh', null, () => loadList(), 'Refresh'));
   const list = el('div', 'scroll'); listCol.append(listHead, list);
@@ -23,20 +23,81 @@
 
   function emptyRead() { read.replaceChildren(el('div', 'empty-big', el('div', null, ico('mail'), el('b', null, 'Pick an email to read'), el('div', 'small', 'Press C to write a new one.')))); wrap.classList.remove('reading'); }
 
+  const userFolders = () => S.acc.boxes.filter((b) => !b.role);
+  async function reloadBoxes(keepId) { S.acc = await api('/api/w/mail/boxes'); S.box = S.acc.boxes.find((b) => b.id === (keepId ?? S.box?.id)) || S.acc.boxes.find((b) => b.role === 'inbox'); renderSide(); }
+  function folderDialog(parent, after) {
+    const name = el('input'); name.placeholder = 'e.g. Clients, Quotations, Invoices';
+    const sel = el('select'); sel.append(new Option('Top level', '')); for (const b of userFolders()) sel.append(new Option(`${'  '.repeat(b.depth)}${b.name}`, b.id)); if (parent) sel.value = parent.id;
+    let cl; cl = modal('New folder', el('div', 'form', field('Name', name), field('Inside', sel)), [btn('btn', null, 'Cancel', () => cl()), btn('btn btn--pri', 'plus', 'Create', async () => {
+      if (!name.value.trim()) return name.focus();
+      try { const r = await api('/api/w/mail/folders', { method: 'POST', body: { name: name.value, parent: sel.value || null } }); cl(); toast(`Folder "${name.value.trim()}" created`); await reloadBoxes(); after?.(S.acc.boxes.find((b) => b.id === r.id || b.path === r.path)); } catch (e) { toast(e.message); } })]);
+  }
+  function folderMenu(b) {
+    let cl; const nm = el('input'); nm.value = b.name;
+    cl = modal(b.name, el('div', 'form', field('Rename', nm)), [
+      btn('btn btn--danger', 'trash', 'Delete folder', async () => { if (!confirmTwice(cl, `Delete "${b.name}" and the emails in it?`)) return;
+        try { await api(`/api/w/mail/folders/${b.id}`, { method: 'DELETE' }); cl(); toast('Folder deleted'); await reloadBoxes(S.box?.id === b.id ? null : undefined); if (S.box && !S.acc.boxes.includes(S.box)) openBox(S.box); else if (!S.acc.boxes.some((x) => x.id === S.box?.id)) openBox(S.acc.boxes[0]); } catch (e) { toast(e.message); } }),
+      btn('btn', 'plus', 'Folder inside', () => { cl(); folderDialog(b); }),
+      btn('btn btn--pri', 'check', 'Save', async () => { if (!nm.value.trim() || nm.value.trim() === b.name) return cl();
+        try { await api(`/api/w/mail/folders/${b.id}/rename`, { method: 'POST', body: { name: nm.value } }); cl(); toast('Folder renamed'); await reloadBoxes(); if (S.box?.id === b.id) listTitle.textContent = S.box.name; } catch (e) { toast(e.message); } })]);
+  }
+  let sure = null;
+  function confirmTwice(_cl, msg) { if (sure === msg) { sure = null; return true; } sure = msg; toast(`${msg} Press again to confirm.`); setTimeout(() => { if (sure === msg) sure = null; }, 5000); return false; }
+  const dropOn = (a, b) => {
+    a.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-gh-mail') && b.id !== S.box?.id) { e.preventDefault(); a.classList.add('drop'); } });
+    a.addEventListener('dragleave', () => a.classList.remove('drop'));
+    a.addEventListener('drop', (e) => { e.preventDefault(); a.classList.remove('drop'); const id = Number(e.dataTransfer.getData('text/x-gh-mail')); const m = S.msgs.find((x) => x.id === id); if (m) moveTo(m, b); });
+  };
   function renderSide() {
     const nb = btn('btn btn--pri', 'pen', 'New email', () => compose({}));
     side.replaceChildren(nb);
-    const main = S.acc.boxes.filter((b) => b.role), other = S.acc.boxes.filter((b) => !b.role);
-    const item = (b) => { const a = el('button', 'nav-i' + (S.box?.id === b.id ? ' on' : ''), ico(ROLE_ICON[b.role] || 'folder'), el('span', 'ell', ROLE_NAME[b.role] || b.name));
-      if (b.unread && b.role !== 'sent' && b.role !== 'trash') a.append(el('span', 'n', b.unread > 999 ? '999+' : b.unread)); a.onclick = () => openBox(b); return a; };
+    const main = S.acc.boxes.filter((b) => b.role), other = userFolders();
+    const item = (b) => { const a = el('button', 'nav-i' + (S.box?.id === b.id && !S.label ? ' on' : ''), ico(ROLE_ICON[b.role] || 'folder'), el('span', 'ell', ROLE_NAME[b.role] || b.name));
+      if (!b.role && b.depth) a.style.paddingLeft = `${10 + Math.min(4, b.depth) * 14}px`;
+      if (b.unread && b.role !== 'sent' && b.role !== 'trash') a.append(el('span', 'n', b.unread > 999 ? '999+' : b.unread));
+      a.onclick = () => { S.label = null; openBox(b); }; dropOn(a, b);
+      if (!b.role) { const more = btn('iconbtn more', 'dots', null, (e) => { e.stopPropagation(); folderMenu(b); }, `Folder options: ${b.name}`); a.append(more); a.oncontextmenu = (e) => { e.preventDefault(); folderMenu(b); }; }
+      return a; };
     side.append(...main.map(item));
-    if (other.length) { side.append(el('div', 'sec', 'Folders'), ...other.map(item)); }
+    side.append(el('div', 'sec sec--act', el('span', null, 'Folders'), btn('iconbtn', 'plus', null, () => folderDialog(null), 'New folder')));
+    if (other.length) side.append(...other.map(item)); else side.append(el('button', 'nav-i dim', ico('plus'), el('span', 'ell', 'Create a folder')))
+    side.lastChild.onclick ||= () => folderDialog(null);
+    side.append(el('div', 'sec sec--act', el('span', null, 'Labels'), btn('iconbtn', 'plus', null, () => labelDialog(), 'New label')));
+    for (const l of S.labels) { const a = el('button', 'nav-i' + (S.label === l.label ? ' on' : ''), el('span', 'dot', ''), el('span', 'ell', l.name)); a.querySelector('.dot').style.background = l.color || '#64748b';
+      a.onclick = () => { S.label = S.label === l.label ? null : l.label; listTitle.textContent = S.label ? l.name : (ROLE_NAME[S.box.role] || S.box.name); renderSide(); renderList(); }; side.append(a); }
     side.append(el('span', 'grow'), el('div', 'small dim', S.acc.email || ''));
     const inbox = S.acc.boxes.find((b) => b.role === 'inbox');
     if (inbox?.unread && GH.railLinks.mail) { GH.railLinks.mail.querySelector('.badge')?.remove(); GH.railLinks.mail.append(el('span', 'badge', inbox.unread > 99 ? '99+' : inbox.unread)); }
   }
+  // ---------- star + labels ----------
+  async function star(m, on = !m.flagged) {
+    const li = S.msgs.find((x) => x.id === m.id); m.flagged = on; if (li) li.flagged = on; renderList(); if (S.cur?.id === m.id) syncReadStar();
+    try { await api(`/api/w/mail/message/${m.id}/flags`, { method: 'POST', body: { flagged: on } }); toast(on ? 'Starred' : 'Star removed'); }
+    catch (e) { m.flagged = !on; if (li) li.flagged = !on; renderList(); toast(e.message); }
+  }
+  function labelDialog(forMsg) {
+    const name = el('input'); name.placeholder = 'e.g. Quotation, Invoice, Follow up';
+    const COLORS = ['#e8475d', '#f28a26', '#e0b100', '#2fb35a', '#14a89c', '#3b6ff0', '#8a5cf0', '#c5386f', '#64748b']; let color = COLORS[5];
+    const sw = el('div', 'swatches'); for (const c of COLORS) { const b = btn('swatch' + (c === color ? ' on' : ''), null, null, () => { color = c; sw.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x === b)); }, `Colour ${c}`); b.style.background = c; sw.append(b); }
+    let cl; cl = modal('New label', el('div', 'form', field('Name', name), field('Colour', sw)), [btn('btn', null, 'Cancel', () => cl()), btn('btn btn--pri', 'plus', 'Create', async () => {
+      if (!name.value.trim()) return name.focus();
+      try { const l = await api('/api/w/mail/labels', { method: 'POST', body: { name: name.value, color } }); if (!S.labels.some((x) => x.label === l.label)) S.labels.push(l); cl(); renderSide(); toast(`Label "${l.name}" created`); if (forMsg) setLabel(forMsg, l, true); } catch (e) { toast(e.message); } })]);
+  }
+  async function setLabel(m, l, on) {
+    const upd = (x) => { if (!x) return; x.tags = (x.tags || []).filter((t) => t.label !== l.label); if (on) x.tags.push({ label: l.label, name: l.name, color: l.color }); };
+    upd(m); upd(S.msgs.find((x) => x.id === m.id)); renderList(); if (S.cur?.id === m.id) drawReadTags();
+    try { await api(`/api/w/mail/message/${m.id}/label`, { method: 'POST', body: { label: l.label, on } }); } catch (e) { toast(e.message); }
+  }
+  function labelMenu(m) {
+    const box = el('div', 'form labelpick');
+    for (const l of S.labels) { const cb = el('input'); cb.type = 'checkbox'; cb.checked = (m.tags || []).some((t) => t.label === l.label);
+      const row = el('label', 'lrow', cb, el('span', 'dot'), el('span', null, l.name)); row.querySelector('.dot').style.background = l.color || '#64748b';
+      cb.onchange = () => setLabel(m, l, cb.checked); box.append(row); }
+    let cl; cl = modal('Labels', box, [btn('btn', 'plus', 'New label', () => { cl(); labelDialog(m); }), btn('btn btn--pri', null, 'Done', () => cl())]);
+  }
+  const tagChips = (tags) => { const w = el('span', 'tags'); for (const t of tags || []) { const c = el('span', 'tag', t.name); const col = t.color || S.labels.find((x) => x.label === t.label)?.color || '#64748b'; c.style.setProperty('--c', col); w.append(c); } return w; };
   async function openBox(b) {
-    S.box = b; listTitle.textContent = ROLE_NAME[b.role] || b.name; renderSide();
+    S.box = b; S.label = null; listTitle.textContent = ROLE_NAME[b.role] || b.name; renderSide();
     history.replaceState(null, '', `/mail?box=${b.id}`); await loadList();
   }
   async function loadList() {
@@ -55,16 +116,19 @@
     if (d.toDateString() === n.toDateString()) return 'Today'; if (d.toDateString() === y.toDateString()) return 'Yesterday';
     if (n - d < 7 * 864e5) return 'This week'; return d.toLocaleDateString([], { month: 'long', year: n.getFullYear() === d.getFullYear() ? undefined : 'numeric' }); };
   function renderList() {
-    const ms = S.msgs.filter((m) => S.filter === 'all' || (S.filter === 'unread' ? m.unread : m.flagged));
+    const ms = S.msgs.filter((m) => (S.filter === 'all' || (S.filter === 'unread' ? m.unread : S.filter === 'att' ? m.attachments : m.flagged)) && (!S.label || (m.tags || []).some((t) => t.label === S.label)));
     if (!ms.length) { list.replaceChildren(el('div', 'empty-big', el('div', null, ico(S.q ? 'search' : 'inbox'), el('b', null, S.q ? 'No matches' : 'Nothing here'), el('div', 'small', S.q ? 'Try other words.' : 'You are all caught up.')))); return; }
     const out = []; let last = '';
     const sent = S.box.role === 'sent' || S.box.role === 'drafts';
     for (const m of ms) {
       const lab = dayLabel(m.date); if (lab !== last) { out.push(el('div', 'daysep', lab)); last = lab; }
       const who = sent ? (m.to[0] ? `To: ${m.to.map((t) => t.name).join(', ')}` : '(no recipient)') : m.from.name;
-      const meta = el('span', 'meta'); if (m.attachments) meta.append(ico('clip')); if (m.flagged) meta.append(ico('flag', 'fl')); meta.append(when(m.date));
-      const r = el('div', 'mrow' + (m.unread ? ' unread' : '') + (S.sel === m.id ? ' on' : ''), av(m.from.name, m.from.email), el('span', 'who', who), meta, el('span', 'sub', m.subject), el('span', 'pre', m.preview));
-      r.tabIndex = 0; r.onclick = () => openMsg(m.id); r.onkeydown = (e) => { if (e.key === 'Enter') openMsg(m.id); }; r.dataset.id = m.id;
+      const st = btn('starbtn' + (m.flagged ? ' on' : ''), 'star', null, (e) => { e.stopPropagation(); star(m); }, m.flagged ? 'Remove star' : 'Star');
+      const meta = el('span', 'meta'); if (m.attachments) meta.append(ico('clip')); meta.append(when(m.date), st);
+      const sub = el('span', 'sub'); if (m.tags?.length) sub.append(tagChips(m.tags)); sub.append(m.subject);
+      const r = el('div', 'mrow' + (m.unread ? ' unread' : '') + (S.sel === m.id ? ' on' : '') + (m.flagged ? ' starred' : ''), av(m.from.name, m.from.email), el('span', 'who', who), meta, sub, el('span', 'pre', m.preview));
+      r.tabIndex = 0; r.onclick = () => openMsg(m.id); r.onkeydown = (e) => { if (e.key === 'Enter') openMsg(m.id); if (e.key === 's') star(m); }; r.dataset.id = m.id;
+      r.draggable = true; r.ondragstart = (e) => { e.dataTransfer.setData('text/x-gh-mail', String(m.id)); e.dataTransfer.effectAllowed = 'move'; r.classList.add('dragging'); }; r.ondragend = () => r.classList.remove('dragging');
       out.push(r);
     }
     if (S.next) out.push(el('div', 'skel'));
@@ -85,11 +149,14 @@
     tb.append(btn('iconbtn back-m', 'back', null, () => { wrap.classList.remove('reading'); S.sel = null; renderList(); }, 'Back'),
       btn('btn', 'reply', 'Reply', () => reply(m, false)), btn('btn', 'replyall', 'Reply all', () => reply(m, true)), btn('iconbtn', 'fwd', null, () => forward(m), 'Forward'), el('span', 'grow'));
     if (box('archive') && S.box.role !== 'archive') tb.append(btn('iconbtn', 'archive', null, () => moveTo(m, box('archive')), 'Archive (E)'));
-    tb.append(btn('iconbtn', 'flag', null, async () => { li && (li.flagged = !li.flagged); await api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { flagged: !!li?.flagged } }).catch((e) => toast(e.message)); renderList(); toast(li?.flagged ? 'Flagged' : 'Flag removed'); }, 'Flag'),
+    m.flagged = !!(li?.flagged ?? m.flagged); m.tags = li?.tags || m.tags || [];
+    const starB = btn('iconbtn starbtn' + (m.flagged ? ' on' : ''), 'star', null, () => star(m), m.flagged ? 'Remove star (S)' : 'Star (S)'); readStar = starB;
+    tb.append(starB, btn('iconbtn', 'tag', null, () => labelMenu(m), 'Labels (L)'),
       btn('iconbtn', 'mail', null, async () => { if (li) li.unread = true; await api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: false } }).catch(() => {}); renderList(); toast('Marked unread'); }, 'Mark unread'),
       btn('iconbtn', 'folder', null, () => moveDialog(m), 'Move to folder'),
       btn('iconbtn', 'trash', null, () => del(m), 'Delete (#)'));
-    const head = el('div', 'read__h', el('h1', null, m.subject));
+    readTags = el('div', 'readtags');
+    const head = el('div', 'read__h', readTags, el('h1', null, m.subject)); drawReadTags();
     const to = [...m.to, ...m.cc].map((t) => t.name).join(', ');
     head.append(el('div', 'from', av(m.from.name, m.from.email), el('div', 'grow', el('b', null, m.from.name, ' ', el('small', null, `<${m.from.email}>`)), el('small', null, to ? `To ${to}` : '')),
       el('small', 'dim', new Date(m.date).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))));
@@ -118,6 +185,11 @@
       quick.replaceChildren(...(s.replies || []).map((r) => btn('chip', 'reply', r, () => reply(m, false, r))));
     } catch { ai.remove(); }
   }
+  let readStar = null, readTags = null;
+  function syncReadStar() { if (!readStar || !S.cur) return; readStar.classList.toggle('on', !!S.cur.flagged); readStar.title = S.cur.flagged ? 'Remove star (S)' : 'Star (S)'; readStar.setAttribute('aria-label', readStar.title); }
+  function drawReadTags() { if (!readTags || !S.cur) return; readTags.replaceChildren(); const tags = S.cur.tags || [];
+    for (const t of tags) { const c = tagChips([t]).firstChild; c.append(btn('tagx', 'x', null, () => setLabel(S.cur, S.labels.find((x) => x.label === t.label) || t, false), `Remove label ${t.name}`)); readTags.append(c); }
+    readTags.hidden = !tags.length; }
   const quote = (m) => `\n\n\nOn ${new Date(m.date).toLocaleString()}, ${m.from.name} <${m.from.email}> wrote:\n` + m.text.split('\n').slice(0, 400).map((l) => `> ${l}`).join('\n');
   const fmt = (a) => a.map((x) => x.name && x.name !== x.email ? `${x.name} <${x.email}>` : x.email).join(', ');
   function reply(m, all, text = '') {
@@ -135,6 +207,7 @@
     const listEl = el('div', 'form');
     let close;
     for (const b of S.acc.boxes.filter((x) => x.id !== S.box.id)) listEl.append(btn('nav-i', ROLE_ICON[b.role] || 'folder', ROLE_NAME[b.role] || b.name, () => { close(); moveTo(m, b); }));
+    listEl.append(btn('nav-i', 'plus', 'New folder…', () => { close(); folderDialog(null, (b) => b && moveTo(m, b)); }));
     close = modal('Move to folder', listEl);
   }
 
@@ -232,7 +305,7 @@
   GH.search.onsubmit = (e) => { e.preventDefault(); S.q = q.value.trim(); listTitle.textContent = S.q ? `Results for "${S.q}"` : (ROLE_NAME[S.box.role] || S.box.name); loadList(); };
   q.oninput = () => { if (!q.value && S.q) { S.q = ''; GH.search.onsubmit(new Event('submit')); } };
   document.addEventListener('keydown', (e) => {
-    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal')) return;
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal')) return;
     const ms = S.msgs, i = ms.findIndex((m) => m.id === S.sel);
     if (e.key === 'c') { e.preventDefault(); compose({}); }
     else if (e.key === 'j' && ms[i + 1]) openMsg(ms[i + 1].id);
@@ -241,6 +314,9 @@
     else if (S.cur && e.key === 'a') { e.preventDefault(); reply(S.cur, true); }
     else if (S.cur && e.key === 'e') { const b = S.acc.boxes.find((x) => x.role === 'archive'); if (b) moveTo(S.cur, b); }
     else if (S.cur && e.key === '#') del(S.cur);
+    else if (S.cur && e.key === 's') star(S.cur);
+    else if (S.cur && e.key === 'l') { e.preventDefault(); labelMenu(S.cur); }
+    else if (S.cur && e.key === 'v') moveDialog(S.cur);
   });
   setInterval(async () => { if (document.hidden || S.q) return; try { const d = await api(`/api/w/mail/messages?box=${S.box.id}`);
     const fresh = d.messages.filter((m) => !S.msgs.some((x) => x.id === m.id)); if (fresh.length) { S.msgs.unshift(...fresh); renderList(); } } catch {} }, 60000);
@@ -255,6 +331,7 @@
     return;
   }
   const params = new URLSearchParams(location.search);
+  S.labels = await api('/api/w/mail/labels').catch(() => []);
   renderSide();
   const startBox = S.acc.boxes.find((b) => String(b.id) === params.get('box')) || S.acc.boxes.find((b) => b.role === 'inbox') || S.acc.boxes[0];
   await openBox(startBox);

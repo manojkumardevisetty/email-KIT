@@ -29,13 +29,17 @@ export async function boxes(t) {
   if (!a) return { connected: false };
   const id = a.accountId ?? a.id;
   const d = await j(await nc(t, `/apps/mail/api/mailboxes?accountId=${enc(id)}`));
-  const list = (d?.mailboxes || d || []).map((b) => ({ id: b.databaseId ?? b.id, name: b.displayName || b.name, path: b.name,
-    role: b.specialRole || (/^inbox$/i.test(b.name) ? 'inbox' : ''), unread: Number(b.unread || 0), total: Number(b.total || 0) }));
+  const raw = d?.mailboxes || d || [];
+  const delim = raw.find((b) => b.delimiter)?.delimiter || '/';
+  const list = raw.map((b) => ({ id: b.databaseId ?? b.id, name: b.displayName || String(b.name).split(b.delimiter || delim).pop(), path: b.name,
+    role: b.specialRole || (/^inbox$/i.test(b.name) ? 'inbox' : ''), unread: Number(b.unread || 0), total: Number(b.total || 0),
+    depth: Math.max(0, String(b.name).split(b.delimiter || delim).length - 1) }));
   list.sort((x, y) => (ROLE_ORDER.indexOf(x.role) + 1 || 99) - (ROLE_ORDER.indexOf(y.role) + 1 || 99) || x.name.localeCompare(y.name));
-  return { connected: true, accountId: id, email: a.emailAddress, name: a.name, boxes: list };
+  return { connected: true, accountId: id, email: a.emailAddress, name: a.name, delimiter: delim, boxes: list };
 }
 const who = (a) => (a || []).map((x) => ({ name: x.label || x.email, email: x.email || '' }));
-const slim = (m) => ({ id: m.databaseId ?? m.id, subject: m.subject || '(no subject)', from: who(m.from)[0] || { name: 'Unknown', email: '' },
+const tagsOf = (m) => (m.tags || []).filter((x) => x && x.imapLabel && x.imapLabel !== '$important').map((x) => ({ label: x.imapLabel, name: x.displayName || x.imapLabel, color: x.color || '' }));
+const slim = (m) => ({ tags: tagsOf(m), id: m.databaseId ?? m.id, subject: m.subject || '(no subject)', from: who(m.from)[0] || { name: 'Unknown', email: '' },
   to: who(m.to), date: (m.dateInt || 0) * 1000, unread: !m.flags?.seen, flagged: !!m.flags?.flagged, important: !!m.flags?.important,
   answered: !!m.flags?.answered, attachments: !!m.flags?.hasAttachments, preview: String(m.previewText || m.summary || '').slice(0, 180), thread: m.threadRootId || '' });
 export async function messages(t, box, { cursor, q, limit = 40 } = {}) {
@@ -75,6 +79,59 @@ export async function flag(t, id, flags) {
   await nc(t, `/apps/mail/api/messages/${id}/flags`, json('PUT', { flags: f }));
   return { ok: true };
 }
+// ---------- folders ----------
+const FOLDER = /^[^\u0000-\u001f\\*%"]{1,80}$/;
+export async function createBox(t, name, parent) {
+  const b = await boxes(t); if (!b.connected) throw bad('Add your mailbox in Mail first');
+  name = clean(name, 80).trim(); if (!FOLDER.test(name) || name.includes(b.delimiter)) throw bad(`Folder names can't contain ${b.delimiter} or * % " \\`);
+  const par = parent ? b.boxes.find((x) => String(x.id) === String(parent)) : null;
+  const full = par ? `${par.path}${b.delimiter}${name}` : name;
+  if (b.boxes.some((x) => x.path.toLowerCase() === full.toLowerCase())) throw bad('A folder with that name already exists');
+  const r = await j(await nc(t, '/apps/mail/api/mailboxes', json('POST', { accountId: b.accountId, name: full })));
+  return { ok: true, id: r?.databaseId ?? r?.id ?? null, path: full };
+}
+async function ownBox(t, id) {
+  const b = await boxes(t); const x = b.boxes.find((y) => String(y.id) === String(id));
+  if (!x) throw new Http(404, 'Folder not found');
+  if (x.role) throw bad('Built-in folders (Inbox, Sent, Drafts…) can\'t be renamed or deleted');
+  return { b, x };
+}
+export async function renameBox(t, id, name) {
+  const { b, x } = await ownBox(t, id);
+  name = clean(name, 80).trim(); if (!FOLDER.test(name) || name.includes(b.delimiter)) throw bad(`Folder names can't contain ${b.delimiter} or * % " \\`);
+  const parts = x.path.split(b.delimiter); parts[parts.length - 1] = name;
+  await nc(t, `/apps/mail/api/mailboxes/${enc(x.id)}`, json('PATCH', { name: parts.join(b.delimiter) }));
+  return { ok: true };
+}
+export async function deleteBox(t, id) {
+  const { x } = await ownBox(t, id);
+  await nc(t, `/apps/mail/api/mailboxes/${enc(x.id)}`, { method: 'DELETE' });
+  return { ok: true };
+}
+// ---------- labels (tags) ----------
+const DEFAULT_LABELS = [['$label1', 'Important', '#e8475d'], ['$label2', 'Work', '#3b6ff0'], ['$label3', 'Personal', '#14a89c'], ['$label4', 'To do', '#f28a26'], ['$label5', 'Later', '#8a5cf0']];
+export async function labels(t) {
+  let list = null;
+  try { const d = await j(await nc(t, '/apps/mail/api/tags')); const arr = Array.isArray(d) ? d : d?.tags; if (Array.isArray(arr)) list = arr; } catch {}
+  const out = new Map(DEFAULT_LABELS.map(([label, name, color]) => [label, { label, name, color }]));
+  for (const x of list || []) if (x?.imapLabel) out.set(x.imapLabel, { label: x.imapLabel, name: x.displayName || x.imapLabel, color: x.color || out.get(x.imapLabel)?.color || '#64748b' });
+  return [...out.values()];
+}
+export async function createLabel(t, name, color) {
+  name = clean(name, 40).trim(); if (!name) throw bad('Name the label');
+  color = /^#[0-9a-f]{6}$/i.test(String(color || '')) ? color : '#64748b';
+  const have = (await labels(t)).find((x) => x.name.toLowerCase() === name.toLowerCase()); if (have) return have;
+  const r = await j(await nc(t, '/apps/mail/api/tags', json('POST', { displayName: name, color })));
+  const x = r?.imapLabel ? r : r?.data;
+  if (!x?.imapLabel) throw new Http(502, 'The label could not be created');
+  return { label: x.imapLabel, name: x.displayName || name, color: x.color || color };
+}
+export async function setLabel(t, id, label, on) {
+  if (!/^\d+$/.test(String(id)) || !/^\$?[\w-]{1,64}$/.test(String(label))) throw bad('Bad label');
+  await nc(t, `/apps/mail/api/messages/${id}/tags/${enc(label)}`, { method: on ? 'PUT' : 'DELETE' });
+  return { ok: true };
+}
+
 export async function move(t, id, dest) {
   if (!/^\d+$/.test(String(id)) || !/^\d+$/.test(String(dest))) throw bad('Bad folder');
   await nc(t, `/apps/mail/api/messages/${id}/move`, json('POST', { destFolderId: Number(dest) }));

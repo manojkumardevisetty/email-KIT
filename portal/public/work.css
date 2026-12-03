@@ -270,3 +270,22 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .switch:before{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s var(--ease)}
 .switch:checked{background:var(--violet)}.switch:checked:before{transform:translateX(18px)}
 .shareacts{display:flex;gap:8px;flex-wrap:wrap}
+/* mail: stars, labels, folders */
+.starbtn{display:inline-grid;place-items:center;width:26px;height:26px;border:0;border-radius:7px;background:none;color:var(--dim);cursor:pointer;padding:0}
+.starbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.starbtn:hover{background:var(--soft);color:#e0a100}.starbtn.on{color:#e8a700}.starbtn.on svg{fill:#f5b800;stroke:#e0a100}
+.iconbtn.starbtn{width:36px;height:36px}.iconbtn.starbtn svg{width:19px;height:19px}
+.mrow .meta .starbtn{margin:-4px -6px -4px 0;opacity:.55}.mrow:hover .meta .starbtn,.mrow .meta .starbtn.on,.mrow:focus-within .meta .starbtn{opacity:1}
+.tags{display:inline-flex;gap:4px;margin-right:6px;vertical-align:1px}
+.tag{display:inline-flex;align-items:center;gap:2px;height:18px;padding:0 7px;border-radius:9px;font-size:10.5px;font-weight:700;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
+.readtags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.readtags .tag{height:24px;font-size:12px;padding:0 4px 0 10px}
+.tagx{display:inline-grid;place-items:center;width:18px;height:18px;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer;padding:0}.tagx svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2.4}
+.tagx:hover{background:color-mix(in srgb,var(--c) 25%,transparent)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;margin:0 3px}
+.sec--act{display:flex;align-items:center;justify-content:space-between;margin-right:2px}.sec--act .iconbtn{width:24px;height:24px}.sec--act .iconbtn svg{width:14px;height:14px}
+.nav-i .more{margin-left:auto;width:24px;height:24px;opacity:0}.nav-i:hover .more,.nav-i:focus-visible .more{opacity:1}.nav-i .n+.more{margin-left:4px}
+.nav-i.drop{background:var(--soft);outline:2px dashed var(--violet);outline-offset:-2px}
+.nav-i.dim{color:var(--dim)}
+.mrow.dragging{opacity:.45}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}.swatch{width:28px;height:28px;border-radius:50%;border:2px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 2px var(--solid)}.swatch.on{border-color:var(--ink)}
+.labelpick .lrow{display:flex;align-items:center;gap:8px;padding:8px 6px;border-radius:8px;cursor:pointer}.labelpick .lrow:hover{background:var(--soft)}

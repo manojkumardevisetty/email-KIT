@@ -347,6 +347,12 @@ app.get('/api/w/mail/message/:id/attachment/:aid', async (req, res) => {
 app.get('/api/w/mail/message/:id/assist', W_(async (t, r) => AI.summarizeMail(await W.message(t, r.params.id), !(await planOf(r)).features.includes('assistant'))));
 app.post('/api/w/mail/message/:id/flags', jsonBody, W_((t, r) => W.flag(t, r.params.id, r.body || {})));
 app.post('/api/w/mail/message/:id/move', jsonBody, W_((t, r) => W.move(t, r.params.id, r.body?.box)));
+app.post('/api/w/mail/folders', jsonBody, W_((t, r) => W.createBox(t, r.body?.name, r.body?.parent)));
+app.post('/api/w/mail/folders/:id/rename', jsonBody, W_((t, r) => W.renameBox(t, r.params.id, r.body?.name)));
+app.delete('/api/w/mail/folders/:id', W_((t, r) => W.deleteBox(t, r.params.id)));
+app.get('/api/w/mail/labels', W_((t) => W.labels(t)));
+app.post('/api/w/mail/labels', jsonBody, W_((t, r) => W.createLabel(t, r.body?.name, r.body?.color)));
+app.post('/api/w/mail/message/:id/label', jsonBody, W_((t, r) => W.setLabel(t, r.params.id, r.body?.label, r.body?.on !== false)));
 app.delete('/api/w/mail/message/:id', W_((t, r) => W.remove(t, r.params.id)));
 app.post('/api/w/mail/send', jsonBody, W_((t, r) => W.send(t, r.body || {})));
 app.post('/api/w/mail/attach', express.raw({ type: () => true, limit: '25mb' }), W_((t, r) => {
