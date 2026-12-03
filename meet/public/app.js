@@ -274,12 +274,16 @@
     // quality: clean 48 kHz voice (echo cancellation, noise suppression, voice isolation where the browser has it,
     // redundant audio against packet loss), 720p camera with simulcast, sharp 1080p screen sharing
     const P = LK.VideoPresets, SP = LK.ScreenSharePresets, AP = LK.AudioPresets;
-    const room = new LK.Room({ adaptiveStream: true, dynacast: true,
+    // sharper video: pick the layer for the real screen pixels (phones are 2-3x), 30 fps, higher top bitrate,
+    // hardware H.264 on iPhone/iPad/Safari (VP9 is software there and drops resolution when the phone is busy)
+    const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent));
+    const HD = { maxBitrate: 2_500_000, maxFramerate: 30 };
+    const room = new LK.Room({ adaptiveStream: { pixelDensity: 'screen' }, dynacast: true,
       audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48000, voiceIsolation: true, ...(S.dev.audioinput ? { deviceId: S.dev.audioinput } : {}) },
-      videoCaptureDefaults: { resolution: P.h720.resolution, ...(S.dev.videoinput ? { deviceId: S.dev.videoinput } : {}) },
+      videoCaptureDefaults: { resolution: { ...P.h720.resolution, frameRate: 30 }, ...(S.dev.videoinput ? { deviceId: S.dev.videoinput } : {}) },
       publishDefaults: { audioPreset: AP.speech ? { maxBitrate: 64_000 } : undefined, dtx: true, red: true, simulcast: true,
-        videoEncoding: P.h720.encoding, videoSimulcastLayers: [P.h180, P.h360], videoCodec: 'vp9', backupCodec: true,
-        screenShareEncoding: (SP.h1080fps15 || SP.h1080fps30).encoding, degradationPreference: 'balanced' },
+        videoEncoding: HD, videoSimulcastLayers: [P.h180, P.h540 || P.h360], videoCodec: apple ? 'h264' : 'vp9', backupCodec: true,
+        screenShareEncoding: (SP.h1080fps15 || SP.h1080fps30).encoding, degradationPreference: 'maintain-resolution' },
       audioOutput: S.dev.audiooutput ? { deviceId: S.dev.audiooutput } : undefined });
     S.room = room;
     const E = LK.RoomEvent;
