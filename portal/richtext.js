@@ -35,6 +35,7 @@ export function sanitize(html, max = 500_000) {
 export function toText(html) {
   return decode(String(html || '')
     .replace(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_, h, t) => { const txt = t.replace(/<[^>]+>/g, ''); const link = decode(h).replace(/^mailto:/, ''); return txt.trim() && txt.trim() !== link ? `${txt} (${link})` : txt || link; })
+    .replace(/<ol>([\s\S]*?)<\/ol>/gi, (_, inner) => { let n = 0; return '<ol>' + inner.replace(/<li>/gi, () => `\n${++n}. `) + '</ol>'; })
     .replace(/<li>/gi, '\n• ').replace(/<br>/gi, '\n').replace(/<\/(p|div|h[1-3]|blockquote|pre|ul|ol)>/gi, '\n').replace(/<hr>/gi, '\n———\n')
     .replace(/<[^>]+>/g, '')).replace(/ /g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 }

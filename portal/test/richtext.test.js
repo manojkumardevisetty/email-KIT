@@ -21,3 +21,6 @@ test('closes open tags and escapes text', () => {
 test('plain text version', () => {
   assert.equal(toText(sanitize('<div>Hello<br>see <a href="https://x.com">our site</a></div><ul><li>a</li><li>b</li></ul>')), 'Hello\nsee our site (https://x.com)\n\n• a\n• b');
 });
+test('numbered lists keep numbers in plain text', () => {
+  assert.equal(toText(sanitize('<ol><li>first</li><li>second</li></ol>')), '1. first\n2. second');
+});
