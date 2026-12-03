@@ -13,6 +13,23 @@ const BASE = env.BASE_DOMAIN;
 const KC = `${(env.KC_INTERNAL || 'http://keycloak:8080').replace(/\/$/, '')}`;
 const REALM = 'workspace';
 const ST = (env.STALWART_INTERNAL || 'http://stalwart:8080').replace(/\/$/, '');
+// Nextcloud (files, calendar, contacts, Mail settings): removed together with the mailbox and the sign-in account
+const NCA = (env.NEXTCLOUD_URL || 'http://nextcloud').replace(/\/$/, '');
+async function ncAdmin(path, method = 'GET') {
+  if (!env.NEXTCLOUD_ADMIN_USER || !env.NEXTCLOUD_ADMIN_PASSWORD) throw new Error('Nextcloud admin login is not configured');
+  const r = await fetch(`${NCA}${path}${path.includes('?') ? '&' : '?'}format=json`, { method, signal: AbortSignal.timeout(20000),
+    headers: { Authorization: `Basic ${Buffer.from(`${env.NEXTCLOUD_ADMIN_USER}:${env.NEXTCLOUD_ADMIN_PASSWORD}`).toString('base64')}`, 'OCS-APIRequest': 'true', Accept: 'application/json' } });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || (j?.ocs?.meta?.statuscode && ![100, 200].includes(j.ocs.meta.statuscode))) throw new Error(`Nextcloud ${method} ${path.split('?')[0]} -> ${r.status} ${j?.ocs?.meta?.message || ''}`.trim());
+  return j?.ocs?.data;
+}
+/** Delete the person's Nextcloud user (their files, calendars, contacts and Mail setup). Returns how many were removed. */
+export async function removeNextcloudUser(email) {
+  const d = await ncAdmin(`/ocs/v2.php/cloud/users/details?search=${encodeURIComponent(email)}&limit=50`);
+  const users = Object.values(d?.users || {}).filter((u) => String(u?.email || '').toLowerCase() === email || String(u?.id || '').toLowerCase() === email);
+  for (const u of users) await ncAdmin(`/ocs/v2.php/cloud/users/${encodeURIComponent(u.id)}`, 'DELETE');
+  return users.length;
+}
 const ST_AUTH = 'Basic ' + Buffer.from(`${env.STALWART_ADMIN_USER || 'admin'}:${env.STALWART_ADMIN_PASSWORD || ''}`).toString('base64');
 const APP_HOST = `app.${BASE}`;
 const GB = 1024 ** 3;
@@ -178,9 +195,11 @@ export async function removeUser(ctx, email) {
   if (email === ctx.who) throw bad('You cannot delete your own account');
   await jmap('x:Account/set', { destroy: [await accountId(email)] });
   const u = await kcFind(email); if (u) await kc(`/users/${u.id}`, { method: 'DELETE' });
+  let ncNote = '';
+  try { await removeNextcloudUser(email); } catch (e) { console.warn('remove nextcloud user', email, e.message); ncNote = ' (files account not removed: ' + e.message + ')'; }
   ctx.b.admins = ctx.b.admins.filter((a) => a !== email); await Brands.save(ctx.b);
-  await audit(ctx.b, ctx.who, `deleted ${email}`);
-  return { ok: true };
+  await audit(ctx.b, ctx.who, `deleted ${email}${ncNote}`);
+  return { ok: true, ...(ncNote ? { warning: 'The mailbox and sign-in were removed, but the files account could not be removed. GlobalHostia support has been notified in the logs.' } : {}) };
 }
 export async function setAdmin(ctx, email, on) {
   domainOf(ctx.b, email);

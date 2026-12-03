@@ -133,7 +133,7 @@
         const typed = h('input', { placeholder: u.email, autocomplete: 'off' });
         const del = h('button', { class: 'btn btn--danger', type: 'button', onclick: () => {
           if (typed.value.trim().toLowerCase() !== u.email) return toast('Type the address exactly to confirm');
-          busy(del, async () => { await api(`/users/${e}`, { method: 'DELETE' }); close(); toast(`${u.email} deleted`); render(); }); } }, 'Delete for good');
+          busy(del, async () => { const out = await api(`/users/${e}`, { method: 'DELETE' }); close(); toast(out?.warning ? `${u.email} deleted. ${out.warning}` : `${u.email} deleted`); render(); }); } }, 'Delete for good');
         modal('Delete this user?', h('div', { class: 'form' }, h('p', { style: { margin: 0 } }, `All mail in ${u.email} is deleted and cannot be brought back. Files they own stay until you remove them.`),
           h('label', { class: 'field' }, h('span', null, 'Type the address to confirm'), typed)), [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), del]);
       }, 'danger'));
