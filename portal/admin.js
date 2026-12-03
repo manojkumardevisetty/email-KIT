@@ -142,17 +142,17 @@ export async function createUser(ctx, body) {
   const newId = made.created?.u1?.id;
   try {
     await kc('/users', { method: 'POST', body: { username: email, email, emailVerified: true, firstName: first, lastName: last, enabled: true,
-      attributes: { company: [b.slug] }, credentials: [{ type: 'password', value: pw, temporary: true }] } });
+      attributes: { company: [b.slug] }, credentials: [{ type: 'password', value: pw, temporary: !body.service }] } });
   } catch (e) { if (newId) await jmap('x:Account/set', { destroy: [newId] }).catch(() => {}); throw e; }
-  await audit(b, ctx.who, `created ${email}`);
+  await audit(b, ctx.who, `created ${email}${body.service ? ' (service account: password does not expire on first sign-in)' : ''}`);
   return { email, password: pw };
 }
-export async function resetPassword(ctx, email) {
+export async function resetPassword(ctx, email, opts = {}) {
   domainOf(ctx.b, email); const pw = password();
   await accUpdate(email, { credentials: { 0: { '@type': 'Password', secret: pw } } });
   const u = await kcFind(email);
-  if (u) await kc(`/users/${u.id}/reset-password`, { method: 'PUT', body: { type: 'password', value: pw, temporary: true } });
-  await audit(ctx.b, ctx.who, `reset password ${email}`);
+  if (u) await kc(`/users/${u.id}/reset-password`, { method: 'PUT', body: { type: 'password', value: pw, temporary: !opts.service } });
+  await audit(ctx.b, ctx.who, `reset password ${email}${opts.service ? ' (no change needed at sign-in)' : ''}`);
   return { email, password: pw };
 }
 export async function setEnabled(ctx, email, enabled) {

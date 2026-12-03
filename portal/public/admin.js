@@ -100,17 +100,18 @@
   function addUser(o) {
     const domains = o.company.domains;
     const f = { first: h('input', { required: true, autocomplete: 'off' }), last: h('input', { autocomplete: 'off' }), local: h('input', { required: true, autocomplete: 'off', placeholder: 'name' }),
-      domain: h('select', null, domains.map((d) => h('option', { value: d }, d))), quota: h('input', { type: 'number', min: 1, max: o.plan.perUserGb, value: Math.min(10, o.plan.perUserGb) }) };
+      domain: h('select', null, domains.map((d) => h('option', { value: d }, d))), quota: h('input', { type: 'number', min: 1, max: o.plan.perUserGb, value: Math.min(10, o.plan.perUserGb) }), service: h('input', { type: 'checkbox' }) };
     f.first.oninput = () => { if (!f.local.dataset.touched) f.local.value = f.first.value.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, ''); };
     f.local.oninput = () => { f.local.dataset.touched = '1'; };
     const save = h('button', { class: 'btn btn--pri', type: 'submit' }, 'Create mailbox');
     const form = h('form', { class: 'form', onsubmit: (e) => { e.preventDefault(); busy(save, async () => {
-      const r = await api('/users', { method: 'POST', body: { first: f.first.value, last: f.last.value, local: f.local.value, domain: f.domain.value, quotaGb: f.quota.value } });
+      const r = await api('/users', { method: 'POST', body: { first: f.first.value, last: f.last.value, local: f.local.value, domain: f.domain.value, quotaGb: f.quota.value, service: f.service.checked } });
       showSecret(r.email, r.password, `${r.email} is ready: mailbox, calendar, files and meetings.`);
     }); } },
       h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'First name'), f.first), h('label', { class: 'field' }, h('span', null, 'Last name'), f.last)),
       h('label', { class: 'field' }, h('span', null, 'Email address'), h('div', { class: 'split' }, f.local, h('span', null, '@'), f.domain)),
       h('label', { class: 'field' }, h('span', null, `Mailbox size in GB (up to ${o.plan.perUserGb})`), f.quota),
+      h('label', { class: 'check', style: { display: 'flex', gap: '8px', alignItems: 'flex-start' } }, f.service, h('span', null, h('b', null, 'Service or app-review account'), h('br'), h('small', null, 'The password does not need changing at first sign-in. Use for shared, review or test accounts only.'))),
       h('div', { class: 'modal__f', style: { marginTop: 0 } }, h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), save));
     modal('Add a user', form);
   }
@@ -120,6 +121,7 @@
     const e = encodeURIComponent(u.email);
     const dd = h('div', { class: 'dd', role: 'menu' },
       act('Reset password', async () => { const r = await api(`/users/${e}/password`, { method: 'POST', body: {} }); showSecret(r.email, r.password, 'The old password no longer works.'); }),
+      act('Reset password (no change needed)', async () => { const r = await api(`/users/${e}/password`, { method: 'POST', body: { service: true } }); showSecret(r.email, r.password, 'For service or app-review accounts: this password stays until you reset it.'); }),
       act('Change mailbox size', () => {
         const inp = h('input', { type: 'number', min: 1, max: o.plan.perUserGb, value: Math.round(u.quota / 1024 ** 3) || 1 });
         const s = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(s, async () => { await api(`/users/${e}/quota`, { method: 'POST', body: { gb: inp.value } }); close(); toast('Mailbox size saved'); render(); }) }, 'Save');

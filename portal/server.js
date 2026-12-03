@@ -403,7 +403,7 @@ const em = (req) => String(req.params.email || '').toLowerCase();
 app.get('/api/admin/overview', A((c) => Admin.overview(c)));
 app.get('/api/admin/users', A((c) => Admin.users(c)));
 app.post('/api/admin/users', A((c, r) => Admin.createUser(c, r.body)));
-app.post('/api/admin/users/:email/password', A((c, r) => Admin.resetPassword(c, em(r))));
+app.post('/api/admin/users/:email/password', A((c, r) => Admin.resetPassword(c, em(r), { service: r.body?.service === true })));
 app.post('/api/admin/users/:email/enabled', A((c, r) => Admin.setEnabled(c, em(r), !!r.body.enabled)));
 app.post('/api/admin/users/:email/quota', A((c, r) => Admin.setQuota(c, em(r), r.body.gb)));
 app.post('/api/admin/users/:email/admin', A((c, r) => Admin.setAdmin(c, em(r), !!r.body.on)));
