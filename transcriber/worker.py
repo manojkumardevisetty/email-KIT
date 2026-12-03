@@ -80,7 +80,7 @@ def send(meta, transcript, vtt, summary):
     msg["To"] = ", ".join(to)
     days = int(os.environ.get("RECORDING_KEEP_DAYS", "30") or 30)
     body = ((summary + "\n\n---\n\n" if summary else "") + "Full transcript is attached.\n\n"
-            + f"Watch or download the recording in {BRAND} Workspace > Recordings. "
+            + f"Watch or download the recording in {BRAND.replace(' Workspace', '')} Workspace > Recordings. "
             + f"Important: the recording is deleted automatically {days} days after the meeting and cannot be restored. Download it before then if you need to keep it.\n\n"
             + f"{BRAND}")
     msg.set_content(body)

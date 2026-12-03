@@ -2,7 +2,7 @@
 // Tokens are short-lived and scoped to one room. Recording writes <room>-<time>.mp4 plus a .json sidecar
 // (room, title, who to email the transcript to), which the transcriber picks up when the file is complete.
 import express from 'express';
-import { AccessToken, EgressClient, EncodedFileOutput, EncodedFileType } from 'livekit-server-sdk';
+import { AccessToken, EgressClient, EncodedFileOutput, EncodedFileType, RoomServiceClient } from 'livekit-server-sdk';
 import { writeFile, stat, readdir, unlink } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 
@@ -23,6 +23,7 @@ async function brandFor(q) {                       // company look from the Home
 if (!LIVEKIT_URL || !KEY || !SECRET) { console.error('LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET are required'); process.exit(1); }
 
 const egress = new EgressClient(LIVEKIT_HTTP, KEY, SECRET);
+const roomSvc = new RoomServiceClient(LIVEKIT_HTTP, KEY, SECRET);
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '8kb' }));
@@ -142,6 +143,17 @@ app.post('/api/host/:room', async (req, res) => {
   } else if (action === 'admitAll') {
     for (const w of r.waiting.values()) if (w.status === 'waiting') { w.token = await tokenFor(room, w.name, false); w.status = 'admitted'; }
   } else if (action === 'open') r.open = !!req.body?.open;
+  else if (action === 'end') {                       // host ends the meeting: everyone is disconnected, waiting people are sent away
+    if (r.egressId) {                                 // save the recording exactly as "stop recording" does, so notes are still emailed
+      await egress.stopEgress(r.egressId).catch((e) => console.error('record stop', e?.message || e));
+      const job = { id: r.egressId, file: r.file, meta: { room, title: r.title, emails: [...r.emails], file: r.file } };
+      r.lastRecording = { file: r.file, status: 'saving' }; finishRecording(r, job); delete r.egressId;
+    }
+    for (const w of r.waiting.values()) w.status = 'denied';
+    r.ended = Date.now();
+    await roomSvc.deleteRoom(room).catch((e) => console.warn('end meeting', room, e.message));
+    return res.json({ ok: true, ended: true });
+  }
   res.json({ ok: true, open: r.open, waiting: [...r.waiting].filter(([, w]) => w.status === 'waiting').map(([wid, w]) => ({ id: wid, name: w.name })) });
 });
 

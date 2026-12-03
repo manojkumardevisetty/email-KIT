@@ -24,11 +24,12 @@ async function account(t) {
 /** Address the person would send from (null when Mail is not set up). */
 export async function fromAddress(t) { const a = await account(t); return a ? String(a.emailAddress || '').toLowerCase() : null; }
 const ROLE_ORDER = ['inbox', 'flagged', 'drafts', 'sent', 'archive', 'junk', 'trash'];
-export async function boxes(t) {
+export async function boxes(t, { force = false } = {}) {
   const a = await account(t);
   if (!a) return { connected: false };
   const id = a.accountId ?? a.id;
-  const d = await j(await nc(t, `/apps/mail/api/mailboxes?accountId=${enc(id)}`));
+  // forceSync re-reads the folder list from the mail server (Mail otherwise refreshes it only every 2 hours)
+  const d = await j(await nc(t, `/apps/mail/api/mailboxes?accountId=${enc(id)}${force ? '&forceSync=true' : ''}`));
   const raw = d?.mailboxes || d || [];
   const delim = raw.find((b) => b.delimiter)?.delimiter || '/';
   const list = raw.map((b) => ({ id: b.databaseId ?? b.id, name: b.displayName || String(b.name).split(b.delimiter || delim).pop(), path: b.name,

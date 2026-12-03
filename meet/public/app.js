@@ -37,7 +37,21 @@
   const initials = (n) => (n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const svgUse = (id) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', `#${id}`); s.appendChild(u); return s; };
-  const show = (id) => ['start', 'lobby', 'call'].forEach((x) => ($(x).hidden = x !== id));
+  const show = (id) => { ['start', 'lobby', 'call', 'ended'].forEach((x) => ($(x).hidden = x !== id)); document.body.classList.toggle('incall', id === 'call'); };
+  // short sounds: someone joins, someone leaves, you are in, the meeting ended
+  let actx = null;
+  const chime = (kind) => {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume();
+      const notes = { join: [523.25, 659.25], leave: [659.25, 440], self: [523.25, 659.25, 783.99], end: [783.99, 587.33, 392] }[kind] || [600];
+      notes.forEach((f, i) => {
+        const o = actx.createOscillator(), g = actx.createGain(), at = actx.currentTime + i * 0.13;
+        o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.16, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.32);
+        o.connect(g).connect(actx.destination); o.start(at); o.stop(at + 0.35);
+      });
+    } catch {}
+  };
+  const toApp = (msg) => { try { window.ReactNativeWebView?.postMessage(JSON.stringify(msg)); } catch {} };
   const copyLink = async () => {
     const link = `${location.origin}/${S.code}`;
     try { await navigator.clipboard.writeText(link); toast('Invite link copied'); } catch { toast(link); }
@@ -271,9 +285,18 @@
     const E = LK.RoomEvent;
     [E.ParticipantConnected, E.ParticipantDisconnected, E.TrackSubscribed, E.TrackUnsubscribed, E.LocalTrackPublished,
       E.LocalTrackUnpublished, E.TrackMuted, E.TrackUnmuted, E.ActiveSpeakersChanged].forEach((ev) => room.on(ev, render));
-    room.on(E.ParticipantConnected, (p) => { toast(`${p.name || 'Someone'} joined`); shareStateWith(p); });
-    room.on(E.ParticipantDisconnected, (p) => { S.hands.delete(p.identity); render(); });
-    room.on(E.Disconnected, () => location.assign(`/${S.code}`));
+    room.on(E.ParticipantConnected, (p) => { toast(`${p.name || 'Someone'} joined`); chime('join'); shareStateWith(p); });
+    room.on(E.ParticipantDisconnected, (p) => { S.hands.delete(p.identity); toast(`${p.name || 'Someone'} left`); chime('leave'); render(); });
+    room.on(E.Disconnected, (reason) => {
+      clearInterval(S.timerT); clearTimeout(S.hostT);
+      const byHost = reason === LK.DisconnectReason?.ROOM_DELETED || S.endedByMe;
+      try { S.stream?.getTracks().forEach((x) => x.stop()); room.localParticipant.getTrackPublications?.().forEach((pub) => pub.track?.stop()); } catch {}
+      S.room = null; chime(byHost ? 'end' : 'leave');
+      $('endedTitle').textContent = S.endedByMe ? 'You ended the meeting for everyone' : byHost ? 'The host ended the meeting' : S.leftByMe ? 'You left the meeting' : 'You were disconnected';
+      $('endedSub').textContent = byHost ? 'Everyone has left the call. If it was recorded, notes arrive by email shortly.' : 'Thanks for joining.';
+      $('rejoin').hidden = byHost; show('ended');
+      toApp({ type: 'left', ended: byHost });
+    });
     room.on(E.RecordingStatusChanged, setRecording);
     room.on(E.DataReceived, onData);
     try { await room.connect(t.url, t.token); }
@@ -333,8 +356,33 @@
     }
     [...$('grid').children].forEach((c) => { if (!keep.has(c.id)) c.remove(); });
     $('count').textContent = `${all.length} in call`;
+    // layout like Google Meet on phones: alone → invite card + small self view; one other → them full screen + you small
+    const g = $('grid'), n = g.children.length; g.dataset.n = String(Math.min(n, 5));
+    g.classList.toggle('grid--alone', all.length === 1); g.classList.toggle('grid--pair', all.length === 2 && n === 2);
+    $('alone').hidden = all.length !== 1; $('aloneLink').textContent = `${location.host}/${S.code}`;
+    // the "main" video: the one that floats (picture in picture) and the one the app's mini window shows
+    const main = [...g.children].find((c) => c.classList.contains('is-screen')) || [...g.children].find((c) => !c.classList.contains('is-local') && !c.querySelector('video').hidden)
+      || [...g.children].find((c) => !c.classList.contains('is-local')) || g.firstElementChild;
+    [...g.children].forEach((c) => c.classList.toggle('is-main', c === main));
     renderPeople(all);
   }
+  // picture in picture: keep watching the call over other apps and tabs
+  const pipVideo = () => { const m = document.querySelector('#grid .is-main video:not([hidden])') || document.querySelector('#grid video:not([hidden])'); return m; };
+  const pipOK = !!(document.pictureInPictureEnabled || HTMLVideoElement.prototype.webkitSetPresentationMode);
+  async function pip(on) {
+    try {
+      if (document.pictureInPictureElement) { if (on !== true) await document.exitPictureInPicture(); return; }
+      const v = pipVideo(); if (!v || on === false) return;
+      if (v.requestPictureInPicture && document.pictureInPictureEnabled) await v.requestPictureInPicture();
+      else if (v.webkitSetPresentationMode) v.webkitSetPresentationMode(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
+    } catch { if (on === undefined) toast('Floating video is not available here'); }
+  }
+  if (pipOK) { $('pip').hidden = false; $('pip').onclick = () => pip(); }
+  try { navigator.mediaSession?.setActionHandler?.('enterpictureinpicture', () => pip(true)); } catch {}
+  document.addEventListener('visibilitychange', () => { if (S.room && document.hidden) pip(true); });
+  // the phone app shrinks the call to a small window while you use other screens
+  window.ghPip = () => pip(true);
+  window.ghMini = (on) => { document.body.classList.toggle('mini', !!on); return true; };
   function renderPeople(all) {
     const box = $('people'); box.replaceChildren();
     for (const p of all) {
@@ -451,11 +499,23 @@
     document.querySelectorAll('.pane').forEach((p) => (p.hidden = p.dataset.pane !== S.tab));
     if (S.tab === 'chat') { S.unread = 0; $('unread').hidden = true; }
   }));
-  $('leave').onclick = () => {
-    clearInterval(S.timerT); clearTimeout(S.hostT);
+  const leaveNow = () => {
+    clearInterval(S.timerT); clearTimeout(S.hostT); S.leftByMe = true;
     if (S.isHost && S.recording) post('/api/record/stop', { room: S.code, hostKey: S.hostKey });
     S.room ? S.room.disconnect() : location.assign(`/${S.code}`);
   };
+  $('leave').onclick = () => { if (S.isHost && S.room && S.room.remoteParticipants.size) $('leaveSheet').hidden = false; else leaveNow(); };
+  $('justLeave').onclick = () => { $('leaveSheet').hidden = true; leaveNow(); };
+  $('stayIn').onclick = () => { $('leaveSheet').hidden = true; };
+  $('leaveSheet').onclick = (e) => { if (e.target === $('leaveSheet')) $('leaveSheet').hidden = true; };
+  $('endAll').onclick = async () => {
+    $('endAll').disabled = true; S.endedByMe = true;
+    try { await post(`/api/host/${S.code}`, { hostKey: S.hostKey, action: 'end' }); } catch {}
+    $('leaveSheet').hidden = true; if (S.room) S.room.disconnect();
+  };
+  $('rejoin').onclick = () => location.assign(`/${S.code}`);
+  $('aloneCopy').onclick = copyLink;
+  $('aloneShare').onclick = async () => { const url = `${location.origin}/${S.code}`; if (navigator.share) { try { await navigator.share({ title: 'Join my meeting', url }); return; } catch {} } copyLink(); };
   document.addEventListener('keydown', (e) => {
     if (!S.room || !(e.ctrlKey || e.metaKey)) return;
     if (e.key === 'd') { e.preventDefault(); $('mic').click(); } else if (e.key === 'e') { e.preventDefault(); $('cam').click(); }

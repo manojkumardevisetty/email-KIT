@@ -27,6 +27,7 @@
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/></symbol>
   <symbol id="i-bg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="11" r="3"/><path d="M6.5 20a5.5 5.5 0 0 1 11 0M3 9l5-5M3 14 13 4M16 4l5 5"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 14.5A8.5 8.5 0 0 1 9.5 3a.6.6 0 0 0-.8-.7A10 10 0 1 0 21.7 15.3a.6.6 0 0 0-.7-.8Z"/></symbol>
+  <symbol id="i-pip" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><rect x="12" y="11.5" width="7" height="5.5" rx="1.2" fill="currentColor"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
   <symbol id="i-end" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 9c-3.2 0-6.2.9-8.6 2.6a1.5 1.5 0 0 0-.4 2l1.4 2.2a1.5 1.5 0 0 0 1.9.5l2.6-1.2a1.5 1.5 0 0 0 .8-1.4v-1.5a12 12 0 0 1 4.6 0v1.5c0 .6.3 1.1.8 1.4l2.6 1.2c.7.3 1.5 0 1.9-.5l1.4-2.2c.4-.7.2-1.5-.4-2C18.2 9.9 15.2 9 12 9Z"/></symbol>
 </svg>
@@ -93,6 +94,27 @@
   </section>
 </main>
 
+<!-- after the call -->
+<main id="ended" class="ended" hidden>
+  <section class="card ended__card">
+    <div class="ended__ic"><svg><use href="#i-end"/></svg></div>
+    <h1 id="endedTitle">You left the meeting</h1>
+    <p class="sub" id="endedSub">Thanks for joining.</p>
+    <div class="ended__btns"><button class="btn btn--soft" id="rejoin" type="button">Rejoin</button><a class="btn btn--primary" id="endedHome" href="/">Back to home</a></div>
+  </section>
+</main>
+
+<!-- leave or end (host) -->
+<div class="sheet" id="leaveSheet" hidden>
+  <div class="sheet__card" role="dialog" aria-modal="true" aria-labelledby="leaveT">
+    <h2 id="leaveT">Leave the meeting?</h2>
+    <p class="sub">You are the host. You can leave and let the others carry on, or end the meeting for everyone.</p>
+    <button class="btn btn--danger btn--block" id="endAll" type="button">End meeting for everyone</button>
+    <button class="btn btn--soft btn--block" id="justLeave" type="button">Just leave</button>
+    <button class="btn btn--ghost btn--block" id="stayIn" type="button">Cancel</button>
+  </div>
+</div>
+
 <!-- in call -->
 <main id="call" class="call" hidden>
   <section class="stage">
@@ -104,6 +126,12 @@
       <span class="chip"><svg class="ic14"><use href="#i-shield"/></svg>Encrypted</span>
     </div>
     <div id="grid" class="grid" aria-live="polite"></div>
+    <div class="alone" id="alone" hidden>
+      <h2>You're the only one here</h2>
+      <p>Share this meeting link with others you want in the meeting.</p>
+      <div class="alone__link"><span id="aloneLink"></span><button class="iconbtn" id="aloneCopy" type="button" aria-label="Copy meeting link"><svg><use href="#i-link"/></svg></button></div>
+      <button class="btn btn--primary" id="aloneShare" type="button">Share invite</button>
+    </div>
     <div class="reactions" id="reactions" aria-hidden="true"></div>
     <nav class="dock" aria-label="Call controls">
       <button class="ctl" id="mic" title="Microphone (Ctrl+D)" aria-label="Microphone" aria-pressed="true"><svg><use href="#i-mic"/></svg></button>
@@ -116,6 +144,7 @@
         <div class="react__menu" id="reactMenu" hidden></div>
       </div>
       <button class="ctl ctl--rec" id="rec" title="Record and take notes" aria-label="Record and take notes" aria-pressed="false" hidden><svg><use href="#i-rec"/></svg></button>
+      <button class="ctl" id="pip" title="Float video (picture in picture)" aria-label="Float video over other apps" hidden><svg><use href="#i-pip"/></svg></button>
       <button class="ctl" id="copy" title="Copy invite link" aria-label="Copy invite link"><svg><use href="#i-link"/></svg></button>
       <button class="ctl" id="panelBtn" title="Chat and people" aria-label="Chat and people" aria-pressed="true"><svg><use href="#i-panel"/></svg><span class="ctl__badge" id="unread" hidden></span></button>
       <span class="dock__sep"></span>

@@ -11,7 +11,7 @@
     if (d.toDateString() === now.toDateString()) return hm(t);
     if (now - d < 6 * 864e5) return d.toLocaleDateString([], { weekday: 'short' });
     return d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
-  const size = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`;
+  const size = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : b > 0 ? `${Math.max(1, Math.round(b / 1e3))} KB` : "0 KB";
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); if (m < 60) return `${Math.max(1, m)} min`; if (m < 1440) return `${Math.round(m / 60)} h`; return when(t); };
   const EXT = { pdf: ['#fdeaf0', '#b4275c'], doc: ['#eaf1ff', '#2a5bd7'], docx: ['#eaf1ff', '#2a5bd7'], xls: ['#e6f6ec', '#1f7a3a'], xlsx: ['#e6f6ec', '#1f7a3a'], csv: ['#e6f6ec', '#1f7a3a'],
     ppt: ['#fff2e5', '#a25410'], pptx: ['#fff2e5', '#a25410'], png: ['#f1edfd', '#5b34d0'], jpg: ['#f1edfd', '#5b34d0'], jpeg: ['#f1edfd', '#5b34d0'], mp4: ['#e3f6f3', '#0b5f58'], zip: ['#f1f1f5', '#4b5060'] };
@@ -125,7 +125,7 @@
   function renderStorage(s) {
     if (!s) return;
     $('sStore').textContent = size(s.used || 0);
-    $('sStoreN').textContent = s.company ? `used · ${size(s.personal || 0)} yours, ${size(s.company)} in company folders` : s.total ? `of ${size(s.total)}` : 'used';
+    $('sStoreN').textContent = s.company ? `used · ${size(s.personal || 0)} yours · ${size(s.company)} company` : s.total ? `of ${size(s.total)}` : 'used';
     $('sStoreN').title = s.total ? `Your own space: ${size(s.personal || 0)} of ${size(s.total)}` : '';
     if (s.total) requestAnimationFrame(() => { $('sStoreBar').style.width = `${Math.min(100, ((s.personal ?? s.used) / s.total) * 100).toFixed(1)}%`; });
   }

@@ -324,7 +324,8 @@ app.get('/api/w/mail/message/:id/view', async (req, res) => {           // the e
   try {
     const m = await W.message(req.s.tokens.access_token, req.params.id);
     const imgs = 'https: data: cid:';   // pictures always shown (local choice on this server)
-    const css = '<style>html{font:14px/1.55 Inter,system-ui,sans-serif;color:#1d2030;background:#fff;word-wrap:break-word}body{margin:0;padding:4px 2px}img{max-width:100%;height:auto}pre{white-space:pre-wrap}a{color:#5b34d0}blockquote{margin:0 0 0 6px;padding-left:10px;border-left:3px solid #ddd;color:#555}</style>';
+    const dark = req.query.dark === '1', big = req.query.m === '1';   // the phone app asks for its theme and a phone-size font
+    const css = `<style>html{font:${big ? 16 : 14}px/1.55 Inter,system-ui,sans-serif;color:${dark ? '#e7e7ea' : '#1d2030'};background:${dark ? '#121212' : '#fff'};word-wrap:break-word;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}body{margin:0;padding:4px 2px}img{max-width:100%;height:auto}table{max-width:100%!important}pre{white-space:pre-wrap}a{color:${dark ? '#b9a5ff' : '#5b34d0'}}blockquote{margin:0 0 0 6px;padding-left:10px;border-left:3px solid ${dark ? '#444' : '#ddd'};color:${dark ? '#aaa' : '#555'}}${dark ? 'body>*{color-scheme:dark}' : ''}</style>`;
     // the workspace Mail app replaces pictures with a 'blocked' placeholder and keeps the real address in data-original-src
     // (often wrapped in its own /apps/mail/proxy?...&src=URL); put the real picture back (local choice: always show pictures)
     const unblock = (h) => h.replace(/<img\b[^>]*>/gi, (tag) => {
@@ -356,7 +357,17 @@ app.get('/api/w/mail/labels', W_((t) => W.labels(t)));
 app.get('/api/w/mail/ooo', W_((t) => W.ooo(t)));
 // bring old email from Gmail / Yahoo / Zoho / GoDaddy / iCloud / IMAP (importer service)
 const importLimit = new Map();
-app.get('/api/w/import', async (req, res) => res.set('Cache-Control', 'no-store').json({ ...(await Importer.status(req.s.user.email)), providers: Importer.providers() }));
+// when an import finishes, refresh the folder list once so the imported folders show right away
+const importSynced = new Map();
+app.get('/api/w/import', async (req, res) => {
+  const st = await Importer.status(req.s.user.email);
+  const k = `${req.s.user.email}:${st.finished}`;
+  if (st.state === 'done' && st.finished && !importSynced.has(k)) {
+    importSynced.set(k, 1); if (importSynced.size > 5000) importSynced.clear();
+    await W.boxes(req.s.tokens.access_token, { force: true }).catch((e) => console.warn('import sync', e.message));
+  }
+  res.set('Cache-Control', 'no-store').json({ ...st, providers: Importer.providers() });
+});
 app.post('/api/w/import', jsonBody, async (req, res) => {
   const k = req.s.user.email, now = Date.now(), hits = (importLimit.get(k) || []).filter((x) => now - x < 15 * 60e3);
   if (hits.length >= 8) return res.status(429).json({ error: 'Too many tries. Wait 15 minutes and try again.' });
