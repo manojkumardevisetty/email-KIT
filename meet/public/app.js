@@ -37,7 +37,7 @@
   const initials = (n) => (n || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const svgUse = (id) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', `#${id}`); s.appendChild(u); return s; };
-  const show = (id) => { ['start', 'lobby', 'call', 'ended'].forEach((x) => ($(x).hidden = x !== id)); document.body.classList.toggle('incall', id === 'call'); };
+  const show = (id) => { ['start', 'lobby', 'call', 'ended'].forEach((x) => ($(x).hidden = x !== id)); document.body.classList.toggle('incall', id === 'call'); try { window.ReactNativeWebView?.postMessage(JSON.stringify({ type: 'view', view: id })); } catch {} };
   // short sounds: someone joins, someone leaves, you are in, the meeting ended
   let actx = null;
   const chime = (kind) => {

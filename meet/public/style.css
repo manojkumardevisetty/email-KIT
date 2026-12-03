@@ -310,3 +310,8 @@ body.mini #grid .tile.is-main .tile__name{font-size:11px;padding:2px 6px;left:6p
 @keyframes knockIn{from{opacity:0;transform:translate(-50%,-10px)}}
 @media (max-width:640px){.knock{top:calc(env(safe-area-inset-top,0px) + 54px);grid-template-columns:auto 1fr}.knock__b{grid-column:1/-1}.knock__b .btn{flex:1}}
 body.mini .knock{display:none!important}
+
+/* phones: the page never rubber-bands or slides around; only the side panels scroll */
+html,body{overscroll-behavior:none}
+body.incall{position:fixed;inset:0;overflow:hidden;touch-action:manipulation}
+@media (max-width:640px){html,body{overflow-x:hidden}}
