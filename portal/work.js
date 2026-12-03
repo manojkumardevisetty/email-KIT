@@ -38,8 +38,9 @@ export async function boxes(t) {
   return { connected: true, accountId: id, email: a.emailAddress, name: a.name, delimiter: delim, boxes: list };
 }
 const who = (a) => (a || []).map((x) => ({ name: x.label || x.email, email: x.email || '' }));
-// Mail returns tags as an object keyed by IMAP label ({"$label1": {...}}), or [] when there are none
-const tagsOf = (m) => Object.values(m.tags || {}).filter((x) => x && x.imapLabel && x.imapLabel !== '$important').map((x) => ({ label: x.imapLabel, name: x.displayName || x.imapLabel, color: x.color || '' }));
+// Mail returns tags as an object keyed by IMAP label ({"$label1": {...}}), or [] when there are none; it also tags every
+// email $hasattachment / $hasnoattachment itself (not labels)
+const tagsOf = (m) => Object.values(m.tags || {}).filter((x) => x && x.imapLabel && !/^\$(important|has(no)?attachment)$/i.test(x.imapLabel)).map((x) => ({ label: x.imapLabel, name: x.displayName || x.imapLabel, color: x.color || '' }));
 const slim = (m) => ({ tags: tagsOf(m), id: m.databaseId ?? m.id, subject: m.subject || '(no subject)', from: who(m.from)[0] || { name: 'Unknown', email: '' },
   to: who(m.to), date: (m.dateInt || 0) * 1000, unread: !m.flags?.seen, flagged: !!m.flags?.flagged, important: !!m.flags?.important,
   answered: !!m.flags?.answered, attachments: !!m.flags?.hasAttachments, preview: String(m.previewText || m.summary || '').slice(0, 180), thread: m.threadRootId || '' });
@@ -105,7 +106,9 @@ export async function renameBox(t, id, name) {
   return { ok: true };
 }
 export async function deleteBox(t, id) {
-  const { x } = await ownBox(t, id);
+  const { b, x } = await ownBox(t, id);
+  // the mail server refuses to delete a folder that still has folders inside (Mail then answers 500)
+  if (b.boxes.some((y) => y.path.startsWith(`${x.path}${b.delimiter}`))) throw bad(`Delete or move the folders inside "${x.name}" first`);
   await nc(t, `/apps/mail/api/mailboxes/${enc(x.id)}`, { method: 'DELETE' });
   return { ok: true };
 }
@@ -114,6 +117,13 @@ const DEFAULT_LABELS = [['$label1', 'Important', '#e8475d'], ['$label2', 'Work',
 export async function labels(t) {
   let list = null;
   try { const d = await j(await nc(t, '/apps/mail/api/tags')); const arr = Array.isArray(d) ? d : d?.tags; if (Array.isArray(arr)) list = arr; } catch {}
+  if (!list) {   // Mail 5.x has no GET /api/tags: its page carries them as initial state (base64 JSON)
+    try {
+      const html = await (await nc(t, '/apps/mail/', { headers: { Accept: 'text/html' } })).text();
+      const m = /id="initial-state-mail-tags" value="([^"]+)"/.exec(html);
+      if (m) list = JSON.parse(Buffer.from(m[1], 'base64').toString('utf8')).filter((x) => !/^\$has(no)?attachment$/i.test(x?.imapLabel || ''));
+    } catch {}
+  }
   const out = new Map(DEFAULT_LABELS.map(([label, name, color]) => [label, { label, name, color }]));
   for (const x of list || []) if (x?.imapLabel) out.set(x.imapLabel, { label: x.imapLabel, name: x.displayName || x.imapLabel, color: x.color || out.get(x.imapLabel)?.color || '#64748b' });
   return [...out.values()];
