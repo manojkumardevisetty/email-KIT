@@ -200,7 +200,9 @@
   const BG = (() => { try { return JSON.parse(store.get('gh-meet-bg') || '{}'); } catch { return {}; } })();
   S.bg = { mode: BG.mode || 'none', id: BG.id || 'none', image: BG.image || '' };
   S.proc = null; S.previewTrack = null;
-  const fxOk = () => !!(window.GHEffects && window.GHEffects.supported());
+  // iPhone/iPad (Safari and in-app browsers): the person mask comes out misaligned, so effects stay off there for now
+  const IOS_WEBKIT = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const fxOk = () => !IOS_WEBKIT && !!(window.GHEffects && window.GHEffects.supported());
   // background effect failed on this device: say so on screen (it used to fail silently) and log it on the server
   const fxFail = (where, e) => {
     console.warn('background', where, e);
@@ -255,7 +257,7 @@
     if (opt.mode === 'image' && !opt.image && opt.make) opt.image = opt.make();
     S.bg = { mode: opt.mode, id: opt.id, image: opt.mode === 'image' ? opt.image : '' };
     if (save) store.set('gh-meet-bg', JSON.stringify(S.bg.id === 'upload' || S.bg.mode !== 'image' ? S.bg : { ...S.bg, image: '' }));
-    if (opt.mode !== 'none' && !fxOk()) { toast('Background effects are not supported in this browser'); return; }
+    if (opt.mode !== 'none' && !fxOk()) { toast(IOS_WEBKIT ? 'Background effects are not available on iPhone and iPad yet. They work on a computer and on Android.' : 'Background effects are not supported in this browser'); return; }
     try {
       if (S.room) {
         const pub = S.room.localParticipant.getTrackPublication(LK.Track.Source.Camera), track = pub && pub.track;
@@ -278,7 +280,7 @@
       if (o.mode === 'image') { if (!o.image && o.make) o.image = o.make(); b.style.backgroundImage = `url("${o.image}")`; }
       b.onclick = () => applyBg(o); g.append(b);
     }
-    $('bgNote').textContent = fxOk() ? 'Only your camera picture changes. The effect runs on this device.' : 'This browser cannot change the background. Try Chrome, Edge or the Workspace app.';
+    $('bgNote').textContent = fxOk() ? 'Only your camera picture changes. The effect runs on this device.' : (IOS_WEBKIT ? 'Background effects are not available on iPhone and iPad yet. They work on a computer and on Android.' : 'This browser cannot change the background. Try Chrome or Edge on a computer.');
     markBg(); $('bgSheet').hidden = false; $('bgClose').focus();
   }
   $('pBg').onclick = openBg; $('bg').onclick = openBg;
