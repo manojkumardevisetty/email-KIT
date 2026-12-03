@@ -59,7 +59,17 @@ async function sweepRecordings() {
     for (const f of names.filter((x) => x === n || x.startsWith(`${n}.`) || x.startsWith(`${base}.`))) await unlink(`/recordings/${f}`).catch(() => {});
     gone++;
   }
-  if (gone) console.log(`recordings: deleted ${gone} older than ${KEEP_DAYS} days`);
+  // leftovers with no video (failed or cancelled recordings): transcripts, captions, notes, metadata
+  let left; try { left = await readdir('/recordings'); } catch { left = []; }
+  const videos = new Set(left.filter((x) => x.endsWith('.mp4')).map((x) => x.replace(/\.mp4$/, '')));
+  let orphans = 0;
+  for (const f of left.filter((x) => !x.endsWith('.mp4') && /^[\w.-]+$/.test(x))) {
+    const base = f.replace(/\.mp4\..*$/, '').replace(/\.(json|txt|vtt|summary\.md|done|md)$/, '');
+    if (videos.has(base)) continue;
+    const st = await stat(`/recordings/${f}`).catch(() => null); if (!st || !st.isFile() || st.mtimeMs > cutoff) continue;
+    await unlink(`/recordings/${f}`).catch(() => {}); orphans++;
+  }
+  if (gone || orphans) console.log(`recordings: deleted ${gone} older than ${KEEP_DAYS} days${orphans ? `, ${orphans} leftover file(s) with no video` : ''}`);
 }
 sweepRecordings(); setInterval(sweepRecordings, 3600e3).unref?.();
 
