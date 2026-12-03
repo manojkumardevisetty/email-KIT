@@ -26,7 +26,7 @@ const PAGES = {
 <h2>4. Sharing</h2>
 <p>Your content is visible to the people you send it to or share it with, and to your company admins as your company allows. We use infrastructure providers (data centres, email delivery) bound by confidentiality and data protection terms. We disclose data to authorities only when the law requires it.</p>
 <h2>5. Security and storage</h2>
-<p>All connections use TLS. Sign-in tokens are encrypted at rest. Passwords are never stored in the apps. Data is kept while your account is active; after deletion it is removed from live systems within 30 days and from backups within 90 days.</p>
+<p>All connections use TLS. Sign-in tokens are encrypted at rest. Passwords are never stored in the apps. Data is kept while your account is active; after deletion it is removed from live systems within 30 days and from backups within 90 days. Meeting recordings, transcripts and summaries are deleted automatically 30 days after the meeting and cannot be restored. A participant can create a public link to a recording; anyone with that link can watch and download it until the participant turns the link off or the recording is deleted.</p>
 <h2>6. Your rights</h2>
 <p>You can ask for access, correction, export or deletion of your data, and object to processing. In the app: Settings → Delete account. Or email <a href="mailto:${CONTACT}">${CONTACT}</a>. If your account belongs to your company, we work with your company admin to complete the request.</p>
 <h2>7. Children</h2>
