@@ -126,9 +126,12 @@
         try {
           if (want.mode === 'image' && !want.image && want.make) want.image = want.make();
           const lt = new LK.LocalVideoTrack(v, undefined, true); S.previewTrack = lt;
-          await lt.setProcessor(await ensureProc(want));
-          if (S.previewTrack === lt && lt.processor?.processedTrack) $('preview').srcObject = new MediaStream([lt.processor.processedTrack]);
-        } catch (e) { console.warn('preview background', e); }
+          await within(lt.setProcessor(await within(ensureProc(want))));
+          if (S.previewTrack === lt) {
+            if (!lt.processor?.processedTrack) throw new Error('no processed track');
+            const pv = $('preview'); pv.srcObject = new MediaStream([lt.processor.processedTrack]); pv.play?.().catch(() => {});   // iPhone: a new srcObject needs play()
+          }
+        } catch (e) { fxFail('preview', e); }
       })();
     }
     $('previewOff').hidden = !!v;
@@ -193,6 +196,13 @@
   S.bg = { mode: BG.mode || 'none', id: BG.id || 'none', image: BG.image || '' };
   S.proc = null; S.previewTrack = null;
   const fxOk = () => !!(window.GHEffects && window.GHEffects.supported());
+  // background effect failed on this device: say so on screen (it used to fail silently) and log it on the server
+  const fxFail = (where, e) => {
+    console.warn('background', where, e); toast('This background could not start on this device');
+    try { fetch('/api/clientlog', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ where, msg: String(e?.stack || e?.message || e).slice(0, 400) }) }); } catch {}
+  };
+  // a processor that never starts (no error, no picture) counts as failed after 12 s
+  const within = (p, ms = 12000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`timed out after ${ms / 1000}s`)), ms))]);
   function paintBg(draw) { const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const x = c.getContext('2d'); draw(x, c); return c.toDataURL('image/jpeg', 0.88); }
   const grad = (x, stops, x0 = 0, y0 = 0, x1 = 1280, y1 = 720) => { const g = x.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, col]) => g.addColorStop(o, col)); return g; };
   function presets() {
@@ -235,9 +245,9 @@
     try {
       if (S.room) {
         const pub = S.room.localParticipant.getTrackPublication(LK.Track.Source.Camera), track = pub && pub.track;
-        if (track) { if (opt.mode === 'none') { if (track.getProcessor && track.getProcessor()) await track.stopProcessor(); } else { const p = await ensureProc(opt); if (track.getProcessor?.() !== p) await track.setProcessor(p); } }
+        if (track) { if (opt.mode === 'none') { if (track.getProcessor && track.getProcessor()) await track.stopProcessor(); } else { const p = await within(ensureProc(opt)); if (track.getProcessor?.() !== p) await within(track.setProcessor(p)); } }
       } else paintPreview();
-    } catch (e) { console.warn('background', e); toast('Could not apply the background on this device'); }
+    } catch (e) { fxFail('call', e); }
     markBg();
   }
   function markBg() { document.querySelectorAll('.bgopt').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === S.bg.id))); ['pBg', 'bg'].forEach((id) => $(id) && $(id).setAttribute('aria-pressed', String(S.bg.mode !== 'none'))); }

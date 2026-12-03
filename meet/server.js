@@ -212,6 +212,12 @@ app.post('/api/record/stop', async (req, res) => {
   res.json({ ok: true });
 });
 
+// a device could not run a feature (e.g. background effects on an iPhone): one line in the Meet log, so it can be fixed
+app.post('/api/clientlog', (req, res) => {
+  if (limited(`log:${req.ip}`, 10)) return res.status(429).end();
+  console.warn('client', clean(req.body?.where, 40), '|', clean(req.body?.msg, 400), '|', clean(req.get('user-agent'), 200));
+  res.json({ ok: true });
+});
 app.get('/healthz', (_req, res) => res.send('ok'));
 app.get('/:room', (req, res, next) => (ROOM.test(req.params.room) ? res.sendFile('index.html', { root: 'public' }) : next()));
 
