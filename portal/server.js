@@ -180,6 +180,14 @@ app.get('/m/start', async (req, res) => {
 });
 const mobileTries = new Map();
 setInterval(() => mobileTries.clear(), 60_000).unref();
+// the phone app reports its crashes here (message + stack only, no personal data), so they show in the portal logs
+const appLogHits = new Map();
+app.post('/api/app/log', express.json({ limit: '8kb' }), (req, res) => {
+  const ip = req.ip || ''; const n = (appLogHits.get(ip) || 0) + 1; appLogHits.set(ip, n); if (appLogHits.size > 10000) appLogHits.clear();
+  if (n <= 30) { const b = req.body || {}; console.warn('[app-error]', JSON.stringify({ v: String(b.v || '').slice(0, 40), os: String(b.os || '').slice(0, 20), where: String(b.where || '').slice(0, 80), fatal: !!b.fatal, msg: String(b.msg || '').slice(0, 500), stack: String(b.stack || '').slice(0, 2500) })); }
+  res.status(204).end();
+});
+setInterval(() => appLogHits.clear(), 3600e3).unref();
 app.post('/api/m/token', express.json({ limit: '4kb' }), (req, res) => {
   const ip = req.ip || ''; const n = (mobileTries.get(ip) || 0) + 1; mobileTries.set(ip, n);
   if (n > 20) return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
