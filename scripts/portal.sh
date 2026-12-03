@@ -63,4 +63,6 @@ grep -q '^PORTAL_SESSION_SECRET=..........' .env && ! grep -q '^PORTAL_SESSION_S
 grep -q '^PORTAL_PORT=' .env || setenv PORTAL_PORT 3010
 chmod 600 .env
 docker compose up -d --build --no-deps portal   # --no-deps: never recreate the other services
+# mail admin behind the proxy: real client IPs for scan-bans, Docker bridge gateways never banned
+bash scripts/stalwart-trust.sh
 echo "Workspace home: https://app.${BASE_DOMAIN}  (needs DNS app.${BASE_DOMAIN} -> server, and HTTPS in front: Caddy does it; with nginx proxy to 127.0.0.1:\${PORTAL_PORT:-3010})"

@@ -74,7 +74,7 @@ bash scripts/setup.sh                    # starts everything, sets up sign-in an
 
 ### After setup.sh
 
-5. **Mail certificate.** *(Server that already runs nginx + certbot instead of Caddy: mount `/etc/letsencrypt` read-only into `stalwart` in `docker-compose.override.yml`, use `/etc/letsencrypt/live/<cert-name>/fullchain.pem` and `privkey.pem` below, and add a certbot deploy hook `cd /opt/gh-workspace && docker compose restart stalwart` so renewed certificates are picked up. Keep `docker-compose.override.yml` in `COMPOSE_FILE` when you also use the low-memory file.)*
+5. **Mail certificate.** *(Server that already runs nginx + certbot instead of Caddy: mount `/etc/letsencrypt` read-only into `stalwart` in `docker-compose.override.yml`, use `/etc/letsencrypt/live/<cert-name>/fullchain.pem` and `privkey.pem` below, and add a certbot deploy hook `cd /opt/gh-workspace && docker compose restart stalwart` so renewed certificates are picked up. Keep `docker-compose.override.yml` in `COMPOSE_FILE` when you also use the low-memory file. Proxy the mail host as in `nginx/mail-host.conf.example` (X-Forwarded-For, bot probes answered with 404), and run `bash scripts/stalwart-trust.sh` after `STALWART_ADMIN_PASSWORD` is set — otherwise one bot scan bans the Docker gateway and takes the mail admin down.)*
     Open `https://MAIL_HOST` (admin password: `docker compose logs stalwart | grep -i password`).
    Settings → Server → TLS → Certificates → add `mail`, with
    certificate `%{file:/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/MAIL_HOST/MAIL_HOST.crt}%`

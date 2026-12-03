@@ -97,3 +97,6 @@ cat <<TXT
   Next: README steps 5-8 (mail certificate, DNS records, first company, IP warm-up).
   All passwords are in .env (chmod 600). Keep a copy in your password manager.
 TXT
+
+# Mail admin behind the proxy: real client IPs for scan-bans, Docker bridge gateways never banned
+bash scripts/stalwart-trust.sh || echo "stalwart-trust: run 'bash scripts/stalwart-trust.sh' once STALWART_ADMIN_PASSWORD is in .env"

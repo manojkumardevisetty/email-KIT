@@ -5,6 +5,9 @@
 
 # Mail server admin + JMAP + autoconfig. Its certificate is also reused by Stalwart for SMTP/IMAP (see README step 5).
 {$MAIL_HOST} {
+	# bot probes: answer here, never reach Stalwart (Caddy sends X-Forwarded-For; see scripts/stalwart-trust.sh)
+	@probes path_regexp (?i)(^|/)(wp-[^/]*|wordpress|xmlrpc\.php|\.env|\.git)(/|$)
+	respond @probes 404
 	reverse_proxy stalwart:8080
 }
 
