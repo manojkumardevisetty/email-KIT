@@ -6,7 +6,8 @@ export const enabled = () => !!(env.SUMMARY_API_URL && env.SUMMARY_API_KEY);
 async function chat(system, user, max = 500) {
   const r = await fetch(`${env.SUMMARY_API_URL.replace(/\/$/, '')}/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(45_000),
     headers: { Authorization: `Bearer ${env.SUMMARY_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: env.SUMMARY_MODEL || 'gpt-4o-mini', temperature: 0.2, max_tokens: max, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
+    // newer Claude models reject temperature, so it is only sent to other providers
+    body: JSON.stringify({ model: env.SUMMARY_MODEL || 'gpt-4o-mini', ...(/anthropic\.com/.test(env.SUMMARY_API_URL) ? {} : { temperature: 0.2 }), max_tokens: max, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
   if (!r.ok) throw new Error(`assistant ${r.status}`);
   return (await r.json()).choices?.[0]?.message?.content?.trim() || '';
 }
