@@ -363,3 +363,41 @@ export async function companyLogo(ctx, slug, type, buf) {
   return Brands.publicView(b);
 }
 export { Http };
+
+// ---------- free trial and billing pauses (called by globalhostia.com / billing.js, never by a browser) ----------
+// A new company on a 14-day trial: the company, its plan and its first admin (who gets a temporary password).
+export async function provisionTrial(body) {
+  const domain = clean(body.domain, 253).toLowerCase(), name = clean(body.name, 60) || domain;
+  if (!Brands.DOMAIN.test(domain)) throw bad('Enter the company email domain');
+  if (await Brands.byDomain(domain)) throw new Http(409, 'That domain already has a GlobalHostia Workspace', 'exists');
+  let slug = (clean(body.slug, 41) || name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || domain.split('.')[0];
+  if (!Brands.SLUG.test(slug)) slug = `co-${randomBytes(3).toString('hex')}`;
+  while (await Brands.get(slug)) slug = `${slug.slice(0, 33)}-${randomBytes(2).toString('hex')}`;
+  const tier = Brands.TIERS[body.tier] ? body.tier : 'business', seats = Math.max(3, Math.min(25, Math.floor(+body.seats || 3)));
+  const sys = { isSuper: true, who: 'globalhostia-trial', b: null };
+  const b = await saveCompany(sys, { name, slug, domain, plan: { tier, mailboxes: seats } });
+  b.billing = { state: 'trial', trialEnds: String(body.trialEnds || ''), since: Date.now() };
+  await Brands.save(b);
+  const made = await createUser({ b, who: 'globalhostia-trial', isSuper: true }, { first: body.first, last: body.last, local: body.local || 'admin', domain });
+  b.admins = [made.email]; await Brands.save(b);
+  await audit(b, 'globalhostia-trial', `14-day trial started: ${Brands.TIERS[tier].name}, ${seats} users, admin ${made.email}`);
+  return { slug: b.slug, email: made.email, password: made.password };
+}
+// Unpaid after the trial or a renewal: stop sign-in and mail access for everyone (mail they receive is kept); paying restores it.
+export async function pauseCompany(b, why) {
+  const boxes = (await Promise.all(b.domains.map((d) => accounts(d).catch(() => [])))).flat();
+  const stopped = [];
+  for (const p of boxes) {
+    if (p.suspended) continue;
+    try { await setEnabled({ b, who: 'globalhostia-billing' }, p.email, false); stopped.push(p.email); } catch (e) { console.warn('pause', p.email, e.message); }
+  }
+  b.billing = { ...(b.billing || {}), paused: true, pausedAt: Date.now(), pausedUsers: stopped };
+  await Brands.save(b); await audit(b, 'globalhostia-billing', `workspace paused: ${why}`);
+}
+export async function resumeCompany(b) {
+  for (const email of b.billing?.pausedUsers || []) {
+    try { await setEnabled({ b, who: 'globalhostia-billing' }, email, true); } catch (e) { console.warn('resume', email, e.message); }
+  }
+  b.billing = { ...(b.billing || {}), paused: false, pausedUsers: [], resumedAt: Date.now() };
+  await Brands.save(b); await audit(b, 'globalhostia-billing', 'workspace restored after payment');
+}
