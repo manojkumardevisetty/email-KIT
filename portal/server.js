@@ -237,6 +237,8 @@ app.get('/brand/for', async (req, res) => {             // ?domain=acme.ae or ?h
   res.set('Cache-Control', 'public, max-age=300').json(Brands.publicView(b, APP_URL) || {});
 });
 
+// Meet asks for a host ticket with credentials: answer with CORS even when not signed in (401), so the browser stays quiet
+app.use('/api/w/meet/ticket', (req, res, next) => { const o = `https://meet.${BASE}`; if (req.get('origin') === o) res.set({ 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin' }); next(); });
 // everything below needs a session
 app.use(async (req, res, next) => {
   if (req.path === '/healthz' || req.path.startsWith('/assets/') || /\.(css|js|svg|png|ico|webmanifest)$/.test(req.path)) return next();
