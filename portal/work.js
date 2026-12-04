@@ -40,12 +40,17 @@ export async function boxes(t, { force = false } = {}) {
   const raw = d?.mailboxes || d || [];
   const delim = raw.find((b) => b.delimiter)?.delimiter || '/';
   // shared inboxes arrive as "Shared Folders/<inbox>/<folder>": show them as "<inbox> · <folder>"
-  const nameOf = (b) => { const p = String(b.name).split(b.delimiter || delim); return /^shared folders$/i.test(p[0]) && p.length > 2 ? `${p[1]} · ${p.slice(2).join(' / ')}` : b.displayName || p.pop(); };
+  const nameOf = (b) => { const p = String(b.name).split(b.delimiter || delim); if (!/^shared folders$/i.test(p[0]) || p.length < 3) return b.displayName || p.pop();
+    const sub = p.slice(2).join(' / '); return `${p[1].split('@')[0]} · ${/^inbox$/i.test(sub) ? 'Inbox' : sub}`; };
+  // the "Shared Folders" and "Shared Folders/<address>" levels only hold the real folders: not listed
+  raw.splice(0, raw.length, ...raw.filter((b) => { const p = String(b.name).split(b.delimiter || delim); return !(/^shared folders$/i.test(p[0]) && p.length < 3); }));
   const list = raw.map((b) => ({ id: b.databaseId ?? b.id, name: nameOf(b), path: b.name, shared: /^shared folders/i.test(String(b.name)),
     role: b.specialRole || (/^inbox$/i.test(b.name) ? 'inbox' : ''), unread: Number(b.unread || 0), total: Number(b.total || 0),
     depth: Math.max(0, String(b.name).split(b.delimiter || delim).length - 1) }));
   list.sort((x, y) => (ROLE_ORDER.indexOf(x.role) + 1 || 99) - (ROLE_ORDER.indexOf(y.role) + 1 || 99) || x.name.localeCompare(y.name));
-  return { connected: true, accountId: id, email: a.emailAddress, name: a.name, delimiter: delim, boxes: list };
+  // shared inboxes the person may send as (the mail server lets group members send from the group address)
+  const sendAs = [...new Set(list.filter((b) => b.shared).map((b) => String(b.path).split(delim)[1] || '').filter((x) => EMAIL.test(x)).map((x) => x.toLowerCase()))];
+  return { connected: true, accountId: id, email: a.emailAddress, name: a.name, delimiter: delim, boxes: list, sendAs };
 }
 const who = (a) => (a || []).map((x) => ({ name: x.label || x.email, email: x.email || '' }));
 // Mail returns tags as an object keyed by IMAP label ({"$label1": {...}}), or [] when there are none; it also tags every
@@ -231,6 +236,12 @@ export async function send(t, body) {
     .filter((x) => /^\d+$/.test(String(x?.id))).map((x) => ({ id: Number(x.id), type: 'local', fileName: clean(x.name, 200) }));
   if (!text.trim() && !attachments.length) throw bad('Write a message or attach a file');
   const sendAt = Number(body.sendAt) > Date.now() + 60_000 ? Math.floor(Number(body.sendAt) / 1000) : null;
+  const from = clean(body.from, 254).toLowerCase().trim();
+  if (from && from !== String(a.emailAddress || '').toLowerCase()) {
+    if (attachments.length) throw bad('Attachments from a shared inbox are not supported yet. Send without them, or from your own address.');
+    if (sendAt) throw bad('Send later is not available from a shared inbox yet.');
+    return sendAsShared(t, from, { to, cc, bcc, subject, html, text, inReplyTo: clean(body.inReplyTo, 500) });
+  }
   const ob = await j(await nc(t, '/apps/mail/api/outbox', json('POST', { accountId: a.accountId ?? a.id, subject, bodyPlain: text, bodyHtml: html, editorBody: html,
     isHtml: true, smimeSign: false, smimeEncrypt: false, to, cc, bcc, attachments, inReplyToMessageId: clean(body.inReplyTo, 500) || null, sendAt, requestMdn: false, isPgpMime: false })));
   const oid = ob?.data?.id ?? ob?.id;
@@ -488,7 +499,7 @@ export async function openRoom(t, body) {
 function unfold(t) { return String(t || '').replace(/\r\n/g, '\n').replace(/\n[ \t]/g, ''); }
 export async function importCalendar(t, user, text) {
   const src = unfold(text); if (!/BEGIN:VCALENDAR/.test(src)) throw bad('That file is not a calendar (.ics)');
-  const head = (src.match(/BEGIN:VCALENDAR[\s\S]*?(?=BEGIN:VEVENT)/) || [''])[0].replace(/X-WR-[^\n]*\n/g, '');
+  const head = (src.match(/BEGIN:VCALENDAR[\s\S]*?(?=BEGIN:VEVENT)/) || [''])[0].replace(/BEGIN:VTIMEZONE[\s\S]*?END:VTIMEZONE\n?/g, '').replace(/X-WR-[^\n]*\n/g, '');
   const tz = (src.match(/BEGIN:VTIMEZONE[\s\S]*?END:VTIMEZONE\n?/g) || []).join('');
   const events = src.match(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g) || [];
   if (!events.length) throw bad('No events found in that file');
@@ -536,4 +547,38 @@ export async function sortLearn(t, body) {
   const p = await sortLoad(me); p.senders = { ...(p.senders || {}), [sender]: cat };
   const keys = Object.keys(p.senders); if (keys.length > 2000) for (const k of keys.slice(0, keys.length - 2000)) delete p.senders[k];
   await sortSave(me, p); return { ok: true };
+}
+
+// ================= SEND FROM A SHARED INBOX =================
+// Nextcloud Mail removes any alias it did not provision, so mail from a shared inbox goes straight to the mail server:
+// submitted as the person (master login "<person>%<master>"), where the mail server only accepts a From the person may
+// use (a group they are in), then a copy is saved in the shared inbox's Sent folder so the whole team sees the reply.
+const MASTER = { user: process.env.STALWART_MASTER_USER || 'mailmaster', pass: process.env.STALWART_MASTER_PASSWORD || '' };
+const MAILHOST = process.env.MAIL_INTERNAL_HOST || 'stalwart';
+async function sendAsShared(t, from, m) {
+  if (!MASTER.pass) throw new Http(503, 'Sending from a shared inbox is not set up (STALWART_MASTER_PASSWORD)');
+  const me = tokenEmail(t); if (!me) throw new Http(401, 'Sign in again');
+  const { default: nodemailer } = await import('nodemailer');
+  const { default: MailComposer } = await import('nodemailer/lib/mail-composer/index.js');
+  const list = (a) => a.map((x) => (typeof x === 'string' ? x : x.label && x.label !== x.email ? { name: x.label, address: x.email } : x.email));
+  const msg = { from, to: list(m.to), cc: list(m.cc), bcc: list(m.bcc), subject: m.subject, text: m.text, html: m.html, headers: { 'X-GH-Sent-By': me } };
+  if (m.inReplyTo) { msg.inReplyTo = m.inReplyTo; msg.references = m.inReplyTo; }
+  const auth = { user: `${me}%${MASTER.user}`, pass: MASTER.pass };
+  const tx = nodemailer.createTransport({ host: MAILHOST, port: 587, secure: false, requireTLS: true, auth, tls: { rejectUnauthorized: false } });
+  try { await tx.sendMail(msg); }
+  catch (e) { throw new Http(/5\d\d/.test(String(e.responseCode)) ? 403 : 502, /5\d\d/.test(String(e.responseCode)) ? `You are not allowed to send from ${from}` : 'The mail server did not accept the message. Try again.'); }
+  // the team's copy (best effort)
+  try {
+    const raw = await new MailComposer({ ...msg, bcc: undefined }).compile().build();
+    const { ImapFlow } = await import('imapflow');
+    const im = new ImapFlow({ host: MAILHOST, port: 993, secure: true, tls: { rejectUnauthorized: false }, auth, logger: false });
+    await im.connect();
+    try {
+      const boxes = await im.list();
+      const sent = boxes.find((b) => b.path.toLowerCase() === `shared folders/${from}/sent`) || boxes.find((b) => b.path.toLowerCase() === `shared folders/${from}/sent items`);
+      const path = sent?.path || boxes.find((b) => b.specialUse === '\\Sent')?.path || 'Sent';
+      await im.append(path, raw, ['\\Seen']);
+    } finally { await im.logout().catch(() => {}); }
+  } catch (e) { console.warn('shared send copy', e?.message || e); }
+  return { ok: true, scheduled: false, from };
 }

@@ -8,6 +8,8 @@
   },
   "dependencies": {
     "express": "4.21.1",
+    "imapflow": "1.0.171",
+    "nodemailer": "6.9.16",
     "openid-client": "5.7.0"
   }
 }
