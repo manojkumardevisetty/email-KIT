@@ -692,6 +692,9 @@
   S.facing = 'user';
   const touch = window.matchMedia('(pointer: coarse)').matches;
   $('flip').hidden = !touch; $('topFlip').hidden = !touch; $('topFlip').onclick = () => $('flip').click();
+  // top bar on phones: microphone / speaker / noise choices, and (inside the app) shrink the call to a small window
+  $('topAudio').onclick = () => openTab('settings');
+  if (window.ReactNativeWebView) { $('topMin').hidden = false; $('topMin').onclick = () => toApp({ type: 'minimize' }); }
   $('flip').onclick = async () => {
     if (!S.room) return;
     S.facing = S.facing === 'user' ? 'environment' : 'user';

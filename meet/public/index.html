@@ -145,10 +145,14 @@
 <main id="call" class="call" hidden>
   <section class="stage">
     <div class="stage__head">
+      <button class="topbtn topmin" id="topMin" type="button" aria-label="Shrink the meeting" hidden><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
       <span class="chip" id="timer">00:00</span>
       <span class="chip chip--rec" id="recBadge" hidden><span class="dot dot--rec"></span>Recording · assistant taking notes</span>
       <span class="chip" id="count"></span>
-      <button class="topflip" id="topFlip" type="button" aria-label="Switch between front and back camera" hidden><svg><use href="#i-flip"/></svg></button>
+      <span class="topright">
+        <button class="topbtn" id="topAudio" type="button" aria-label="Microphone and speaker"><svg><use href="#i-spk"/></svg></button>
+        <button class="topbtn" id="topFlip" type="button" aria-label="Switch between front and back camera" hidden><svg><use href="#i-flip"/></svg></button>
+      </span>
       <span class="grow"></span>
       <span class="chip"><svg class="ic14"><use href="#i-shield"/></svg>Encrypted</span>
     </div>

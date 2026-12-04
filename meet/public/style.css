@@ -391,7 +391,7 @@ body.inapp .top{padding-right:64px}
 body.inapp .lobby:not([hidden]){top:52px}
 
 /* ===================== phones: Google Meet-style layout (lobby + call) ===================== */
-.lobtop,.preview__name,.joinas,.topflip{display:none}
+.lobtop,.preview__name,.joinas,.topright,.topmin{display:none}
 @media (max-width:640px){
   /* join screen: dark, full screen, top row, centred preview card, Join panel at the bottom */
   body:has(#lobby:not([hidden])) .top{display:none}
@@ -428,8 +428,11 @@ body.inapp .lobby:not([hidden]){top:52px}
   /* in the call: chip top left, flip camera top right, floating pill dock: camera, mic, reactions, more, end */
   .stage__head #timer,.stage__head #recBadge{display:none}
   .stage__head #count{font-size:14px;padding:8px 14px;border-radius:20px}
-  .topflip:not([hidden]){display:grid;place-items:center;position:absolute;right:10px;top:calc(env(safe-area-inset-top) + 2px);width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:#fff;pointer-events:auto}
-  .topflip svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8}
+  .stage__head{display:flex;align-items:center;gap:8px}
+  .topright{display:flex;gap:4px;margin-left:auto;pointer-events:auto}
+  .topbtn:not([hidden]){display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:rgba(20,20,24,.55);color:#fff;pointer-events:auto}
+  .topbtn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .stage__head .grow,.stage__head .chip:has(.ic14){display:none}
   #flip{display:none!important}
   .dock{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 8px);padding:10px;gap:8px;border-radius:30px;background:#1f1f23;justify-content:space-between}
   .dock .ctl{width:auto;flex:1;height:52px;border-radius:26px;background:#2a2a2e}
