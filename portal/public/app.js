@@ -142,10 +142,20 @@
     if (d.plan?.apps) document.querySelectorAll('.rail a, .hello a').forEach((a) => { const k = KEY[a.getAttribute('href')] || (a.dataset.link === 'meet' ? 'meet' : a.dataset.link === 'files' ? 'files' : null);
       if (k && !d.plan.apps.includes(k)) a.remove(); });
     $('lnkAdmin').hidden = !(d.user.role === 'admin' || d.user.role === 'super');
+    trialBar(d.billing, d.user.role !== 'user');
     $('greet').textContent = `${hello}, ${d.user.first || d.user.name}`;
     $('meBtn').textContent = initials(d.user.name); $('meName').textContent = d.user.name; $('meEmail').textContent = d.user.email;
     renderMail(d.mail); renderAgenda(d.events, d.now); renderFiles(d.files); renderStorage(d.storage);
     const ol = $('brief'); ol.replaceChildren(...(d.briefing.length ? d.briefing : ['You are all caught up.']).map((t) => el('li', null, t)));
+  }
+  // free trial / unpaid invoice: the same line as on the other pages (shell.js), above the page
+  function trialBar(b, admin) {
+    document.querySelector('.trialbar')?.remove();
+    if (!b) return;
+    const d = b.daysLeft, txt = b.state === 'trial' ? (d > 0 ? `Free trial: ${d} day${d === 1 ? '' : 's'} left.` : 'Your free trial ends today.') : 'Your workspace invoice is overdue. Pay it to keep everyone signed in.';
+    const bar = el('div', 'trialbar'); bar.append(el('span', null, txt + (admin ? ' Your invoice is in your email; paying it keeps everything as it is.' : ' Your company admin can keep the workspace going.')));
+    if (admin) { const a = el('a', null, 'Plan and billing'); a.href = '/admin#plan'; bar.append(a); }
+    document.querySelector('header.top')?.after(bar);
   }
   function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 3500); }
 

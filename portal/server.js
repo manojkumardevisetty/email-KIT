@@ -271,7 +271,7 @@ app.get('/api/home', async (req, res) => {
   const brand = (await Brands.byEmail(user.email)) || (await Brands.byHost(req.hostname));
   const email = user.email.toLowerCase();
   const role = SUPERS.includes(email) ? 'super' : (brand?.admins || []).includes(email) ? 'admin' : 'user';
-  res.set('Cache-Control', 'no-store').json({ user: { ...user, role }, brand: Brands.publicView(brand, ''), plan: Brands.tierOf(brand), links: LINKS, now, mail, events, files, storage, briefing: briefing({ mail, events, now }) });
+  res.set('Cache-Control', 'no-store').json({ user: { ...user, role }, brand: Brands.publicView(brand, ''), plan: Brands.tierOf(brand), links: LINKS, billing: billingOf(brand), now, mail, events, files, storage, briefing: briefing({ mail, events, now }) });
 });
 function startOfDay(t, tz) {
   const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -293,14 +293,19 @@ function briefing({ mail, events, now }) {
 }
 
 // ---------- who am I (shared by every page) ----------
+// trial / overdue line for the top of every page. Days left counts to the start of trialEnds, so a 14-day trial
+// started today shows 14 (counting to its last second showed 15) and the last day shows "ends today"
+function billingOf(brand) {
+  const bl = brand?.billing;
+  if (bl?.state === 'trial' && bl.trialEnds) return { state: 'trial', trialEnds: bl.trialEnds, daysLeft: Math.max(0, Math.ceil((Date.parse(`${bl.trialEnds}T00:00:00Z`) - Date.now()) / 864e5)) };
+  return bl?.overdue ? { state: 'overdue', due: bl.overdue.due } : null;
+}
 async function me(req) {
   const user = req.s.user, email = String(user.email || '').toLowerCase();
   const brand = (await Brands.byEmail(email)) || (await Brands.byHost(req.hostname));
   const role = SUPERS.includes(email) ? 'super' : (brand?.admins || []).includes(email) ? 'admin' : 'user';
   const plan = Brands.tierOf(brand);
-  const bl = brand?.billing; const billing = bl?.state === 'trial' && bl.trialEnds ? { state: 'trial', trialEnds: bl.trialEnds, daysLeft: Math.max(0, Math.ceil((Date.parse(`${bl.trialEnds}T23:59:59Z`) - Date.now()) / 864e5)) }
-    : bl?.overdue ? { state: 'overdue', due: bl.overdue.due } : null;
-  return { user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: LINKS, billing, assistant: AI.enabled() && plan.features.includes('assistant') };
+  return { user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: LINKS, billing: billingOf(brand), assistant: AI.enabled() && plan.features.includes('assistant') };
 }
 app.get('/api/me', async (req, res) => res.set('Cache-Control', 'no-store').json(await me(req)));
 // mobile: sign out, signed-in devices, account deletion request (App Store / Google Play requirement)
