@@ -321,3 +321,33 @@ body.incall{position:fixed;inset:0;overflow:hidden;touch-action:manipulation}
 .setpane{padding:14px;display:grid;gap:10px}
 .setpane .devices{display:grid;gap:10px;grid-template-columns:1fr}
 .setpane .dev select{width:100%}
+
+/* phones: Google Meet-style dock (mic, camera, flip, hand, more, end) and a "more" sheet with labelled options */
+#moreBtn,#flip{display:none}
+.moresheet{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-end;background:rgba(0,0,0,.45)}
+.moresheet[hidden]{display:none}
+.moresheet__card{width:100%;max-height:80vh;overflow:auto;background:#1f1f23;color:#fff;border-radius:22px 22px 0 0;padding:8px 8px calc(env(safe-area-inset-bottom) + 10px);animation:rise .25s var(--ease) both}
+.moresheet__grab{display:block;width:36px;height:4px;border-radius:2px;background:#5a5a62;margin:4px auto 8px}
+.moresheet button{display:flex;align-items:center;gap:16px;width:100%;min-height:52px;padding:0 14px;border:0;background:transparent;color:#fff;font:500 15px var(--body);text-align:left;border-radius:12px}
+.moresheet button[hidden]{display:none}
+.moresheet button:active{background:#2c2c31}
+.moresheet button svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8}
+.moresheet__n{margin-left:auto;min-width:20px;height:20px;border-radius:10px;background:#8ab4f8;color:#111;font:700 12px/20px var(--body);text-align:center;font-style:normal;padding:0 6px}
+.moresheet__close{justify-content:center;color:#c9c9d1!important;margin-top:4px}
+@media (max-width:640px){
+  #moreBtn,#flip:not([hidden]){display:inline-grid}
+  #hand,.react,#rec,#pip,#panelBtn{display:none!important}
+  .ctl{width:min(52px,13vw);height:min(52px,13vw)}
+  .ctl--end,.ctl--end:hover{width:min(68px,17vw);height:min(52px,13vw);border-radius:26px}
+  .dock{gap:10px}
+  .toast{top:calc(env(safe-area-inset-top) + 44px);bottom:auto;left:16px;right:16px;transform:none;text-align:center}
+  .grid--alone .tile.is-local,.grid--pair .tile.is-local{bottom:calc(env(safe-area-inset-bottom) + 108px)}
+}
+/* inside the phone app: the app draws its own close/shrink button top right, keep the header clear of it */
+body.inapp .top__r{display:none}
+body.inapp .top{padding-right:64px}
+
+.tile.is-local.is-back video{transform:none}
+.moresheet__react{display:flex;justify-content:space-around;padding:6px 8px 10px}
+.moresheet__react[hidden]{display:none}
+.moresheet .moresheet__react button{width:48px;min-height:48px;justify-content:center;padding:0;font-size:26px}

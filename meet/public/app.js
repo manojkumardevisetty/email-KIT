@@ -57,6 +57,7 @@
   const notify = (title, body, tag) => { try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') { const n = new Notification(title, { body, tag, icon: '/logo.svg' }); n.onclick = () => { focus(); n.close(); }; } } catch {} toApp({ type: 'notify', title, body }); };
   const hostOf = (p) => { try { return !!JSON.parse(p.metadata || '{}').host; } catch { return false; } };
   const toApp = (msg) => { try { window.ReactNativeWebView?.postMessage(JSON.stringify(msg)); } catch {} };
+  if (window.ReactNativeWebView) document.body.classList.add('inapp');
   const copyLink = async () => {
     const link = `${location.origin}/${S.code}`;
     try { await navigator.clipboard.writeText(link); toast('Invite link copied'); } catch { toast(link); }
@@ -342,8 +343,8 @@
     const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent));
     const HD = { maxBitrate: 2_500_000, maxFramerate: 30 };
     const room = new LK.Room({ adaptiveStream: { pixelDensity: 'screen' }, dynacast: true,
-      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48000, voiceIsolation: true, ...(S.dev.audioinput ? { deviceId: S.dev.audioinput } : {}) },
-      videoCaptureDefaults: { resolution: { ...P.h720.resolution, frameRate: 30 }, ...(S.dev.videoinput ? { deviceId: S.dev.videoinput } : {}) },
+      audioCaptureDefaults: { ...(window.__ghNoise?.() || { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true }), channelCount: 1, sampleRate: 48000, ...(S.dev.audioinput ? { deviceId: S.dev.audioinput } : {}) },
+      videoCaptureDefaults: { resolution: { ...P.h720.resolution, frameRate: 30 }, ...(S.facing && !S.dev.videoinput && window.matchMedia('(pointer: coarse)').matches ? { facingMode: S.facing } : {}), ...(S.dev.videoinput ? { deviceId: S.dev.videoinput } : {}) },
       publishDefaults: { audioPreset: AP.speech ? { maxBitrate: 64_000 } : undefined, dtx: true, red: true, simulcast: true,
         videoEncoding: HD, videoSimulcastLayers: [P.h180, P.h540 || P.h360], videoCodec: apple ? 'h264' : 'vp9', backupCodec: true,
         screenShareEncoding: (SP.h1080fps15 || SP.h1080fps30).encoding, degradationPreference: 'maintain-resolution' },
@@ -359,7 +360,7 @@
       clearInterval(S.timerT); clearTimeout(S.hostT);
       const byHost = reason === LK.DisconnectReason?.ROOM_DELETED || S.endedByMe;
       try { S.stream?.getTracks().forEach((x) => x.stop()); room.localParticipant.getTrackPublications?.().forEach((pub) => pub.track?.stop()); } catch {}
-      S.room = null; clearTimeout(S.leaveT); chime(byHost ? 'end' : 'leave'); soundBar(false); $('audioSink').replaceChildren(); $('lobbyDevices').appendChild($('devices'));
+      S.room = null; clearTimeout(S.leaveT); clearTimeout(toast.t); $('toast').hidden = true; closeMore(); $('unread2').hidden = true; chime(byHost ? 'end' : 'leave'); soundBar(false); $('audioSink').replaceChildren(); $('lobbyDevices').appendChild($('devices'));
       $('endedTitle').textContent = S.endedByMe ? 'You ended the meeting for everyone' : byHost ? 'The host ended the meeting' : S.leftByMe ? 'You left the meeting' : 'You were disconnected';
       $('endedSub').textContent = byHost ? 'Everyone has left the call. If it was recorded, notes arrive by email shortly.' : 'Thanks for joining.';
       $('rejoin').hidden = byHost; show('ended');
@@ -376,6 +377,11 @@
     room.on(E.TrackUnsubscribed, (track) => { if (track.kind === 'audio') track.detach().forEach((x) => x.remove()); });
     room.on(E.AudioPlaybackStatusChanged, () => soundBar(!room.canPlaybackAudio));
     room.on(E.MediaDevicesChanged, listDevices);
+    room.on(E.LocalTrackUnpublished, () => render());
+    room.on(E.TrackMuted, (pub, p) => {
+      if (p !== room.localParticipant || pub.source !== LK.Track.Source.Camera || $('cam').getAttribute('aria-pressed') !== 'true' || document.hidden) return;
+      setTimeout(() => { if (S.room === room && pub.isMuted && $('cam').getAttribute('aria-pressed') === 'true') pub.track?.restartTrack?.({ facingMode: S.facing }).then(() => pub.unmute?.()).then(render).catch(() => {}); }, 700);
+    });
     room.on(E.RecordingStatusChanged, setRecording);
     room.on(E.DataReceived, onData);
     try { await room.connect(t.url, t.token); }
@@ -428,6 +434,7 @@
       const t = tile(`c-${p.identity}`, p, false); keep.add(t.id);
       const cam = p.getTrackPublication(LK.Track.Source.Camera), v = t.querySelector('video');
       if (cam?.track && !cam.isMuted) { cam.track.attach(v); v.hidden = false; } else v.hidden = true;
+      t.classList.toggle('is-back', me && S.facing === 'environment');
       const nm = t.querySelector('.tile__name'); nm.replaceChildren();
       if (!p.isMicrophoneEnabled) nm.appendChild(svgUse('i-mic'));
       nm.append(me ? 'You' : (p.name || 'Guest'));
@@ -527,7 +534,7 @@
     const box = $('msgs'); box.querySelector('.empty')?.remove();
     const m = el('div', 'msg' + (me ? ' me' : '')); m.append(el('b', null, me ? 'You' : who), el('p', null, text));
     box.appendChild(m); box.scrollTop = box.scrollHeight;
-    if (!me && ($('call').classList.contains('no-side') || S.tab !== 'chat')) { S.unread++; $('unread').hidden = false; }
+    if (!me && ($('call').classList.contains('no-side') || S.tab !== 'chat')) { S.unread++; $('unread').hidden = false; $('unread2').hidden = false; }
   }
   $('chatForm').onsubmit = (e) => {
     e.preventDefault(); const text = $('chatIn').value.trim(); if (!text) return;
@@ -541,6 +548,9 @@
   const EMOJI = ['👍', '👏', '😂', '❤️', '🎉', '🙏'];
   $('reactMenu').replaceChildren(...EMOJI.map((e) => { const b = el('button', null, e); b.type = 'button'; b.setAttribute('aria-label', `React ${e}`);
     b.onclick = () => { send('react', { e }); floatReaction(e, 'You'); closeReact(); }; return b; }));
+  { const row = el('div', 'moresheet__react'); row.replaceChildren(...EMOJI.map((e) => { const b = el('button', null, e); b.type = 'button'; b.setAttribute('aria-label', `React ${e}`);
+      b.onclick = () => { send('react', { e }); floatReaction(e, 'You'); closeMore(); }; return b; })); row.hidden = true; row.id = 'moreReact';
+    document.querySelector('[data-more="react"]').after(row); }
   const closeReact = () => { $('reactMenu').hidden = true; $('reactBtn').setAttribute('aria-expanded', 'false'); };
   $('reactBtn').onclick = (e) => {
     e.stopPropagation(); const m = $('reactMenu');
@@ -580,14 +590,14 @@
   $('copy').onclick = copyLink;
   $('panelBtn').onclick = () => {
     const c = $('call'); c.classList.toggle('no-side'); const open = !c.classList.contains('no-side'); setPressed('panelBtn', open);
-    if (open && S.tab === 'chat') { S.unread = 0; $('unread').hidden = true; }
+    if (open && S.tab === 'chat') { S.unread = 0; $('unread').hidden = true; $('unread2').hidden = true; }
   };
   $('closeSide').onclick = () => { $('call').classList.add('no-side'); setPressed('panelBtn', false); };
   document.querySelectorAll('.tab[data-tab]').forEach((b) => (b.onclick = () => {
     S.tab = b.dataset.tab;
     document.querySelectorAll('.tab[data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
     document.querySelectorAll('.pane').forEach((p) => (p.hidden = p.dataset.pane !== S.tab));
-    if (S.tab === 'chat') { S.unread = 0; $('unread').hidden = true; }
+    if (S.tab === 'chat') { S.unread = 0; $('unread').hidden = true; $('unread2').hidden = true; }
   }));
   const leaveNow = () => {
     clearInterval(S.timerT); clearTimeout(S.hostT); S.leftByMe = true;
@@ -612,6 +622,56 @@
   });
 
   // ---------- route ----------
+  // ---------- phones: "More" sheet (Google Meet style), front/back camera, noise cancellation ----------
+  const closeMore = () => { $('moreSheet').hidden = true; $('moreBtn').setAttribute('aria-expanded', 'false'); $('moreReact').hidden = true; };
+  function openTab(tab) { const c = $('call'); c.classList.remove('no-side'); setPressed('panelBtn', true); document.querySelector(`.tab[data-tab="${tab}"]`)?.click(); }
+  $('moreBtn').onclick = () => {
+    const sh = $('moreSheet');
+    sh.querySelector('[data-more="rec"]').hidden = !S.isHost; $('moreRecT').textContent = S.recording ? 'Stop recording' : 'Record and take notes';
+    sh.querySelector('[data-more="pip"]').hidden = $('pip').hidden;
+    $('moreHandT').textContent = S.hands.get(S.room?.localParticipant.identity) ? 'Lower hand' : 'Raise hand';
+    $('moreUnread').hidden = !S.unread; $('moreUnread').textContent = String(S.unread || '');
+    sh.hidden = false; $('moreBtn').setAttribute('aria-expanded', 'true');
+  };
+  $('moreSheet').onclick = (e) => {
+    if (e.target === $('moreSheet')) return closeMore();
+    const b = e.target.closest('[data-more]'); if (!b) return;
+    const k = b.dataset.more;
+    if (k === 'react') { $('moreReact').hidden = !$('moreReact').hidden; return; }
+    closeMore();
+    if (k === 'chat' || k === 'people' || k === 'settings') openTab(k);
+    else if (k === 'hand') $('hand').click();
+    else if (k === 'rec') $('rec').click();
+    else if (k === 'pip') $('pip').click();
+    else if (k === 'copy') copyLink();
+  };
+  // front / back camera on phones and tablets
+  S.facing = 'user';
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  $('flip').hidden = !touch;
+  $('flip').onclick = async () => {
+    if (!S.room) return;
+    S.facing = S.facing === 'user' ? 'environment' : 'user';
+    const pub = S.room.localParticipant.getTrackPublication(LK.Track.Source.Camera);
+    try {
+      if (pub?.track && !pub.isMuted) await pub.track.restartTrack({ facingMode: S.facing, resolution: LK.VideoPresets.h720.resolution });
+      else { await S.room.localParticipant.setCameraEnabled(true, { facingMode: S.facing }); setPressed('cam', true); }
+      S.dev.videoinput = ''; toast(S.facing === 'user' ? 'Front camera' : 'Back camera', 1500);
+    } catch { S.facing = S.facing === 'user' ? 'environment' : 'user'; toast('Could not switch the camera'); }
+    render();
+  };
+  // noise cancellation: strong = the browser's voice isolation + noise suppression, standard = noise suppression, off = raw (music)
+  const NOISE = { strong: { noiseSuppression: true, echoCancellation: true, autoGainControl: true, voiceIsolation: true },
+    standard: { noiseSuppression: true, echoCancellation: true, autoGainControl: true, voiceIsolation: false },
+    off: { noiseSuppression: false, echoCancellation: true, autoGainControl: false, voiceIsolation: false } };
+  S.noise = NOISE[store.get('gh-noise')] ? store.get('gh-noise') : 'strong';
+  $('dNoise').value = S.noise;
+  $('dNoise').onchange = async (e) => {
+    S.noise = e.target.value; store.set('gh-noise', S.noise);
+    const pub = S.room?.localParticipant.getTrackPublication(LK.Track.Source.Microphone);
+    if (pub?.track) { try { await pub.track.restartTrack({ ...NOISE[S.noise], channelCount: 1, sampleRate: 48000, ...(S.dev.audioinput ? { deviceId: S.dev.audioinput } : {}) }); toast('Noise cancellation updated', 1500); } catch { toast('Could not change noise cancellation on this device'); } }
+  };
+  window.__ghNoise = () => NOISE[S.noise];
   const initial = location.pathname.slice(1).toLowerCase();
   { const h = /[#&]host=([\w-]{10,80})/.exec(location.hash); if (h && ROOM_RE.test(initial)) { store.set(`gh-host-${initial}`, h[1]); history.replaceState(null, '', `/${initial}`); } }
   if (ROOM_RE.test(initial)) openLobby(initial); else show('start');

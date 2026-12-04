@@ -94,6 +94,7 @@ function parseEvents(ics, calName, color, href = '', calHref = '') {
     const get = (k) => { const m = new RegExp(`^${k}((?:;[^:\\n]*)?):(.*)$`, 'm').exec(body); return m ? { params: m[1], value: m[2].trim() } : null; };
     const s = get('DTSTART'), e = get('DTEND');
     if (!s) continue;
+    if (/^STATUS:CANCELLED/mi.test(body)) continue;                 // cancelled meetings disappear from the calendar, home and Meet
     const start = icsDate(s.value, s.params), end = e ? icsDate(e.value, e.params) : null;
     if (!start) continue;
     const text2 = (k) => (get(k)?.value || '').replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1');

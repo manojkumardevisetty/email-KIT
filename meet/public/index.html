@@ -27,6 +27,8 @@
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/></symbol>
   <symbol id="i-bg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="11" r="3"/><path d="M6.5 20a5.5 5.5 0 0 1 11 0M3 9l5-5M3 14 13 4M16 4l5 5"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 14.5A8.5 8.5 0 0 1 9.5 3a.6.6 0 0 0-.8-.7A10 10 0 1 0 21.7 15.3a.6.6 0 0 0-.7-.8Z"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.5-2h5L16 6h1.5A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><path d="M9 12.5a3 3 0 0 1 5.2-2l.8.8M15 14a3 3 0 0 1-5.2 1.5l-.8-.8M15 9.5v2h-2M9 16.5v-2h2"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/></symbol>
   <symbol id="i-pip" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><rect x="12" y="11.5" width="7" height="5.5" rx="1.2" fill="currentColor"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
   <symbol id="i-end" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 9c-3.2 0-6.2.9-8.6 2.6a1.5 1.5 0 0 0-.4 2l1.4 2.2a1.5 1.5 0 0 0 1.9.5l2.6-1.2a1.5 1.5 0 0 0 .8-1.4v-1.5a12 12 0 0 1 4.6 0v1.5c0 .6.3 1.1.8 1.4l2.6 1.2c.7.3 1.5 0 1.9-.5l1.4-2.2c.4-.7.2-1.5-.4-2C18.2 9.9 15.2 9 12 9Z"/></symbol>
@@ -142,6 +144,7 @@
     <nav class="dock" aria-label="Call controls">
       <button class="ctl" id="mic" title="Microphone (Ctrl+D)" aria-label="Microphone" aria-pressed="true"><svg><use href="#i-mic"/></svg></button>
       <button class="ctl" id="cam" title="Camera (Ctrl+E)" aria-label="Camera" aria-pressed="true"><svg><use href="#i-cam"/></svg></button>
+      <button class="ctl" id="flip" title="Switch camera (front / back)" aria-label="Switch between front and back camera" hidden><svg><use href="#i-flip"/></svg></button>
       <button class="ctl" id="share" title="Share screen" aria-label="Share screen" aria-pressed="false"><svg><use href="#i-share"/></svg></button>
       <button class="ctl" id="bg" title="Background: blur or image" aria-label="Background: blur or image"><svg><use href="#i-bg"/></svg></button>
       <button class="ctl" id="hand" title="Raise hand" aria-label="Raise hand" aria-pressed="false"><svg><use href="#i-hand"/></svg></button>
@@ -153,6 +156,7 @@
       <button class="ctl" id="pip" title="Float video (picture in picture)" aria-label="Float video over other apps" hidden><svg><use href="#i-pip"/></svg></button>
       <button class="ctl" id="copy" title="Copy invite link" aria-label="Copy invite link"><svg><use href="#i-link"/></svg></button>
       <button class="ctl" id="panelBtn" title="Chat and people" aria-label="Chat and people" aria-pressed="true"><svg><use href="#i-panel"/></svg><span class="ctl__badge" id="unread" hidden></span></button>
+      <button class="ctl" id="moreBtn" title="More options" aria-label="More options" aria-expanded="false"><svg><use href="#i-more"/></svg><span class="ctl__badge" id="unread2" hidden></span></button>
       <span class="dock__sep"></span>
       <button class="ctl ctl--end" id="leave" title="Leave" aria-label="Leave"><svg><use href="#i-end"/></svg><span>Leave</span></button>
     </nav>
@@ -179,7 +183,10 @@
       <label class="toggle" id="openRow" hidden><input type="checkbox" id="openRoom"> Let people join without waiting</label>
     </div>
     <div class="pane" data-pane="settings" hidden>
-      <div class="setpane" id="setPane"><p class="sub">Microphone, speaker and camera for this call.</p></div>
+      <div class="setpane" id="setPane"><p class="sub">Microphone, speaker and camera for this call.</p>
+        <label class="dev"><svg><use href="#i-shield"/></svg><select id="dNoise" aria-label="Noise cancellation">
+          <option value="strong">Noise cancellation: strong (voice only)</option><option value="standard">Noise cancellation: standard</option><option value="off">Noise cancellation: off (music, studio mic)</option></select></label>
+      </div>
     </div>
     <div class="pane" data-pane="notes" hidden>
       <div class="assistcard">
@@ -191,6 +198,20 @@
   </aside>
   
 </main>
+<div class="moresheet" id="moreSheet" role="dialog" aria-modal="true" aria-label="More options" hidden>
+  <div class="moresheet__card">
+    <span class="moresheet__grab" aria-hidden="true"></span>
+    <button type="button" data-more="chat"><svg><use href="#i-send"/></svg><span>Chat</span><i class="moresheet__n" id="moreUnread" hidden></i></button>
+    <button type="button" data-more="people"><svg><use href="#i-panel"/></svg><span>People</span></button>
+    <button type="button" data-more="hand"><svg><use href="#i-hand"/></svg><span id="moreHandT">Raise hand</span></button>
+    <button type="button" data-more="react"><svg><use href="#i-smile"/></svg><span>Send a reaction</span></button>
+    <button type="button" data-more="rec" hidden><svg><use href="#i-rec"/></svg><span id="moreRecT">Record and take notes</span></button>
+    <button type="button" data-more="pip" hidden><svg><use href="#i-pip"/></svg><span>Float video over other apps</span></button>
+    <button type="button" data-more="settings"><svg><use href="#i-spk"/></svg><span>Microphone, speaker and noise cancellation</span></button>
+    <button type="button" data-more="copy"><svg><use href="#i-link"/></svg><span>Copy meeting link</span></button>
+    <button type="button" class="moresheet__close" data-more="close">Close</button>
+  </div>
+</div>
 <div class="bgsheet" id="bgSheet" role="dialog" aria-modal="true" aria-labelledby="bgTitle" hidden>
   <div class="bgsheet__card">
     <div class="bgsheet__h"><b id="bgTitle">Background</b><button class="iconbtn" id="bgClose" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
