@@ -203,6 +203,21 @@ services:
     cpus: 1
     mem_limit: 512m
 
+  sorter:                               # Gmail-style inbox tabs: moves offers to Promotions, social mail to Social, receipts/codes/alerts to Updates
+    <<: *restart
+    build: ./importer
+    command: ["python3", "-u", "/app/sorter.py"]
+    environment:
+      STALWART_MASTER_USER: "${STALWART_MASTER_USER:-mailmaster}"
+      STALWART_MASTER_PASSWORD: "${STALWART_MASTER_PASSWORD}"
+      STALWART_ADMIN_USER: "${STALWART_ADMIN_USER:-admin}"
+      STALWART_ADMIN_PASSWORD: "${STALWART_ADMIN_PASSWORD}"
+      IMPORT_MAIL_HOST: stalwart
+    volumes: [imports:/imports]         # each person's sorting choices (written by the portal) and progress
+    depends_on: [stalwart]
+    cpus: 0.5
+    mem_limit: 128m
+
   transcriber:                          # recording -> transcript -> AI summary -> email
     <<: *restart
     build: ./transcriber

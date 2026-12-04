@@ -520,3 +520,20 @@ export async function importContacts(t, uid, text) {
   }
   return { ok: true, added, skipped };
 }
+
+// ================= INBOX TABS (the sorter service moves new mail to Promotions / Social / Updates) =================
+const SORT_DIR = `${process.env.IMPORT_DIR || '/imports'}/sorter`;
+const sortFile = (email) => `${SORT_DIR}/${createHash('sha1').update(email).digest('hex')}.json`;
+async function sortLoad(email) { try { return JSON.parse(await readFile(sortFile(email), 'utf8')); } catch { return { senders: {}, domains: {} }; } }
+async function sortSave(email, p) { const { mkdir, writeFile, rename } = await import('node:fs/promises'); await mkdir(SORT_DIR, { recursive: true });
+  const f = sortFile(email); await writeFile(`${f}.tmp`, JSON.stringify(p)); await rename(`${f}.tmp`, f); }
+export async function sortGet(t) { const p = await sortLoad(tokenEmail(t)); return { on: !p.off, rules: Object.keys(p.senders || {}).length }; }
+export async function sortSet(t, body) { const me = tokenEmail(t), p = await sortLoad(me); p.off = !body.on; await sortSave(me, p); return { on: !p.off }; }
+/** The person moved mail from `sender` to a tab (primary | promotions | social | updates): new mail from them goes there too. */
+export async function sortLearn(t, body) {
+  const me = tokenEmail(t), sender = String(body.sender || '').toLowerCase().trim(), cat = String(body.tab || '');
+  if (!EMAIL.test(sender) || !['primary', 'promotions', 'social', 'updates'].includes(cat)) throw bad('Bad sender or tab');
+  const p = await sortLoad(me); p.senders = { ...(p.senders || {}), [sender]: cat };
+  const keys = Object.keys(p.senders); if (keys.length > 2000) for (const k of keys.slice(0, keys.length - 2000)) delete p.senders[k];
+  await sortSave(me, p); return { ok: true };
+}

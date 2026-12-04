@@ -311,3 +311,17 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .impres{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:13.5px}.impres svg{width:18px;height:18px;flex:none;margin-top:1px}
 .impres--failed{background:#fdecea;color:#8a1c1c}[data-theme=dark] .impres--failed{background:#3a1d1d;color:#ffb4ab}
 .imphelp{padding:8px 10px;border-radius:8px;background:var(--field);line-height:1.45}
+
+/* Inbox tabs (Primary / Promotions / Social / Updates) */
+.mtabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line, #e6e8ef); overflow-x: auto; scrollbar-width: none; flex: none; }
+.mtabs::-webkit-scrollbar { display: none; }
+.mtab { display: flex; align-items: center; gap: 6px; padding: 11px 9px 10px; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--dim, #5b6275);
+  font: 600 13.5px/1 inherit; cursor: pointer; white-space: nowrap; border-radius: 8px 8px 0 0; transition: background .15s, color .15s; }
+.mtab svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mtab:hover, .mtab.drop { background: var(--hover, rgba(20, 24, 40, .05)); }
+.mtab.on { color: var(--tabc); border-bottom-color: var(--tabc); }
+.mtab--primary { --tabc: #d93025; } .mtab--promotions { --tabc: #188038; } .mtab--social { --tabc: #1a73e8; } .mtab--updates { --tabc: #e37400; }
+.mtab__n { font: 700 11px/1 inherit; color: #fff; background: var(--tabc); padding: 3px 6px; border-radius: 999px; min-width: 18px; text-align: center; }
+.mtabs { justify-content: space-between; } .mtab { flex: 1 1 auto; justify-content: center; }
+.mtab:not(.on) svg { display: none; }
+@media (max-width: 760px) { .mtab { padding: 10px 6px 9px; font-size: 13px; } }

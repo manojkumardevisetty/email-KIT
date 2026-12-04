@@ -416,6 +416,9 @@ app.post('/api/w/mail/folders', jsonBody, W_((t, r) => W.createBox(t, r.body?.na
 app.post('/api/w/mail/folders/:id/rename', jsonBody, W_((t, r) => W.renameBox(t, r.params.id, r.body?.name)));
 app.delete('/api/w/mail/folders/:id', W_((t, r) => W.deleteBox(t, r.params.id)));
 app.get('/api/w/mail/labels', W_((t) => W.labels(t)));
+app.get('/api/w/mail/sort', W_((t) => W.sortGet(t)));
+app.post('/api/w/mail/sort', jsonBody, W_((t, r) => W.sortSet(t, r.body || {})));
+app.post('/api/w/mail/sort/learn', jsonBody, W_((t, r) => W.sortLearn(t, r.body || {})));
 app.get('/api/w/mail/ooo', W_((t) => W.ooo(t)));
 // bring old email from Gmail / Yahoo / Zoho / GoDaddy / iCloud / IMAP (importer service)
 const importLimit = new Map();

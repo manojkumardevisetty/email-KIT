@@ -16,7 +16,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 python3
  && imapsync --version \
  && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/* \
  && useradd -r -m -d /home/importer -u 1000 importer && mkdir -p /imports && chown 1000 /imports
-COPY worker.py /app/worker.py
+COPY worker.py sorter.py /app/
 USER importer
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["python3", "-u", "/app/worker.py"]

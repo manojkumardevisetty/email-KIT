@@ -17,13 +17,30 @@
   const chips = el('div', 'seg'); const FIL = [['all', 'All'], ['unread', 'Unread'], ['flagged', 'Starred'], ['att', 'Files']];
   for (const [k, l] of FIL) { const b = btn(k === 'all' ? 'on' : '', null, l, () => { S.filter = k; chips.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); renderList(); }); chips.append(b); }
   listHead.append(listTitle, chips, btn('iconbtn', 'refresh', null, () => loadList(), 'Refresh'));
-  const list = el('div', 'scroll'); listCol.append(listHead, list);
+  // Gmail-style tabs over the Inbox: the sorter service files new mail into these folders on the mail server
+  const TABS = [['primary', 'Primary', 'inbox'], ['promotions', 'Promotions', 'tag'], ['social', 'Social', 'people'], ['updates', 'Updates', 'info']];
+  const TAB_RE = /^(promotions|social|updates)$/i;
+  const tabOf = (b) => (b?.role === 'inbox' ? 'primary' : !b?.role && b?.depth === 0 && TAB_RE.test(b.path) ? b.path.toLowerCase() : '');
+  const tabBox = (k) => (k === 'primary' ? S.acc.boxes.find((b) => b.role === 'inbox') : S.acc.boxes.find((b) => !b.role && b.depth === 0 && b.path.toLowerCase() === k));
+  const tabsEl = el('div', 'mtabs');
+  function renderTabs() {
+    const cur = tabOf(S.box), on = cur && !S.label && TABS.slice(1).some(([k]) => tabBox(k));
+    tabsEl.hidden = !on; if (!on) return;
+    tabsEl.replaceChildren(...TABS.map(([k, label, ic]) => { const b = tabBox(k); if (!b) return null;
+      const t = btn('mtab mtab--' + k + (cur === k ? ' on' : ''), ic, label, () => openBox(b));
+      if (b.unread && k !== 'primary') t.append(el('span', 'mtab__n', b.unread > 99 ? '99+' : String(b.unread)));
+      t.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-gh-mail') && cur !== k) { e.preventDefault(); t.classList.add('drop'); } });
+      t.addEventListener('dragleave', () => t.classList.remove('drop'));
+      t.addEventListener('drop', (e) => { e.preventDefault(); t.classList.remove('drop'); const m = S.msgs.find((x) => x.id === Number(e.dataTransfer.getData('text/x-gh-mail'))); if (m) moveTo(m, b); });
+      return t; }).filter(Boolean));
+  }
+  const list = el('div', 'scroll'); listCol.append(listHead, tabsEl, list);
   list.onscroll = () => { if (list.scrollTop + list.clientHeight > list.scrollHeight - 200) loadMore(); };
   emptyRead();
 
   function emptyRead() { read.replaceChildren(el('div', 'empty-big', el('div', null, ico('mail'), el('b', null, 'Pick an email to read'), el('div', 'small', 'Press C to write a new one.')))); wrap.classList.remove('reading'); }
 
-  const userFolders = () => S.acc.boxes.filter((b) => !b.role);
+  const userFolders = () => S.acc.boxes.filter((b) => !b.role && !(b.depth === 0 && /^(promotions|social|updates)$/i.test(b.path)));
   async function reloadBoxes(keepId) { S.acc = await api('/api/w/mail/boxes'); S.box = S.acc.boxes.find((b) => b.id === (keepId ?? S.box?.id)) || S.acc.boxes.find((b) => b.role === 'inbox'); renderSide(); }
   function folderDialog(parent, after) {
     const name = el('input'); name.placeholder = 'e.g. Clients, Quotations, Invoices';
@@ -55,7 +72,7 @@
       bar.append(btn('', null, 'Turn off', async () => { try { S.ooo = await api('/api/w/mail/ooo', { method: 'POST', body: { ...S.ooo, enabled: false } }); toast('Auto-reply is off'); renderSide(); } catch (e) { toast(e.message); } })); side.append(bar); }
     const isSnz = (b) => !b.role && /^snoozed$/i.test(b.path);
     const main = [...S.acc.boxes.filter((b) => b.role), ...S.acc.boxes.filter(isSnz)], other = userFolders().filter((b) => !isSnz(b));
-    const item = (b) => { const a = el('button', 'nav-i' + (S.box?.id === b.id && !S.label ? ' on' : ''), ico(ROLE_ICON[b.role] || (isSnz(b) ? 'clock' : 'folder')), el('span', 'ell', ROLE_NAME[b.role] || b.name));
+    const item = (b) => { const a = el('button', 'nav-i' + ((S.box?.id === b.id || (b.role === 'inbox' && tabOf(S.box))) && !S.label ? ' on' : ''), ico(ROLE_ICON[b.role] || (isSnz(b) ? 'clock' : 'folder')), el('span', 'ell', ROLE_NAME[b.role] || b.name));
       if (!b.role && b.depth) a.style.paddingLeft = `${10 + Math.min(4, b.depth) * 14}px`;
       if (b.unread && b.role !== 'sent' && b.role !== 'trash') a.append(el('span', 'n', b.unread > 999 ? '999+' : b.unread));
       a.onclick = () => { S.label = null; openBox(b); }; dropOn(a, b);
@@ -69,6 +86,7 @@
     for (const l of S.labels) { const a = el('button', 'nav-i' + (S.label === l.label ? ' on' : ''), el('span', 'dot', ''), el('span', 'ell', l.name)); a.querySelector('.dot').style.background = l.color || '#64748b';
       a.onclick = () => { S.label = S.label === l.label ? null : l.label; listTitle.textContent = S.label ? l.name : (ROLE_NAME[S.box.role] || S.box.name); renderSide(); renderList(); }; side.append(a); }
     side.append(el('span', 'grow'), el('div', 'small dim', S.acc.email || ''));
+    renderTabs();
     const inbox = S.acc.boxes.find((b) => b.role === 'inbox');
     if (inbox?.unread && GH.railLinks.mail) { GH.railLinks.mail.querySelector('.badge')?.remove(); GH.railLinks.mail.append(el('span', 'badge', inbox.unread > 99 ? '99+' : inbox.unread)); }
   }
@@ -100,7 +118,7 @@
   }
   const tagChips = (tags) => { const w = el('span', 'tags'); for (const t of tags || []) { const c = el('span', 'tag', t.name); const col = t.color || S.labels.find((x) => x.label === t.label)?.color || '#64748b'; c.style.setProperty('--c', col); w.append(c); } return w; };
   async function openBox(b) {
-    S.box = b; S.label = null; listTitle.textContent = ROLE_NAME[b.role] || b.name; renderSide();
+    S.box = b; S.label = null; listTitle.textContent = tabOf(b) ? 'Inbox' : ROLE_NAME[b.role] || b.name; renderSide(); renderTabs();
     history.replaceState(null, '', `/mail?box=${b.id}`); await loadList();
   }
   async function loadList() {
@@ -227,7 +245,14 @@
   function forward(m) { compose({ subject: /^fwd?:/i.test(m.subject) ? m.subject : `Fwd: ${m.subject}`, text: `\n\n---------- Forwarded message ----------\nFrom: ${m.from.name} <${m.from.email}>\nDate: ${new Date(m.date).toLocaleString()}\nSubject: ${m.subject}\nTo: ${fmt(m.to)}\n\n${m.text}` }); }
   function afterRemove(m) { const i = S.msgs.findIndex((x) => x.id === m.id); S.msgs = S.msgs.filter((x) => x.id !== m.id); const nx = S.msgs[i] || S.msgs[i - 1];
     renderList(); if (nx && innerWidth > 900) openMsg(nx.id); else { S.sel = null; emptyRead(); } }
-  async function moveTo(m, b) { try { await api(`/api/w/mail/message/${m.id}/move`, { method: 'POST', body: { box: b.id } }); toast(`Moved to ${ROLE_NAME[b.role] || b.name}`); afterRemove(m); } catch (e) { toast(e.message); } }
+  async function moveTo(m, b) {
+    const from = tabOf(S.box), to = tabOf(b);
+    try { await api(`/api/w/mail/message/${m.id}/move`, { method: 'POST', body: { box: b.id } }); afterRemove(m);
+      if (from && to && m.from?.email) { // moved between Primary and a tab: new mail from this sender goes there too
+        api('/api/w/mail/sort/learn', { method: 'POST', body: { sender: m.from.email, tab: to } }).catch(() => {});
+        toast(`Moved to ${TABS.find((x) => x[0] === to)[1]}. Future emails from ${m.from.email} go there too.`);
+      } else toast(`Moved to ${ROLE_NAME[b.role] || b.name}`);
+    } catch (e) { toast(e.message); } }
   async function del(m) { try { await api(`/api/w/mail/message/${m.id}`, { method: 'DELETE' }); toast('Deleted'); afterRemove(m); } catch (e) { toast(e.message); } }
   function moveDialog(m) {
     const listEl = el('div', 'form');

@@ -124,6 +124,14 @@
       pick('calendar', '.ics,text/calendar', 'Upload calendar (.ics)', 'Google: calendar.google.com → Settings → Import & export → Export (unzip it). Outlook: File → Save Calendar, or Outlook on the web → Calendar → Share/Publish → ICS link, then download it.'),
       pick('contacts', '.vcf,text/vcard', 'Upload contacts (.vcf)', 'Google: contacts.google.com → Export → vCard. Outlook: People → Manage → Export contacts, then save as vCard. iPhone/Mac: Contacts → File → Export vCard.')));
   })();
+  (async () => { // Inbox tabs: Primary / Promotions / Social / Updates
+    let st; try { st = await api('/api/w/mail/sort'); } catch { return; }
+    const cb = el('input'); cb.type = 'checkbox'; cb.checked = st.on;
+    cb.onchange = async () => { try { st = await api('/api/w/mail/sort', { method: 'POST', body: { on: cb.checked } }); toast(st.on ? 'Inbox tabs are on' : 'Inbox tabs are off: new mail stays in the Inbox'); } catch (e) { cb.checked = !cb.checked; toast(e.message); } };
+    box.firstChild.append(card('inbox', 'Inbox tabs',
+      el('label', 'lrow', cb, el('span', null, 'Sort new mail into Primary, Promotions, Social and Updates')),
+      el('div', 'small dim', `Works in every mail app, phone included. Move an email to another tab and future emails from that sender follow.${st.rules ? ` You have taught it ${st.rules} sender${st.rules === 1 ? '' : 's'}.` : ''}`)));
+  })();
   if (me.user.role !== 'user') { const a = el('a', 'btn btn--pri', ico('people'), 'Open company admin'); a.href = '/admin';
     box.firstChild.append(card('people', 'Company', el('div', 'small dim', 'Add people and mailboxes, shared addresses, logo, DNS and your own web address.'), a)); }
 })();
