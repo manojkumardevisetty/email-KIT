@@ -125,6 +125,14 @@
         el('div', null, `Your company is on the ${me.plan.name} plan. Ask your company admin to upgrade to get ${({ chat: 'Chat', files: 'Files', rec: 'Recordings', meet: 'Meet' })[app] || 'this'}.`)))));
       throw new Error('plan');
     }
+    // free trial / unpaid invoice: one line above the page; admins get the way to pay or upgrade
+    if (me.billing) {
+      const admin = me.user.role !== 'user', d = me.billing.daysLeft;
+      const txt = me.billing.state === 'trial' ? (d > 0 ? `Free trial: ${d} day${d === 1 ? '' : 's'} left.` : 'Your free trial ends today.') : 'Your workspace invoice is overdue. Pay it to keep everyone signed in.';
+      const bar = el('div', 'trialbar', el('span', null, txt, admin ? ' Your invoice is in your email; paying it keeps everything as it is.' : ' Your company admin can keep the workspace going.'));
+      if (admin) { const a = el('a', null, 'Plan and billing'); a.href = '/admin#plan'; bar.append(a); }
+      top.after(bar);
+    }
     meBtn.textContent = initials(me.user.name);
     const mi = (icon, label, href) => { const a = el('a', null, ico(icon), label); a.href = href; a.setAttribute('role', 'menuitem'); return a; };
     menu.append(el('div', 'menu__h', el('b', null, me.user.name), el('span', null, me.user.email)), mi('user', 'Account and password', me.links.account), mi('gear', 'Settings', me.links.settings));

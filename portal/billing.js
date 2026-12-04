@@ -3,6 +3,7 @@
 // paid users, plan and renewal date, keep the company's limits in step with it, and start "more users" / "upgrade" invoices
 // (charged for the rest of the year, same renewal date). Paying the invoice raises the limits on the next look.
 import * as Brands from './brands.js';
+import * as Admin from './admin.js';
 
 const env = process.env;
 const SITE = String(env.GH_SITE_URL || 'https://globalhostia.com').replace(/\/$/, '');
@@ -18,6 +19,27 @@ async function call(b, body) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Http(r.status >= 500 ? 503 : r.status, j.error || 'Billing did not answer. Try again in a minute.', j.code);
   return j;
+}
+
+/** Trial / paid / unpaid: pause sign-in when an invoice is left unpaid past its grace, restore when paid. */
+async function syncState(b, s) {
+  if (!s.found) return;
+  const before = JSON.stringify(b.billing || {});
+  b.billing = { ...(b.billing || {}), state: s.state, trialEnds: s.trialEnds || null, renews: s.renews, overdue: s.overdue || null };
+  if (s.state === 'paused' && !b.billing.paused) await Admin.pauseCompany(b, s.trialEnds ? 'trial ended without payment' : 'invoice unpaid');
+  else if (s.state !== 'paused' && b.billing.paused) await Admin.resumeCompany(b);
+  else if (JSON.stringify(b.billing) !== before) await Brands.save(b);
+}
+/** Every 30 minutes: every company billed through globalhostia.com (trial, renewal, payment). */
+export function startLoop() {
+  const run = async () => {
+    for (const b of await Brands.list().catch(() => [])) {
+      if (!b.billing) continue;
+      try { const s = await call(b, { action: 'status' }); await sync(b, s, 0); await syncState(b, s); cache.delete(b.slug); }
+      catch (e) { if (e.status !== 404) console.warn('billing loop', b.slug, e.message); }
+    }
+  };
+  setTimeout(run, 60_000); setInterval(run, 30 * 60_000);
 }
 
 /** Keep the company's limits in step with what it pays for. Never lowers below the mailboxes already in use. */
@@ -37,7 +59,7 @@ export async function status(ctx, inUse, fresh = false) {
   const b = ctx.b, c = cache.get(b.slug);
   if (!fresh && c && Date.now() - c.at < 60_000) return c.v;
   const s = await call(b, { action: 'status' });
-  await sync(b, s, inUse);
+  await sync(b, s, inUse); await syncState(b, s);
   const v = s.found ? { ...s, plan: b.plan } : { found: false, plan: b.plan };
   cache.set(b.slug, { at: Date.now(), v });
   return v;

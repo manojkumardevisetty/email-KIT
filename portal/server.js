@@ -218,6 +218,11 @@ app.post('/api/link/call', ...linkApi, async (req, res) => {
   try { res.set('Cache-Control', 'no-store').json(await Link.call(String(req.body?.email || ''), String(req.body?.tool || ''), req.body?.args || {}, { oidc, links: LINKS })); }
   catch (e) { if (!e.status) console.error('link call', e); res.status(e.status || 500).json({ error: e.message || 'error', code: e.code || 'error' }); }
 });
+// 14-day trial started on globalhostia.com: create the company and its first admin
+app.post('/api/link/provision', ...linkApi, async (req, res) => {
+  try { res.json(await Admin.provisionTrial(req.body || {})); }
+  catch (e) { if (!e.status) console.error('provision', e); res.status(e.status || 500).json({ error: e.status ? e.message : 'The workspace could not be created.', code: e.code || 'error' }); }
+});
 app.post('/api/link/forget', ...linkApi, async (req, res) => { await Link.dropLink(String(req.body?.email || '')); res.json({ ok: true }); });
 
 app.get('/auth/logout', async (req, res) => {
@@ -293,7 +298,9 @@ async function me(req) {
   const brand = (await Brands.byEmail(email)) || (await Brands.byHost(req.hostname));
   const role = SUPERS.includes(email) ? 'super' : (brand?.admins || []).includes(email) ? 'admin' : 'user';
   const plan = Brands.tierOf(brand);
-  return { user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: LINKS, assistant: AI.enabled() && plan.features.includes('assistant') };
+  const bl = brand?.billing; const billing = bl?.state === 'trial' && bl.trialEnds ? { state: 'trial', trialEnds: bl.trialEnds, daysLeft: Math.max(0, Math.ceil((Date.parse(`${bl.trialEnds}T23:59:59Z`) - Date.now()) / 864e5)) }
+    : bl?.overdue ? { state: 'overdue', due: bl.overdue.due } : null;
+  return { user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: LINKS, billing, assistant: AI.enabled() && plan.features.includes('assistant') };
 }
 app.get('/api/me', async (req, res) => res.set('Cache-Control', 'no-store').json(await me(req)));
 // mobile: sign out, signed-in devices, account deletion request (App Store / Google Play requirement)
@@ -584,5 +591,5 @@ app.get('/admin', (_req, res) => res.sendFile('admin.html', { root: 'public', he
 app.use(express.static('public', { maxAge: '1h', index: false }));
 for (const p of ['mail', 'calendar', 'files', 'recordings', 'people', 'settings', 'chat']) app.get(`/${p}`, (_req, res) => res.sendFile(`${p}.html`, { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 app.get(['/', '/home'], (_req, res) => res.sendFile('index.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
-app.listen(Number(env.PORT || 3000), () => console.log(`Workspace home on ${APP_URL}`));
+app.listen(Number(env.PORT || 3000), () => { console.log(`Workspace home on ${APP_URL}`); Billing.startLoop(); });
 Push.start(oidc);
