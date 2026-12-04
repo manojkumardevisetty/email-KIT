@@ -207,8 +207,9 @@ def send(meta, transcript, vtt, notes, docx_path):
             + f"{BRAND}")
     msg.set_content(body)
     if docx_path and os.path.exists(docx_path):
+        safe_title = re.sub(r"[^\w .-]+", "", title)[:60] or meta.get("room")   # Python 3.11: no backslash inside an f-string expression
         msg.add_attachment(open(docx_path, "rb").read(), maintype="application", subtype="vnd.openxmlformats-officedocument.wordprocessingml.document",
-                           filename=f"Meeting notes - {re.sub(r'[^\w .-]+', '', title)[:60] or meta.get('room')}.docx")
+                           filename=f"Meeting notes - {safe_title}.docx")
     if transcript:
         msg.add_attachment(transcript.encode(), maintype="text", subtype="plain", filename=f"{meta.get('room')}-transcript.txt")
         msg.add_attachment(vtt.encode(), maintype="text", subtype="vtt", filename=f"{meta.get('room')}-captions.vtt")
