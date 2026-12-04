@@ -4,7 +4,7 @@
 import express from 'express';
 import { AccessToken, EgressClient, EncodedFileOutput, EncodedFileType, RoomServiceClient } from 'livekit-server-sdk';
 import { writeFile, stat, readdir, unlink } from 'node:fs/promises';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 
 const { LIVEKIT_URL, LIVEKIT_API_KEY: KEY, LIVEKIT_API_SECRET: SECRET } = process.env;
 const LIVEKIT_HTTP = process.env.LIVEKIT_HTTP || 'http://127.0.0.1:7880';
@@ -20,6 +20,19 @@ async function brandFor(q) {                       // company look from the Home
     return b;
   } catch { return null; }
 }
+// Meetings are for subscribers (owner, 4 Dec 2026): only a signed-in GlobalHostia Workspace user with Meet in their plan
+// can start one. The Home app (portal) proves that with a short-lived ticket signed with MEET_SECRET (same value on both);
+// guests can still join with a link, but they wait until a subscriber has started the meeting and lets them in.
+const MEET_SECRET = process.env.MEET_SECRET || '';
+function ticketOk(t, room) {                       // "<base64url json {r,x}>.<hmac>"
+  if (!MEET_SECRET || typeof t !== 'string' || t.length > 600) return null;
+  const [body, sig] = t.split('.'); if (!body || !sig) return null;
+  const want = createHmac('sha256', MEET_SECRET).update(body).digest('base64url');
+  const a = Buffer.from(sig), b = Buffer.from(want); if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try { const j = JSON.parse(Buffer.from(body, 'base64url').toString()); return j && (j.r === room || j.r === '*') && Number(j.x) > Date.now() ? j : null; } catch { return null; }
+}
+const fromPortal = (req) => { const k = String(req.get('x-meet-secret') || ''); return !!MEET_SECRET && k.length === MEET_SECRET.length && timingSafeEqual(Buffer.from(k), Buffer.from(MEET_SECRET)); };
+if (!MEET_SECRET) console.warn('MEET_SECRET is not set: nobody can start a meeting until it is (same value as the portal)');
 if (!LIVEKIT_URL || !KEY || !SECRET) { console.error('LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET are required'); process.exit(1); }
 
 const egress = new EgressClient(LIVEKIT_HTTP, KEY, SECRET);
@@ -87,11 +100,13 @@ const limited = (ip, max = 30) => {               // simple per-IP limit: max re
 app.get('/api/config', async (req, res) => {
   const room = String(req.query.room || '').toLowerCase();
   const b = (ROOM.test(room) && rooms.get(room)?.brand) || await brandFor({ host: req.hostname });
-  res.json({ brand: b?.name ? `${b.name} Workspace` : BRAND, company: b || null, url: LIVEKIT_URL });
+  res.json({ brand: b?.name ? `${b.name} Workspace` : BRAND, company: b || null, url: LIVEKIT_URL, home: PUBLIC_APP || null });
 });
 
 app.post('/api/room', (req, res) => {              // a fresh, hard-to-guess room name: abc-defg-hij; the creator is the host
   if (limited(req.ip, 20)) return res.status(429).json({ error: 'Too many requests. Try again in a minute.' });
+  // only the Home app (on behalf of a signed-in subscriber) or a valid subscriber ticket may create a meeting
+  if (!fromPortal(req) && !ticketOk(req.body?.ticket, '*')) return res.status(403).json({ error: 'Sign in to your GlobalHostia Workspace to start a meeting.', signIn: true });
   const b = randomBytes(8).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, '');
   const room = `${b.slice(0, 3)}-${b.slice(3, 7)}-${b.slice(7, 10)}`.padEnd(12, 'x');
   const r = roomOf(room); r.hostKey = key();
@@ -108,7 +123,8 @@ app.post('/api/token', async (req, res) => {
   const r = roomOf(room);
   if (email && r.emails.size < 200) r.emails.add(email);
   let hostKey = String(req.body?.hostKey || '');
-  if (!r.hostKey) { r.hostKey = key(); hostKey = r.hostKey; }       // a link nobody has opened yet: the first person hosts
+  // a Workspace subscriber (signed ticket for this room) hosts; anyone else waits until a host has started it and lets them in
+  if (ticketOk(req.body?.ticket, room)) { if (!r.hostKey) r.hostKey = key(); hostKey = r.hostKey; }
   const host = isHost(r, hostKey);
   if (host && email && !r.brand) r.brand = await brandFor({ domain: email.split('@')[1] });
   if (host || r.open) {
@@ -117,7 +133,7 @@ app.post('/api/token', async (req, res) => {
   if (r.waiting.size >= 50) return res.status(429).json({ error: 'The waiting room is full. Try again shortly.' });
   const id = key();
   r.waiting.set(id, { name, email, at: Date.now(), status: 'waiting' });
-  res.json({ waiting: true, id });
+  res.json({ waiting: true, id, noHost: !r.hostKey });
 });
 
 // waiting room: the guest polls, the host lets people in

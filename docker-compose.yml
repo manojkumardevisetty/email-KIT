@@ -151,6 +151,7 @@ services:
       LIVEKIT_HTTP: "${LIVEKIT_HTTP:-http://host.docker.internal:7880}"
       PORTAL_INTERNAL: http://portal:3000          # company name, colour and logo for meetings
       PORTAL_PUBLIC: "https://app.${BASE_DOMAIN}"
+      MEET_SECRET: "${LIVEKIT_API_SECRET}"            # only signed-in subscribers start meetings (same value as the portal)
       RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-30}"   # recordings + transcripts are deleted after this many days
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: [recordings:/recordings]
@@ -167,6 +168,8 @@ services:
       MAIL_HOST: "${MAIL_HOST}"
       NEXTCLOUD_URL: http://nextcloud
       PORTAL_ADMIN_SECRET: "${PORTAL_ADMIN_SECRET}"               # sign-in admin service account (scripts/portal.sh)
+      MEET_SECRET: "${LIVEKIT_API_SECRET}"                       # signs "may host a meeting" tickets for Meet (same value as meet)
+      MEET_INTERNAL: http://meet:3000
       WORKSPACE_LINK_SECRET: "${WORKSPACE_LINK_SECRET}"           # AI connector link with globalhostia.com (same value in the website's env)
       LINK_RETURN_HOSTS: "${LINK_RETURN_HOSTS:-globalhostia.com,www.globalhostia.com}"
       WORKSPACE_TIMEZONE: "${WORKSPACE_TIMEZONE:-UTC}"                # events made without a browser zone (mobile, AI connector)

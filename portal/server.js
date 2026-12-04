@@ -322,6 +322,35 @@ const jsonBody = express.json({ limit: '1mb' });
 // plan check: Mail / Business / Pro decide which apps a company has
 const planOf = async (req) => (req._plan ??= Brands.tierOf(await Brands.byEmail(req.s.user.email)));
 const needs = (f, msg) => async (req, res, next) => (await planOf(req)).features.includes(f) ? next() : res.status(403).json({ error: msg || 'This is not part of your plan. Ask your company admin to upgrade.' });
+// ---------- meetings are for subscribers (4 Dec 2026) ----------
+// A ticket proves to Meet (meet.BASE) that a signed-in user with Meet in their plan wants to host: HMAC with MEET_SECRET,
+// valid 30 minutes, for one room or "*" (create a new one). Meet's page asks for it with the session cookie (same site);
+// the phone app asks with its device token.
+const MEET_SECRET = env.MEET_SECRET || '';
+const MEET_INTERNAL = (env.MEET_INTERNAL || 'http://meet:3000').replace(/\/$/, '');
+const MEET_ORIGIN = `https://meet.${BASE}`;
+const meetTicket = (room) => { const body = Buffer.from(JSON.stringify({ r: room, x: Date.now() + 30 * 60_000 })).toString('base64url');
+  return `${body}.${createHmac('sha256', MEET_SECRET).update(body).digest('base64url')}`; };
+const meetCors = (req, res, next) => { if (req.get('origin') === MEET_ORIGIN) res.set({ 'Access-Control-Allow-Origin': MEET_ORIGIN, 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin' }); next(); };
+app.get('/api/w/meet/ticket', meetCors, async (req, res) => {
+  const room = String(req.query.room || '').toLowerCase();
+  if (room !== '*' && !/^[a-z0-9][a-z0-9-]{2,62}$/.test(room)) return res.status(400).json({ error: 'Bad meeting code' });
+  if (!MEET_SECRET) return res.status(503).json({ error: 'Meetings are not set up yet.' });
+  if (!(await planOf(req)).features.includes('meet')) return res.status(403).json({ error: 'Meetings are part of the Business and Pro plans.' });
+  res.set('Cache-Control', 'no-store').json({ ticket: meetTicket(room) });
+});
+async function newMeeting(req) {
+  if (!MEET_SECRET) { const e = new Error('Meetings are not set up yet.'); e.status = 503; throw e; }
+  if (!(await planOf(req)).features.includes('meet')) { const e = new Error('Meetings are part of the Business and Pro plans. Ask your company admin to upgrade.'); e.status = 403; throw e; }
+  const r = await fetch(`${MEET_INTERNAL}/api/room`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-meet-secret': MEET_SECRET }, body: '{}', signal: AbortSignal.timeout(5000) });
+  const j = await r.json().catch(() => ({})); if (!r.ok || !j.room) { const e = new Error(j.error || 'Could not start a meeting. Try again.'); e.status = 502; throw e; }
+  return { room: j.room, hostKey: j.hostKey, url: `${MEET_ORIGIN}/${j.room}` };
+}
+app.post('/api/w/meet/new', async (req, res) => { try { res.set('Cache-Control', 'no-store').json(await newMeeting(req)); } catch (e) { res.status(e.status || 502).json({ error: e.message }); } });
+app.get('/meet/new', async (req, res) => {           // "New meeting" on meet.BASE sends people here; signed-in subscribers go straight into their new meeting
+  try { const m = await newMeeting(req); res.redirect(`${m.url}#host=${encodeURIComponent(m.hostKey)}`); }
+  catch (e) { res.status(e.status || 502).type('text/plain').send(e.message); }
+});
 app.use('/api/w/files', needs('files')); app.use(['/api/w/chat', '/api/w/chat-new'], needs('chat')); app.use('/api/w/rec', needs('recordings', 'Recordings are part of the Pro plan.'));
 const uid = (req) => req.s.user.id;
 // mail

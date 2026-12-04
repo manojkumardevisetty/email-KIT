@@ -63,11 +63,11 @@
         <button class="round" id="pBg" type="button" aria-label="Background: blur or image" title="Background"><svg><use href="#i-bg"/></svg></button>
       </div>
     </div>
-    <div class="devices">
+    <div id="lobbyDevices"><div class="devices" id="devices">
       <label class="dev"><svg><use href="#i-mic"/></svg><select id="dMic" aria-label="Microphone"></select></label>
       <label class="dev"><svg><use href="#i-spk"/></svg><select id="dSpk" aria-label="Speaker"></select></label>
       <label class="dev"><svg><use href="#i-cam"/></svg><select id="dCam" aria-label="Camera"></select></label>
-    </div>
+    </div></div>
   </section>
 
   <section class="card lobby__card">
@@ -163,6 +163,7 @@
       <button role="tab" class="tab" data-tab="chat" aria-selected="true">Chat</button>
       <button role="tab" class="tab" data-tab="people" aria-selected="false">People <span class="tab__n" id="waitN" hidden></span></button>
       <button role="tab" class="tab" data-tab="notes" aria-selected="false">Notes</button>
+      <button role="tab" class="tab" data-tab="settings" aria-selected="false">Settings</button>
       <button class="iconbtn" id="closeSide" type="button" aria-label="Close panel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
     <div class="pane" data-pane="chat">
@@ -176,6 +177,9 @@
       </div>
       <div id="people" class="people"></div>
       <label class="toggle" id="openRow" hidden><input type="checkbox" id="openRoom"> Let people join without waiting</label>
+    </div>
+    <div class="pane" data-pane="settings" hidden>
+      <div class="setpane" id="setPane"><p class="sub">Microphone, speaker and camera for this call.</p></div>
     </div>
     <div class="pane" data-pane="notes" hidden>
       <div class="assistcard">
@@ -196,6 +200,8 @@
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
+<div id="audioSink" hidden></div>
+<button class="soundon btn btn--primary" id="soundOn" type="button" hidden>Tap to turn on sound</button>
 
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.5.7/dist/livekit-client.umd.min.js"></script>
 <script src="/vendor/effects.js" defer></script>

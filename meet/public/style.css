@@ -315,3 +315,9 @@ body.mini .knock{display:none!important}
 html,body{overscroll-behavior:none}
 body.incall{position:fixed;inset:0;overflow:hidden;touch-action:manipulation}
 @media (max-width:640px){html,body{overflow-x:hidden}}
+
+/* call sound: browsers that block autoplay need one tap; device pickers in the Settings tab during a call */
+.soundon{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translateX(-50%);z-index:40}
+.setpane{padding:14px;display:grid;gap:10px}
+.setpane .devices{display:grid;gap:10px;grid-template-columns:1fr}
+.setpane .dev select{width:100%}

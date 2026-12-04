@@ -13,7 +13,7 @@
   // ---------- basics ----------
   function loadBrand(room) {
     fetch(`/api/config${room ? `?room=${room}` : ''}`).then((r) => r.json()).then((c) => {
-      $('brand').textContent = c.brand; document.title = `Meet · ${c.brand}`;
+      $('brand').textContent = c.brand; document.title = `Meet · ${c.brand}`; if (c.home) S.home = c.home;
       const b = c.company; window.__ghBrand = b || null;
       if (b?.logo) { const img = document.querySelector('.brand__mark img'); img.src = b.logo; img.parentElement.classList.add('has-logo'); }
       if (/^#[0-9a-f]{6}$/i.test(b?.color || '')) {
@@ -63,14 +63,27 @@
   };
 
   // ---------- start ----------
+  // meetings are for GlobalHostia Workspace subscribers: "New meeting" signs in on the Home app, which creates it
   $('new').onclick = async () => {
     $('new').disabled = true;
-    const r = await post('/api/room', {});
+    const tk = await ticketFor('*');
+    const r = tk ? await post('/api/room', { ticket: tk }) : { error: '' };
     $('new').disabled = false;
-    if (!r.room) return toast(r.error || 'Could not create a meeting. Try again.');
-    store.set(`gh-host-${r.room}`, r.hostKey);
-    openLobby(r.room);
+    if (r.room) { store.set(`gh-host-${r.room}`, r.hostKey); return openLobby(r.room); }
+    if (S.home) { location.href = `${S.home.replace(/\/$/, '')}/meet/new`; return; }
+    toast(r.error || 'Sign in to your GlobalHostia Workspace to start a meeting.');
   };
+  // a signed-in subscriber gets a short-lived ticket from the Home app (same site, session cookie) to host
+  async function ticketFor(room) {
+    const injected = store.get(`gh-meet-ticket-${room}`) || store.get('gh-meet-ticket-*');   // the phone app puts one here
+    if (injected) return injected;
+    if (!S.home) await new Promise((r) => setTimeout(r, 400));
+    if (!S.home) return '';
+    try {
+      const r = await fetch(`${S.home.replace(/\/$/, '')}/api/w/meet/ticket?room=${encodeURIComponent(room)}`, { credentials: 'include', signal: AbortSignal.timeout?.(4000) });
+      if (!r.ok) return ''; return (await r.json()).ticket || '';
+    } catch { return ''; }
+  }
   $('codeForm').onsubmit = (e) => {
     e.preventDefault();
     const c = $('code').value.trim().toLowerCase().replace(/^.*\//, '');
@@ -108,7 +121,11 @@
     };
     if (!want.video && !want.audio) return paintPreview();
     try { S.stream = await navigator.mediaDevices.getUserMedia(want); }
-    catch { S.stream = null; $('previewState').textContent = 'Allow camera and microphone in your browser'; }
+    catch {
+      // the chosen microphone or camera is gone (unplugged, or a new id after permission): fall back to the default one
+      try { S.stream = await navigator.mediaDevices.getUserMedia({ video: want.video && true, audio: want.audio && true }); S.dev.audioinput = ''; S.dev.videoinput = ''; }
+      catch { S.stream = null; $('previewState').textContent = 'Allow camera and microphone in your browser'; }
+    }
     paintPreview();
     const a = S.stream && S.stream.getAudioTracks()[0];
     if (a && window.AudioContext) {
@@ -156,9 +173,18 @@
     };
     fill($('dMic'), 'audioinput', 'No microphone'); fill($('dSpk'), 'audiooutput', 'Default speaker'); fill($('dCam'), 'videoinput', 'No camera');
   }
-  $('dMic').onchange = (e) => { S.dev.audioinput = e.target.value; if (!S.room) startPreview(); else S.room.switchActiveDevice('audioinput', e.target.value).catch(() => {}); };
+  $('dMic').onchange = (e) => { S.dev.audioinput = e.target.value; if (!S.room) startPreview(); else S.room.switchActiveDevice('audioinput', e.target.value).then(() => toast('Microphone changed')).catch(() => toast('Could not use that microphone')); };
   $('dCam').onchange = (e) => { S.dev.videoinput = e.target.value; if (!S.room) startPreview(); else S.room.switchActiveDevice('videoinput', e.target.value).catch(() => {}); };
-  $('dSpk').onchange = (e) => { S.dev.audiooutput = e.target.value; };
+  $('dSpk').onchange = (e) => {
+    S.dev.audiooutput = e.target.value;
+    if (S.room) S.room.switchActiveDevice('audiooutput', e.target.value).catch(() => {});
+    $('audioSink').querySelectorAll('audio').forEach((a) => a.setSinkId?.(e.target.value).catch(() => {}));
+  };
+  // phones and Safari pick the speaker themselves (no setSinkId): hide that picker there
+  if (!('setSinkId' in HTMLMediaElement.prototype)) $('dSpk').closest('.dev').hidden = true;
+  try { navigator.mediaDevices?.addEventListener?.('devicechange', () => listDevices()); } catch {}
+  function soundBar(on) { const b = $('soundOn'); if (b) b.hidden = !on; }
+  $('soundOn').onclick = () => { S.room?.startAudio().then(() => soundBar(!S.room?.canPlaybackAudio)).catch(() => {}); $('audioSink').querySelectorAll('audio').forEach((a) => a.play?.().catch(() => {})); };
   $('pMic').onclick = () => { S.micOn = !S.micOn; startPreview(); };
   $('pCam').onclick = () => { S.camOn = !S.camOn; startPreview(); };
 
@@ -169,11 +195,14 @@
     store.set('gh-meet-name', name); store.set('gh-meet-email', email);
     try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch {}
     $('joinBtn').disabled = true;
-    const t = await post('/api/token', { room: S.code, name, email, hostKey: S.hostKey });
+    const ticket = S.hostKey ? '' : await ticketFor(S.code);
+    const t = await post('/api/token', { room: S.code, name, email, hostKey: S.hostKey, ticket });
     $('joinBtn').disabled = false;
     if (!t.ok) { $('joinErr').textContent = t.error || 'Could not join. Try again.'; return; }
     if (t.hostKey) { S.hostKey = t.hostKey; S.isHost = true; store.set(`gh-host-${S.code}`, t.hostKey); }
-    if (t.waiting) return waitForHost(t.id);
+    if (t.waiting) { $('wait').querySelector('h2').textContent = t.noHost ? 'Waiting for the meeting to start' : 'Waiting for the host';
+      $('wait').querySelector('.sub').textContent = t.noHost ? 'The organiser has not started this meeting yet. You will be let in once they join.' : 'The host will let you in shortly. Your camera and sound stay ready.';
+      return waitForHost(t.id); }
     join(t);
   };
 
@@ -330,17 +359,30 @@
       clearInterval(S.timerT); clearTimeout(S.hostT);
       const byHost = reason === LK.DisconnectReason?.ROOM_DELETED || S.endedByMe;
       try { S.stream?.getTracks().forEach((x) => x.stop()); room.localParticipant.getTrackPublications?.().forEach((pub) => pub.track?.stop()); } catch {}
-      S.room = null; clearTimeout(S.leaveT); chime(byHost ? 'end' : 'leave');
+      S.room = null; clearTimeout(S.leaveT); chime(byHost ? 'end' : 'leave'); soundBar(false); $('audioSink').replaceChildren(); $('lobbyDevices').appendChild($('devices'));
       $('endedTitle').textContent = S.endedByMe ? 'You ended the meeting for everyone' : byHost ? 'The host ended the meeting' : S.leftByMe ? 'You left the meeting' : 'You were disconnected';
       $('endedSub').textContent = byHost ? 'Everyone has left the call. If it was recorded, notes arrive by email shortly.' : 'Thanks for joining.';
       $('rejoin').hidden = byHost; show('ended');
       toApp({ type: 'left', ended: byHost });
     });
+    // everyone's voice: each remote audio track plays through its own hidden <audio> (on the chosen speaker)
+    const sink = $('audioSink');
+    room.on(E.TrackSubscribed, (track) => {
+      if (track.kind !== 'audio') return;
+      const a = track.attach(); a.autoplay = true; a.playsInline = true; a.setAttribute('playsinline', '');
+      if (S.dev.audiooutput && a.setSinkId) a.setSinkId(S.dev.audiooutput).catch(() => {});
+      sink.appendChild(a); a.play?.().catch(() => soundBar(true));
+    });
+    room.on(E.TrackUnsubscribed, (track) => { if (track.kind === 'audio') track.detach().forEach((x) => x.remove()); });
+    room.on(E.AudioPlaybackStatusChanged, () => soundBar(!room.canPlaybackAudio));
+    room.on(E.MediaDevicesChanged, listDevices);
     room.on(E.RecordingStatusChanged, setRecording);
     room.on(E.DataReceived, onData);
     try { await room.connect(t.url, t.token); }
     catch { $('joinErr').textContent = 'Could not connect to the meeting server. Check your connection and try again.'; S.room = null; return; }
     show('call'); loadBrand(S.code);
+    room.startAudio().then(() => soundBar(!room.canPlaybackAudio)).catch(() => soundBar(true));
+    $('setPane').appendChild($('devices'));               // microphone, speaker and camera can be changed during the call too
     if (window.matchMedia('(max-width: 900px)').matches) $('call').classList.add('no-side');
     await room.localParticipant.setCameraEnabled(S.camOn).catch(() => toast('Camera not available'));
     { const b = savedBg(); if (b && S.camOn) setTimeout(() => applyBg(b, false), 300); }
@@ -571,5 +613,6 @@
 
   // ---------- route ----------
   const initial = location.pathname.slice(1).toLowerCase();
+  { const h = /[#&]host=([\w-]{10,80})/.exec(location.hash); if (h && ROOM_RE.test(initial)) { store.set(`gh-host-${initial}`, h[1]); history.replaceState(null, '', `/${initial}`); } }
   if (ROOM_RE.test(initial)) openLobby(initial); else show('start');
 })();
