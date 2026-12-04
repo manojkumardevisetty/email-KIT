@@ -293,7 +293,9 @@ export async function createEvent(t, user, body) {
 }
 export async function deleteEvent(t, user, href) {
   href = String(href || '');
-  if (!href.startsWith(`/remote.php/dav/calendars/${enc(user.id)}/`) || !/\.ics$/.test(href) || href.includes('..')) throw bad('Bad event');
+  // the agenda gives hrefs as Nextcloud sends them ('@' in the user id not encoded): compare the decoded path
+  let plain; try { plain = decodeURIComponent(href); } catch { throw bad('Bad event'); }
+  if (!plain.startsWith(`/remote.php/dav/calendars/${user.id}/`) || !/\.ics$/.test(plain) || plain.includes('..')) throw bad('Bad event');
   await nc(t, href, { method: 'DELETE' });
   return { ok: true };
 }
