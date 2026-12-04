@@ -318,7 +318,7 @@
       h('article', { class: 'panel' }, list.length ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Company'), h('th', { class: 'hide-sm' }, 'Plan'), h('th', null, ''))),
         h('tbody', null, list.map((c) => h('tr', null, h('td', null, h('div', { class: 'who' }, av(c.name, c.slug), h('div', null, h('b', null, c.name), h('small', null, c.domains.join(', '))))),
           h('td', { class: 'hide-sm' }, h('span', { class: 'pill pill--you' }, (TIER[c.plan.tier] || ['Pro'])[0]), ` ${c.plan.mailboxes} users · ${c.plan.storageGb} GB`),
-          h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, h('button', { class: 'btn', type: 'button', onclick: () => add(c) }, 'Plan'), ' ', h('button', { class: 'btn', type: 'button', onclick: async () => { company = c.slug; $('switch').value = c.slug; await loadMe(); go('overview'); } }, 'Manage')))))) : h('div', { class: 'empty' }, 'No companies yet.'))];
+          h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, h('button', { class: 'btn', type: 'button', onclick: () => add(c) }, 'Plan'), ' ', h('button', { class: 'btn', type: 'button', onclick: () => delCompany(c) }, 'Delete'), ' ', h('button', { class: 'btn', type: 'button', onclick: async () => { company = c.slug; $('switch').value = c.slug; await loadMe(); go('overview'); } }, 'Manage')))))) : h('div', { class: 'empty' }, 'No companies yet.'))];
   };
 
   // ---------- plan, users and upgrades ----------
@@ -386,6 +386,18 @@
     return [head, ...pend, cur, cards.length ? h('h2', { style: { margin: '18px 0 8px' } }, 'Do more with your workspace') : null, cards.length ? h('section', { class: 'grid2' }, cards) : h('p', { class: 'dim' }, 'You are on our most complete plan.'),
       h('p', { class: 'dim small' }, 'To move to a lower plan or fewer users, contact GlobalHostia before your renewal date.')];
   };
+
+  function delCompany(c) {
+    const typed = h('input', { autocomplete: 'off', placeholder: c.slug });
+    const go1 = h('button', { class: 'btn btn--pri', type: 'button', style: { background: '#b42347', borderColor: '#b42347' }, onclick: () => busy(go1, async () => {
+      const r = await api(`/companies/${encodeURIComponent(c.slug)}/delete`, { method: 'POST', body: { confirm: typed.value.trim() } });
+      close(); toast(r.notes?.length ? `Deleted, with notes: ${r.notes.join('; ')}` : `${c.name} deleted`); if (company === c.slug) { company = ''; $('switch').value = ''; } await loadMe(); render(); }) }, 'Delete for good');
+    modal(`Delete ${c.name}?`, h('div', { class: 'form' },
+      h('p', { style: { margin: 0 } }, `This removes every mailbox on ${c.domains.join(', ')} with its mail, files and sign-in, the domain on the mail server, and the company settings. It cannot be undone.`),
+      h('p', { class: 'dim small', style: { margin: 0 } }, 'Billing is separate: cancel the order in WHMCS too.'),
+      h('label', { class: 'field' }, h('span', null, `Type ${c.slug} to confirm`), typed)),
+    [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), go1]);
+  }
 
   // ---------- routing ----------
   async function render(extra) {

@@ -401,3 +401,35 @@ export async function resumeCompany(b) {
   b.billing = { ...(b.billing || {}), paused: false, pausedUsers: [], resumedAt: Date.now() };
   await Brands.save(b); await audit(b, 'globalhostia-billing', 'workspace restored after payment');
 }
+
+// GlobalHostia staff: delete a whole company (trial clean-ups, cancelled customers). Removes every mailbox with its sign-in
+// and files account, the domain on the mail server (with its DKIM keys), the company settings, logo and audit log.
+export async function deleteCompany(ctx, slug, confirm) {
+  if (!ctx.isSuper) throw forbid();
+  const b = await Brands.get(String(slug || '')); if (!b) throw new Http(404, 'Company not found');
+  if (String(confirm || '') !== b.slug) throw bad(`Type the short name "${b.slug}" to confirm`);
+  const notes = [];
+  const sys = { b, who: ctx.who, isSuper: true };
+  for (const d of b.domains) {
+    for (const p of await accounts(d).catch(() => [])) {
+      try { await removeUser({ ...sys, who: 'globalhostia-delete' }, p.email); } catch (e) { notes.push(`${p.email}: ${e.message}`); }
+    }
+    const id = await domainId(d).catch(() => null);
+    if (id) {
+      let r = await jmap('x:Domain/set', { destroy: [id] }).catch((e) => ({ notDestroyed: { [id]: { description: e.message } } }));
+      if (r.notDestroyed?.[id]) {
+        // DKIM keys keep the domain linked: remove them, then try again
+        for (const t of ['x:DkimSignature', 'x:Dkim']) {
+          const q = await jmap(`${t}/query`, { filter: { domain: d } }).catch(() => null);
+          const ids = q?.ids || []; if (ids.length) await jmap(`${t}/set`, { destroy: ids }).catch(() => {});
+        }
+        r = await jmap('x:Domain/set', { destroy: [id] }).catch((e) => ({ notDestroyed: { [id]: { description: e.message } } }));
+        if (r.notDestroyed?.[id]) notes.push(`domain ${d} kept on the mail server: ${r.notDestroyed[id].description || r.notDestroyed[id].type || 'linked'} (remove its DKIM keys in the mail admin, then the domain)`);
+      }
+    }
+  }
+  await Brands.remove(b.slug);
+  await appendFile('/data/audit/_deleted.log', `${new Date().toISOString()} ${ctx.who} deleted company ${b.slug} (${b.domains.join(', ')})${notes.length ? ' notes: ' + notes.join('; ') : ''}\n`).catch(() => {});
+  await import('node:fs/promises').then((f) => f.unlink(`/data/audit/${b.slug}.log`)).catch(() => {});
+  return { ok: true, notes };
+}

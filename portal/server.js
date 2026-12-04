@@ -582,6 +582,7 @@ app.get('/api/admin/audit', A((c) => Admin.auditLog(c)));
 app.post('/api/admin/signature', A((c, r) => Admin.saveSignature(c, r.body)));
 app.get('/api/admin/companies', A((c) => Admin.companies(c), false));
 app.post('/api/admin/companies', A((c, r) => Admin.saveCompany(c, r.body), false));
+app.post('/api/admin/companies/:slug/delete', A((c, r) => Admin.deleteCompany(c, r.params.slug, r.body?.confirm), false));
 app.post('/api/admin/companies/:slug/logo', express.raw({ type: ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'], limit: '600kb' }), A((c, r) => Admin.companyLogo(c, r.params.slug, r.get('content-type'), r.body), false));
 app.get('/api/admin/me', A((c) => ({ super: c.isSuper, company: c.b ? { slug: c.b.slug, name: c.b.name, domains: c.b.domains, plan: c.b.plan, hosts: c.b.hosts || [], color: c.b.color, logo: Brands.publicView(c.b).logo, description: c.b.description || '', sampleDescription: Brands.sampleDescription(c.b.name), signature: c.b.signature || '', sigMode: c.b.sigMode || 'default' } : null }), false));
 app.get('/admin/reveal/:k', (req, res) => {             // temporary password from an AI admin action, shown once
