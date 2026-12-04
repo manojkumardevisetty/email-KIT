@@ -496,11 +496,10 @@ export async function deleteCompany(ctx, slug, confirm) {
     if (id) {
       let r = await jmap('x:Domain/set', { destroy: [id] }).catch((e) => ({ notDestroyed: { [id]: { description: e.message } } }));
       if (r.notDestroyed?.[id]) {
-        // DKIM keys keep the domain linked: remove them, then try again
-        for (const t of ['x:DkimSignature', 'x:Dkim']) {
-          const q = await jmap(`${t}/query`, { filter: { domain: d } }).catch(() => null);
-          const ids = q?.ids || []; if (ids.length) await jmap(`${t}/set`, { destroy: ids }).catch(() => {});
-        }
+        // DKIM keys (x:DkimSignature) keep the domain linked: remove them, then try again. Stalwart 1.2 filters them
+        // by domainId (a filter on "domain" is refused as unsupportedFilter)
+        const q = await jmap('x:DkimSignature/query', { filter: { domainId: id } }).catch(() => null);
+        const ids = q?.ids || []; if (ids.length) await jmap('x:DkimSignature/set', { destroy: ids }).catch(() => {});
         r = await jmap('x:Domain/set', { destroy: [id] }).catch((e) => ({ notDestroyed: { [id]: { description: e.message } } }));
         if (r.notDestroyed?.[id]) notes.push(`domain ${d} kept on the mail server: ${r.notDestroyed[id].description || r.notDestroyed[id].type || 'linked'} (remove its DKIM keys in the mail admin, then the domain)`);
       }
