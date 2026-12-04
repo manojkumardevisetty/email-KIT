@@ -131,7 +131,11 @@
       catch { S.stream = null; $('previewState').textContent = 'Allow camera and microphone in your browser'; }
     }
     paintPreview();
-    const a = S.stream && S.stream.getAudioTracks()[0];
+    startMeter(S.stream && S.stream.getAudioTracks()[0]);
+  }
+  // microphone level bar under the preview
+  function startMeter(a) {
+    cancelAnimationFrame(S.meterRaf); if (S.audioCtx) { S.audioCtx.close().catch(() => {}); S.audioCtx = null; }
     if (a && window.AudioContext) {
       S.audioCtx = new AudioContext();
       const an = S.audioCtx.createAnalyser(); an.fftSize = 512;
@@ -144,7 +148,7 @@
   }
   function paintPreview(user) {
     const v = S.stream && S.stream.getVideoTracks()[0];
-    $('preview').srcObject = v ? new MediaStream([v]) : null;
+    $('preview').srcObject = v ? new MediaStream([v]) : null; if (v) $('preview').play?.().catch(() => {});
     if (S.previewTrack) { S.previewTrack.stopProcessor?.().catch(() => {}); S.previewTrack = null; }
     const want = v && S.bg && S.bg.mode !== 'none' && fxOk() ? savedBg() : null;
     if (want) {
@@ -189,7 +193,16 @@
   try { navigator.mediaDevices?.addEventListener?.('devicechange', () => listDevices()); } catch {}
   function soundBar(on) { const b = $('soundOn'); if (b) b.hidden = !on; }
   $('soundOn').onclick = () => { S.room?.startAudio().then(() => soundBar(!S.room?.canPlaybackAudio)).catch(() => {}); $('audioSink').querySelectorAll('audio').forEach((a) => a.play?.().catch(() => {})); };
-  $('pMic').onclick = () => { S.micOn = !S.micOn; startPreview(); };
+  $('pMic').onclick = async () => {
+    S.micOn = !S.micOn; $('pMic').setAttribute('aria-pressed', String(S.micOn));
+    if (!S.stream) return startPreview();
+    if (!S.micOn) { S.stream.getAudioTracks().forEach((t) => { t.stop(); S.stream.removeTrack(t); }); startMeter(null); return; }
+    try {
+      const a = (await navigator.mediaDevices.getUserMedia({ audio: S.dev.audioinput ? { deviceId: { exact: S.dev.audioinput } } : true })).getAudioTracks()[0];
+      if (a) { S.stream.addTrack(a); startMeter(a); }
+    } catch { toast('Microphone not available'); }
+  };
+  $('pSet').onclick = () => { const on = !$('lobby').classList.contains('show-dev'); $('lobby').classList.toggle('show-dev', on); $('pSet').setAttribute('aria-expanded', String(on)); if (on) { listDevices(); $('devices').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } };
   $('pCam').onclick = () => { S.camOn = !S.camOn; startPreview(); };
 
   $('joinForm').onsubmit = async (e) => {

@@ -351,3 +351,11 @@ body.inapp .top{padding-right:64px}
 .moresheet__react{display:flex;justify-content:space-around;padding:6px 8px 10px}
 .moresheet__react[hidden]{display:none}
 .moresheet .moresheet__react button{width:48px;min-height:48px;justify-content:center;padding:0;font-size:26px}
+
+/* lobby settings (microphone, speaker, camera, noise): always shown on computers; on phones behind the settings button */
+.devices{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:640px){
+  .lobby.show-dev .devices{display:grid;grid-template-columns:1fr}
+  #pSet[aria-expanded=true]{background:#fff;color:var(--violet)}
+}
+@media (min-width:641px){ #pSet{display:none} }

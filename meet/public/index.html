@@ -70,6 +70,7 @@
       <div class="preview__ctl">
         <button class="round" id="pMic" type="button" aria-label="Microphone" aria-pressed="true"><svg><use href="#i-mic"/></svg></button>
         <button class="round" id="pCam" type="button" aria-label="Camera" aria-pressed="true"><svg><use href="#i-cam"/></svg></button>
+        <button class="round" id="pSet" type="button" aria-label="Audio and video settings" title="Settings" aria-expanded="false"><svg><use href="#i-spk"/></svg></button>
         <button class="round" id="pBg" type="button" aria-label="Background: blur or image" title="Background"><svg><use href="#i-bg"/></svg></button>
       </div>
     </div>
@@ -77,6 +78,8 @@
       <label class="dev"><svg><use href="#i-mic"/></svg><select id="dMic" aria-label="Microphone"></select></label>
       <label class="dev"><svg><use href="#i-spk"/></svg><select id="dSpk" aria-label="Speaker"></select></label>
       <label class="dev"><svg><use href="#i-cam"/></svg><select id="dCam" aria-label="Camera"></select></label>
+      <label class="dev"><svg><use href="#i-shield"/></svg><select id="dNoise" aria-label="Noise cancellation">
+          <option value="strong">Noise cancellation: strong (voice only)</option><option value="standard">Noise cancellation: standard</option><option value="off">Noise cancellation: off (music, studio mic)</option></select></label>
     </div></div>
   </section>
 
@@ -192,8 +195,6 @@
     </div>
     <div class="pane" data-pane="settings" hidden>
       <div class="setpane" id="setPane"><p class="sub">Microphone, speaker and camera for this call.</p>
-        <label class="dev"><svg><use href="#i-shield"/></svg><select id="dNoise" aria-label="Noise cancellation">
-          <option value="strong">Noise cancellation: strong (voice only)</option><option value="standard">Noise cancellation: standard</option><option value="off">Noise cancellation: off (music, studio mic)</option></select></label>
       </div>
     </div>
     <div class="pane" data-pane="notes" hidden>
