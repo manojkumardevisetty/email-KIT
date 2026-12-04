@@ -220,12 +220,9 @@
   const fmt = (a) => a.map((x) => x.name && x.name !== x.email ? `${x.name} <${x.email}>` : x.email).join(', ');
   function reply(m, all, text = '') {
     const mine = (S.acc.email || '').toLowerCase();
-    const mineAll = [mine, ...(S.acc.sendAs || [])];
-    const to = (m.replyTo.length ? m.replyTo : [m.from]).filter((x) => !mineAll.includes(x.email.toLowerCase()));
-    const cc = all ? [...m.to, ...m.cc].filter((x) => !mineAll.includes(x.email.toLowerCase()) && !to.some((t) => t.email === x.email)) : [];
-    // replying in a shared inbox: from that inbox's address
-    const from = S.box?.shared ? (String(S.box.path).split(S.acc.delimiter || '/')[1] || '').toLowerCase() : '';
-    compose({ to: fmt(to.length ? to : [m.from]), cc: fmt(cc), subject: /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`, text: (text ? text + '\n' : '') + quote(m), inReplyTo: m.messageId, replyId: m.id, from });
+    const to = (m.replyTo.length ? m.replyTo : [m.from]).filter((x) => x.email.toLowerCase() !== mine);
+    const cc = all ? [...m.to, ...m.cc].filter((x) => x.email.toLowerCase() !== mine && !to.some((t) => t.email === x.email)) : [];
+    compose({ to: fmt(to.length ? to : [m.from]), cc: fmt(cc), subject: /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`, text: (text ? text + '\n' : '') + quote(m), inReplyTo: m.messageId, replyId: m.id });
   }
   function forward(m) { compose({ subject: /^fwd?:/i.test(m.subject) ? m.subject : `Fwd: ${m.subject}`, text: `\n\n---------- Forwarded message ----------\nFrom: ${m.from.name} <${m.from.email}>\nDate: ${new Date(m.date).toLocaleString()}\nSubject: ${m.subject}\nTo: ${fmt(m.to)}\n\n${m.text}` }); }
   function afterRemove(m) { const i = S.msgs.findIndex((x) => x.id === m.id); S.msgs = S.msgs.filter((x) => x.id !== m.id); const nx = S.msgs[i] || S.msgs[i - 1];
@@ -246,9 +243,6 @@
     const c = el('div', 'composer'); open = c; c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', 'New email');
     const inp = (v, ph) => { const i = el('input'); i.value = v || ''; i.placeholder = ph || ''; return i; };
     const to = inp(d.to, 'name@company.com'), cc = inp(d.cc), bcc = inp(''), subj = inp(d.subject, 'Subject');
-    // From: own address, or a shared inbox the person belongs to
-    let fromSel = null;
-    if (S.acc.sendAs?.length) { fromSel = el('select'); for (const a of [String(S.acc.email || '').toLowerCase(), ...S.acc.sendAs]) { const o = el('option', null, a); o.value = a; fromSel.append(o); } if (d.from && S.acc.sendAs.includes(d.from)) fromSel.value = d.from; }
     const ccLine = el('div', 'cline', el('label', null, 'Cc'), cc), bccLine = el('div', 'cline', el('label', null, 'Bcc'), bcc);
     if (!d.cc) ccLine.hidden = true; bccLine.hidden = true;
     const showCc = btn('chip', null, 'Cc Bcc', () => { ccLine.hidden = bccLine.hidden = false; showCc.remove(); });
@@ -311,7 +305,7 @@
       if (files.some((f) => !f.id)) { toast('Wait for the attachments to finish uploading'); return; }
       if (!to.value.trim() && !cc.value.trim() && !bcc.value.trim()) { toast('Add a recipient'); to.focus(); return; }
       sb.disabled = true;
-      const payload = { to: to.value, cc: cc.value, bcc: bcc.value, subject: subj.value, text: ta.value, html: ta.innerHTML, attachments: files.map((f) => ({ id: f.id, name: f.name })), inReplyTo: d.inReplyTo, sendAt, from: fromSel ? fromSel.value : '' };
+      const payload = { to: to.value, cc: cc.value, bcc: bcc.value, subject: subj.value, text: ta.value, html: ta.innerHTML, attachments: files.map((f) => ({ id: f.id, name: f.name })), inReplyTo: d.inReplyTo, sendAt };
       const go = async () => {
         window.removeEventListener('pagehide', flush); pending = null;
         try { const r = await api('/api/w/mail/send', { method: 'POST', body: payload }); close(); toast(r.scheduled ? 'Scheduled' : 'Sent'); if (!r.scheduled) window.GHSound?.('sent'); }
@@ -332,7 +326,7 @@
       let cl; cl = modal('Send later', el('div', 'form', field('Send at', when, 'Goes out within about 5 minutes of this time.')), [btn('btn', null, 'Cancel', () => cl()), btn('btn btn--pri', 'clock', 'Schedule', () => { cl(); send(new Date(when.value).getTime()); })]);
     });
     const foot = el('div', 'composer__f', sb, later, el('span', 'grow'), showCc);
-    const parts = [head, ...(fromSel ? [el('div', 'cline', el('label', null, 'From'), fromSel)] : []), el('div', 'cline', el('label', null, 'To'), to), ccLine, bccLine, el('div', 'cline', el('label', null, 'Subject'), subj), bar, ta, chips];
+    const parts = [head, el('div', 'cline', el('label', null, 'To'), to), ccLine, bccLine, el('div', 'cline', el('label', null, 'Subject'), subj), bar, ta, chips];
     if (S.me.assistant) {
       const ask = el('input', 'inp'); ask.placeholder = d.replyId ? 'Tell the assistant what to reply, e.g. "agree, ask for Thursday 3pm"' : 'Tell the assistant what to write';
       const go = btn('btn', 'spark', 'Write', async () => {

@@ -45,9 +45,7 @@ export async function boxes(t, { force = false } = {}) {
     role: b.specialRole || (/^inbox$/i.test(b.name) ? 'inbox' : ''), unread: Number(b.unread || 0), total: Number(b.total || 0),
     depth: Math.max(0, String(b.name).split(b.delimiter || delim).length - 1) }));
   list.sort((x, y) => (ROLE_ORDER.indexOf(x.role) + 1 || 99) - (ROLE_ORDER.indexOf(y.role) + 1 || 99) || x.name.localeCompare(y.name));
-  // shared inboxes the person may send as (the mail server allows group members to send from the group address)
-  const sendAs = [...new Set(list.filter((b) => b.shared).map((b) => String(b.path).split(delim)[1] || '').filter((x) => /^[^@\s]+@[^@\s]+$/.test(x)).map((x) => x.toLowerCase()))];
-  return { connected: true, accountId: id, email: a.emailAddress, name: a.name, delimiter: delim, boxes: list, sendAs };
+  return { connected: true, accountId: id, email: a.emailAddress, name: a.name, delimiter: delim, boxes: list };
 }
 const who = (a) => (a || []).map((x) => ({ name: x.label || x.email, email: x.email || '' }));
 // Mail returns tags as an object keyed by IMAP label ({"$label1": {...}}), or [] when there are none; it also tags every
@@ -233,17 +231,7 @@ export async function send(t, body) {
     .filter((x) => /^\d+$/.test(String(x?.id))).map((x) => ({ id: Number(x.id), type: 'local', fileName: clean(x.name, 200) }));
   if (!text.trim() && !attachments.length) throw bad('Write a message or attach a file');
   const sendAt = Number(body.sendAt) > Date.now() + 60_000 ? Math.floor(Number(body.sendAt) / 1000) : null;
-  // From a shared inbox: Mail sends it through an alias on the person's account (made once); the mail server refuses
-  // any address the person is not allowed to use, so nothing else needs checking here
-  const from = clean(body.from, 254).toLowerCase(), accId = a.accountId ?? a.id; let aliasId = null;
-  if (from && from !== String(a.emailAddress || '').toLowerCase()) {
-    if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(from)) throw bad('Pick who to send from');
-    const list = await j(await nc(t, `/apps/mail/api/accounts/${enc(accId)}/aliases`)).catch(() => []);
-    const found = (Array.isArray(list) ? list : list?.data || []).find((x) => String(x.alias || '').toLowerCase() === from);
-    aliasId = found?.id ?? (await j(await nc(t, `/apps/mail/api/accounts/${enc(accId)}/aliases`, json('POST', { alias: from, aliasName: clean(body.fromName, 80) || from.split('@')[0] }))))?.id ?? null;
-    if (!aliasId) throw new Http(502, 'Mail could not use that address');
-  }
-  const ob = await j(await nc(t, '/apps/mail/api/outbox', json('POST', { accountId: accId, aliasId, subject, bodyPlain: text, bodyHtml: html, editorBody: html,
+  const ob = await j(await nc(t, '/apps/mail/api/outbox', json('POST', { accountId: a.accountId ?? a.id, subject, bodyPlain: text, bodyHtml: html, editorBody: html,
     isHtml: true, smimeSign: false, smimeEncrypt: false, to, cc, bcc, attachments, inReplyToMessageId: clean(body.inReplyTo, 500) || null, sendAt, requestMdn: false, isPgpMime: false })));
   const oid = ob?.data?.id ?? ob?.id;
   if (!oid) throw new Http(502, 'Mail could not queue the message');

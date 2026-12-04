@@ -80,7 +80,7 @@ body[data-app] .main{padding:12px;gap:12px;height:calc(100vh - 52px);overflow:hi
 .composer__h span{flex:1}
 .cline{display:flex;align-items:center;gap:8px;min-height:38px;padding:0 14px;border-bottom:1px solid var(--line2)}
 .cline label{width:52px;color:var(--dim);font-size:12.5px;font-weight:600}
-.cline input,.cline select{flex:1;min-width:0;border:0;outline:0;background:none;font:500 13px var(--body);color:var(--ink);height:36px}
+.cline input{flex:1;min-width:0;border:0;outline:0;background:none;font:500 13px var(--body);color:var(--ink);height:36px}
 .composer textarea{flex:1;border:0;outline:0;resize:none;padding:12px 14px;font:14px/1.6 var(--body);color:var(--ink);background:none}
 .composer__f{display:flex;align-items:center;gap:6px;padding:10px 12px;border-top:1px solid var(--line2)}
 .composer__ai{display:flex;gap:6px;padding:8px 12px;border-top:1px solid var(--line2);background:var(--field)}
