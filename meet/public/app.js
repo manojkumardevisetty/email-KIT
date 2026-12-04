@@ -39,7 +39,7 @@
   const svgUse = (id) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', `#${id}`); s.appendChild(u); return s; };
   const show = (id) => { ['start', 'lobby', 'call', 'ended'].forEach((x) => ($(x).hidden = x !== id)); document.body.classList.toggle('incall', id === 'call');
     // pinch-zoom stays available everywhere except the live call screen (where it would knock the layout off)
-    const vp = document.querySelector('meta[name=viewport]'); if (vp) vp.content = `width=device-width, initial-scale=1, viewport-fit=cover${id === 'call' ? ', maximum-scale=1, user-scalable=no' : ''}`; try { window.ReactNativeWebView?.postMessage(JSON.stringify({ type: 'view', view: id })); } catch {} };
+    const vp = document.querySelector('meta[name=viewport]'); if (vp) vp.content = `width=device-width, initial-scale=1, viewport-fit=cover${id === 'call' ? ', maximum-scale=1, user-scalable=no' : ''}`; try { window.ReactNativeWebView?.postMessage(JSON.stringify({ type: 'view', view: id, back: true })); } catch {} };
   // short sounds: someone joins, someone leaves, you are in, the meeting ended
   let actx = null;
   const chime = (kind) => {
