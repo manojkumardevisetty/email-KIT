@@ -177,7 +177,8 @@ body[data-app] .main{padding:12px;gap:12px;height:calc(100vh - 52px);overflow:hi
 .player{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(280px,1fr);gap:12px;flex:1;min-height:0;padding:12px}
 .player video{width:100%;border-radius:12px;background:#000;aspect-ratio:16/9}
 .tr{display:flex;flex-direction:column;min-height:0;border:1px solid var(--line2);border-radius:12px;overflow:hidden}
-.tr .seg{margin:8px}
+.tr .seg{margin:8px;max-width:calc(100% - 16px);overflow-x:auto;scrollbar-width:none}
+.tr .seg button{white-space:nowrap;flex:none}
 .tline{display:grid;grid-template-columns:52px 1fr;gap:8px;padding:6px 12px;cursor:pointer;line-height:1.5}
 .tline:hover{background:var(--soft)}
 .tline.cur{background:var(--soft);box-shadow:inset 3px 0 0 var(--violet)}
