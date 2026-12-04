@@ -505,6 +505,22 @@ app.get('/api/w/rec', W_((_t, r) => W.recordings(r.s.user.email)));
 app.get('/api/w/rec/:file', W_((_t, r) => W.recording(r.s.user.email, r.params.file)));
 app.post('/api/w/rec/:file/ask', jsonBody, W_(async (_t, r) => { const x = await W.recording(r.s.user.email, r.params.file);
   return { answer: await AI.askMeeting({ title: x.title, transcript: x.transcript, question: String(r.body?.q || '').slice(0, 500) }) }; }));
+// meeting notes as a Word document: download, or save a copy to the person's Files (Meeting notes folder)
+const docName = (t) => `Meeting notes - ${String(t || 'Meeting').replace(/[^\w .,()-]+/g, '').trim().slice(0, 80) || 'Meeting'}.docx`;
+app.get('/api/w/rec/:file/doc', async (req, res) => {
+  try {
+    const x = await W.recording(req.s.user.email, req.params.file); if (!x.doc) return res.status(404).send('Not ready yet');
+    res.set('Cache-Control', 'no-store').download(W.notesDocPath(req.params.file), docName(x.title));
+  } catch (e) { res.status(e.status || 404).send('Not found'); }
+});
+app.post('/api/w/rec/:file/save', jsonBody, needs('files', 'Files are part of the Business and Pro plans.'), W_(async (t, r) => {
+  const x = await W.recording(r.s.user.email, r.params.file); if (!x.doc) { const e = new Error('The notes document is not ready yet.'); e.status = 409; throw e; }
+  const buf = readFileSync(W.notesDocPath(r.params.file));
+  await W.mkdir(t, uid(r), '/Meeting notes').catch(() => {});
+  const path = `/Meeting notes/${docName(x.title).replace(/\.docx$/, '')} ${new Date(x.at).toISOString().slice(0, 10)}.docx`;
+  await W.upload(t, uid(r), path, buf, buf.length);
+  return { ok: true, path };
+}));
 app.get('/api/w/rec/:file/video', async (req, res) => {
   try {
     await W.recording(req.s.user.email, req.params.file);

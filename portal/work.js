@@ -393,8 +393,12 @@ export async function recording(email, file) {
   const base = file.replace(/\.mp4$/, '');
   const pick = async (ext) => (await readOpt(`${file}${ext}`)) || (await readOpt(`${base}${ext}`));
   const st = await stat(`${REC}/${file}`).catch(() => null); const at = st?.mtimeMs || Date.now();
-  return { file, title: m.title || m.room || 'Meeting', at, expires: expiresAt(at), keepDays: KEEP_DAYS, size: st?.size || 0, emails: m.emails || [], transcript: await pick('.txt'), vtt: await pick('.vtt'), summary: await pick('.summary.md') };
+  const notesRaw = await pick('.notes.json');
+  return { file, title: m.title || m.room || 'Meeting', at, expires: expiresAt(at), keepDays: KEEP_DAYS, size: st?.size || 0, emails: m.emails || [], transcript: await pick('.txt'), vtt: await pick('.vtt'), summary: await pick('.summary.md'),
+    notes: (() => { try { return JSON.parse(notesRaw) || null; } catch { return null; } })(), doc: !!(await stat(`${REC}/${base}.notes.docx`).catch(() => null)) };
 }
+// the meeting notes document (quick notes, summary notes, transcript) written by the transcriber
+export const notesDocPath = (file) => { if (!RFILE.test(file)) throw bad('Bad recording'); return `${REC}/${file.replace(/\.mp4$/, '')}.notes.docx`; };
 export const recordingPath = (file) => { if (!RFILE.test(file)) throw bad('Bad recording'); return `${REC}/${file}`; };
 
 // ================= PEOPLE (contacts + company directory) =================

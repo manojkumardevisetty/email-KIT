@@ -29,11 +29,18 @@
     const tb = el('div', 'toolbar', btn('iconbtn back-m', 'back', null, () => { wrap.classList.remove('reading'); cur = null; render(items); }, 'Back'), el('h2', null, r.title));
     const dl = el('a', 'btn', ico('download'), 'Download'); dl.href = `${vid.src}?download=1`; dl.download = file; tb.append(dl);
     tb.append(btn('btn', 'share', 'Share', () => shareRec(file, r.title)));
+    // the notes document (quick notes, summary notes, transcript): open/download, or save a copy to Files
+    if (r.doc) {
+      const doc = el('a', 'btn', ico('download'), 'Notes document'); doc.href = `/api/w/rec/${encodeURIComponent(file)}/doc`; tb.append(doc);
+      tb.append(btn('btn', 'folder', 'Save to Files', async (e) => { const b = e.currentTarget; b.disabled = true;
+        try { const x = await api(`/api/w/rec/${encodeURIComponent(file)}/save`, { method: 'POST', body: {} }); toast(`Saved to Files: ${x.path}`); }
+        catch (err) { toast(err.message); } b.disabled = false; }));
+    }
     // transcript lines from VTT (clickable) or plain text
     const cues = [];
     for (const m of String(r.vtt).matchAll(/(\d{2}):(\d{2}):(\d{2})\.(\d{3}) --> [^\n]+\n([\s\S]*?)(?=\n\n|$)/g)) cues.push({ t: (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / 1000, text: m[5].trim() });
     const tr = el('div', 'tr'); const seg = el('div', 'seg'); const pane = el('div', 'scroll');
-    const tabs = [['summary', 'Summary'], ['transcript', 'Transcript'], ['ask', 'Ask']];
+    const tabs = [['quick', 'Quick notes'], ['summary', 'Summary notes'], ['transcript', 'Transcript'], ['ask', 'Ask']];
     const show = (k) => { seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === k)); pane.replaceChildren(...content[k]()); };
     for (const [k, l] of tabs) { const b = btn('', null, l, () => show(k)); b.dataset.k = k; seg.append(b); }
     const md = (s) => { const box = el('div', 'md'); let ul = null;
@@ -50,7 +57,15 @@
       try { answer.textContent = (await api(`/api/w/rec/${encodeURIComponent(file)}/ask`, { method: 'POST', body: { q: ask.value } })).answer; } catch (e) { answer.textContent = e.message; } go.disabled = false; });
     ask.onkeydown = (e) => { if (e.key === 'Enter') go.click(); };
     const content = {
-      summary: () => [r.summary ? md(r.summary) : el('div', 'empty', r.transcript ? 'No summary for this meeting. The transcript is ready.' : 'The transcript and summary appear here a few minutes after the meeting ends.')],
+      quick: () => { const n = r.notes || {}; const box = el('div', 'md');
+        if (n.quick?.length) { box.append(el('h3', null, 'Quick notes')); const ul = el('ul'); n.quick.forEach((x) => ul.append(el('li', null, x))); box.append(ul); }
+        if (n.next_steps?.length) { box.append(el('h3', null, 'Next steps')); const ul = el('ul'); n.next_steps.forEach((x) => ul.append(el('li', null, [x.owner && `${x.owner}: `, x.task, x.due && ` (by ${x.due})`].filter(Boolean).join('')))); box.append(ul); }
+        return box.childNodes.length ? [box] : [r.summary ? md(r.summary) : el('div', 'empty', r.transcript ? 'No notes for this meeting. The transcript is ready.' : 'Notes appear here a few minutes after the meeting ends.')]; },
+      summary: () => { const n = r.notes;
+        if (n && (n.sections?.length || n.decisions?.length || n.open_questions?.length)) { const box = el('div', 'md');
+          const list = (h, xs) => { if (!xs?.length) return; box.append(el('h3', null, h)); const ul = el('ul'); xs.forEach((x) => ul.append(el('li', null, x))); box.append(ul); };
+          (n.sections || []).forEach((s) => list(s.heading, s.points)); list('Decisions', n.decisions); list('Open questions', n.open_questions); return [box]; }
+        return [r.summary ? md(r.summary) : el('div', 'empty', r.transcript ? 'No summary for this meeting. The transcript is ready.' : 'The transcript and summary appear here a few minutes after the meeting ends.')]; },
       transcript: () => lines.length ? lines : [r.transcript ? el('div', 'md', r.transcript) : el('div', 'empty', 'Not ready yet.')],
       ask: () => [el('div', 'empty small', 'Ask anything about this meeting. Answers come only from what was said.'), el('div', 'ask', ask, go), answer]
     };
@@ -62,7 +77,7 @@
         el('div', 'small', `Recordings, transcripts and summaries are kept for ${r.keepDays || 30} days after the meeting, then deleted automatically. This cannot be undone. Download the video to keep a copy.`)), dl2);
     const leftCol = el('div', 'col', vid, notice, el('div', 'small dim', `${r.emails.length} people received this recording.`)); leftCol.style.gap = '10px';
     view.replaceChildren(tb, el('div', 'player', leftCol, tr));
-    show(r.summary ? 'summary' : 'transcript');
+    show(r.notes?.quick?.length || r.summary ? 'quick' : 'transcript');
   }
   // ---------- public share link ----------
   async function shareRec(file, title) {
