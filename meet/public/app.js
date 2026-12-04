@@ -202,7 +202,8 @@
       if (a) { S.stream.addTrack(a); startMeter(a); }
     } catch { toast('Microphone not available'); }
   };
-  $('pSet').onclick = () => { const on = !$('lobby').classList.contains('show-dev'); $('lobby').classList.toggle('show-dev', on); $('pSet').setAttribute('aria-expanded', String(on)); if (on) { listDevices(); $('devices').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } };
+  $('devDone').onclick = () => { $('lobby').classList.remove('show-dev'); $('pSet').setAttribute('aria-expanded', 'false'); };
+  $('pSet').onclick = () => { const on = !$('lobby').classList.contains('show-dev'); $('lobby').classList.toggle('show-dev', on); $('pSet').setAttribute('aria-expanded', String(on)); if (on) listDevices(); };
   $('pCam').onclick = () => { S.camOn = !S.camOn; startPreview(); };
 
   $('joinForm').onsubmit = async (e) => {

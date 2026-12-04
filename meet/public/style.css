@@ -359,3 +359,33 @@ body.inapp .top{padding-right:64px}
   #pSet[aria-expanded=true]{background:#fff;color:var(--violet)}
 }
 @media (min-width:641px){ #pSet{display:none} }
+
+/* phones: the whole join screen fits the screen without scrolling, like Google Meet:
+   camera preview fills the space left, then name, email, notes switch and Join */
+@media (max-width:640px){
+  .lobby:not([hidden]){position:fixed;left:0;right:0;top:52px;bottom:0;min-height:0;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;
+    gap:10px;padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);overflow:hidden}
+  .lobby__media{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;max-width:none;animation:none}
+  .preview{flex:1 1 auto;min-height:150px;aspect-ratio:auto;max-height:none;width:100%;margin:0;border-radius:24px}
+  .lobby__card{flex:none;padding:12px 14px;border-radius:20px}
+  .join{gap:8px}
+  .join .eyebrow{display:none}
+  .join h1{font-size:18px;margin:0}
+  .join .sub{font-size:12.5px}
+  .field{padding:5px 12px}
+  .field span{font-size:10.5px}
+  .field input{font-size:14px;padding:0}
+  .assist{padding:8px 10px}
+  .assist__t small{display:none}
+  .assist__ic{width:26px;height:26px}
+  .lobby__card #joinBtn{height:48px}
+  .err:empty{display:none}
+  /* settings: a sheet over the bottom of the screen instead of pushing the page down */
+  .lobby.show-dev .devices{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:1fr;gap:8px;padding:16px 14px calc(env(safe-area-inset-bottom) + 14px);
+    background:var(--panel);border-radius:22px 22px 0 0;box-shadow:0 -16px 40px -12px rgba(0,0,0,.35)}
+  .devdone{display:none}
+  .lobby.show-dev .devdone{display:flex;justify-content:center}
+}
+.devdone{display:none}
+/* inside the phone app: no top bar clock; lobby starts under the header */
+body.inapp .lobby:not([hidden]){top:52px}
