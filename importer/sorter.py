@@ -73,8 +73,9 @@ def mailboxes():
     ids = jmap("x:Account/query", {}).get("ids") or []
     out = []
     for i in range(0, len(ids), 200):
-        for a in jmap("x:Account/get", {"ids": ids[i:i + 200], "properties": ["emailAddress", "name"]}).get("list", []):
-            if a.get("@type", "User") == "User" and a.get("emailAddress"): out.append(a["emailAddress"].lower())
+        # "@type" must be asked for, or it is missing and groups (shared inboxes) slip in; a group has no login
+        for a in jmap("x:Account/get", {"ids": ids[i:i + 200], "properties": ["emailAddress", "name", "@type"]}).get("list", []):
+            if a.get("@type") == "User" and a.get("emailAddress"): out.append(a["emailAddress"].lower())
     return out
 
 
