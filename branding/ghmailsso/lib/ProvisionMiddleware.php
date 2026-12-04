@@ -38,6 +38,9 @@ class ProvisionMiddleware extends Middleware {
 			if (($user->getEMailAddress() ?? '') === '' && filter_var($user->getUID(), FILTER_VALIDATE_EMAIL)) {
 				$user->setSystemEMailAddress($user->getUID());
 			}
+			// provisioning deletes every alias it was not given (they normally come from LDAP); keep the ones the person
+			// has (Workspace Mail adds one to send from a shared inbox), or each Mail request removes them again
+			$configs = $this->withOwnAliases($configs, $user);
 			if ($m->provisionSingleUser($configs, $user)) {
 				$m->updatePassword($user, null, $configs);   // master password when the config has one
 			}
@@ -49,5 +52,21 @@ class ProvisionMiddleware extends Middleware {
 		} catch (\Throwable $e) {
 			$this->log->warning('ghmailsso: provisioning failed for ' . $user->getUID(), ['exception' => $e]);
 		}
+	}
+
+	/** The configs with the person's current aliases added (copies; the cached configs stay as they are). */
+	private function withOwnAliases(array $configs, $user): array {
+		try {
+			$account = $this->c->get(\OCA\Mail\Db\MailAccountMapper::class)->findProvisionedAccount($user);
+			$own = array_map(fn ($a) => $a->getAlias(), $this->c->get(\OCA\Mail\Db\AliasMapper::class)->findAll($account->getId(), $user->getUID()));
+		} catch (\Throwable $e) {
+			return $configs;   // no account yet: nothing to keep
+		}
+		if ($own === []) return $configs;
+		return array_map(function ($p) use ($own) {
+			$q = clone $p;
+			$q->setAliases(array_values(array_unique(array_merge($p->getAliases() ?? [], $own))));
+			return $q;
+		}, $configs);
 	}
 }
