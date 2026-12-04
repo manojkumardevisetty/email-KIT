@@ -46,7 +46,7 @@ app.use((_req, res, next) => {
     'Permissions-Policy': 'camera=(self), microphone=(self), display-capture=(self)' });
   next();
 });
-app.use(express.static('public', { maxAge: '1h' }));
+app.use(express.static('public', { maxAge: '1h', index: false }));   // pages go through the preview-card handler below
 
 const ROOM = /^[a-z0-9][a-z0-9-]{2,62}$/;
 const clean = (s, n) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -264,9 +264,9 @@ async function previewLogo(url) {
   ogImg.set(url, ok); if (ogImg.size > 500) ogImg.clear();
   return ok ? url : null;
 }
-app.get('/:room', async (req, res, next) => {
-  if (!ROOM.test(req.params.room)) return next();
-  const room = req.params.room.toLowerCase(), r = rooms.get(room), b = r?.brand;
+app.get(['/', '/:room'], async (req, res, next) => {
+  if (req.params.room && !ROOM.test(req.params.room)) return next();
+  const room = (req.params.room || '').toLowerCase(), r = room ? rooms.get(room) : null, b = r?.brand;
   const origin = `https://${req.hostname}`;
   const company = b?.name ? `${b.name} Workspace` : BRAND;
   const desc = `Real-time meetings by ${company}. Join from your browser or the app: share your video, screen and chat with everyone in the call.`;
