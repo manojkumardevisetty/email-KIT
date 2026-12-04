@@ -33,7 +33,9 @@ export async function boxes(t, { force = false } = {}) {
   const d = await j(await nc(t, `/apps/mail/api/mailboxes?accountId=${enc(id)}`, force ? { headers: { 'X-GH-Folder-Sync': '1' }, timeout: 30000 } : {}));
   const raw = d?.mailboxes || d || [];
   const delim = raw.find((b) => b.delimiter)?.delimiter || '/';
-  const list = raw.map((b) => ({ id: b.databaseId ?? b.id, name: b.displayName || String(b.name).split(b.delimiter || delim).pop(), path: b.name,
+  // shared inboxes arrive as "Shared Folders/<inbox>/<folder>": show them as "<inbox> · <folder>"
+  const nameOf = (b) => { const p = String(b.name).split(b.delimiter || delim); return /^shared folders$/i.test(p[0]) && p.length > 2 ? `${p[1]} · ${p.slice(2).join(' / ')}` : b.displayName || p.pop(); };
+  const list = raw.map((b) => ({ id: b.databaseId ?? b.id, name: nameOf(b), path: b.name, shared: /^shared folders/i.test(String(b.name)),
     role: b.specialRole || (/^inbox$/i.test(b.name) ? 'inbox' : ''), unread: Number(b.unread || 0), total: Number(b.total || 0),
     depth: Math.max(0, String(b.name).split(b.delimiter || delim).length - 1) }));
   list.sort((x, y) => (ROLE_ORDER.indexOf(x.role) + 1 || 99) - (ROLE_ORDER.indexOf(y.role) + 1 || 99) || x.name.localeCompare(y.name));

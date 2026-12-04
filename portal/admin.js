@@ -3,7 +3,7 @@
 // Talks to: sign-in (Keycloak admin API, service account), mail server (Stalwart management API), DNS.
 import { randomBytes } from 'node:crypto';
 import { resolveMx, resolveTxt, resolveCname, resolve4 } from 'node:dns/promises';
-import { writeFile, mkdir, appendFile } from 'node:fs/promises';
+import { writeFile, readFile, mkdir, appendFile } from 'node:fs/promises';
 import * as Brands from './brands.js';
 import { sanitize } from './richtext.js';
 import * as DNS from './dnssetup.js';
@@ -98,6 +98,84 @@ async function mailingLists(domain) {
   const did = await domainId(domain);
   return ((await jmap('x:MailingList/get', { ids: null })).list || []).filter((l) => l.domainId === did)
     .map((l) => ({ ...l, email: String(l.emailAddress || `${l.name}@${domain}`).toLowerCase() }));
+}
+
+// ---------- shared inboxes (mail server groups) and team calendars (Nextcloud calendars shared with people) ----------
+// A shared inbox is a group account on the mail server: mail to its address lands in one mailbox that every member sees
+// in their folder list (under Shared Folders) and can answer from. Field names in one place so they are easy to adjust.
+const GROUP = { type: 'Group', member: 'memberGroupIds' };
+async function ncUid(email) {
+  const d = await ncAdmin(`/ocs/v2.php/cloud/users/details?search=${encodeURIComponent(email)}&limit=20`);
+  const u = Object.values(d?.users || {}).find((x) => String(x?.email || '').toLowerCase() === email || String(x?.id || '').toLowerCase() === email);
+  return u ? String(u.id) : '';
+}
+async function dav(path, method, body, headers = {}) {
+  const r = await fetch(`${NCA}${path}`, { method, body, signal: AbortSignal.timeout(20000),
+    headers: { Authorization: `Basic ${Buffer.from(`${env.NEXTCLOUD_ADMIN_USER}:${env.NEXTCLOUD_ADMIN_PASSWORD}`).toString('base64')}`, 'content-type': 'application/xml; charset=utf-8', ...headers } });
+  if (!r.ok && !(method === 'DELETE' && r.status === 404)) throw new Http(502, `Calendar server: ${method} ${r.status}`);
+  return r;
+}
+const META = '/data/team';
+const metaLoad = async (slug) => { try { return JSON.parse(await readFile(`${META}/${slug}.json`, 'utf8')); } catch { return { inboxes: {}, calendars: {} }; } };
+const metaSave = async (slug, m) => { await mkdir(META, { recursive: true }); await writeFile(`${META}/${slug}.json`, JSON.stringify(m)); };
+const memberList = (b, arr) => { const ms = [...new Set((arr || []).map((m) => clean(m, 254).toLowerCase()).filter(Boolean))]; for (const m of ms) domainOf(b, m); return ms; };
+const xesc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export async function team({ b }) {
+  const m = await metaLoad(b.slug);
+  return { inboxes: Object.entries(m.inboxes).map(([email, x]) => ({ email, name: x.name, members: x.members })),
+    calendars: Object.entries(m.calendars).map(([id, x]) => ({ id, name: x.name, color: x.color, members: x.members })) };
+}
+export async function saveInbox(ctx, body) {
+  const { b } = ctx, email = clean(body.email, 254).toLowerCase(); const domain = domainOf(b, email), [local] = email.split('@');
+  if (!LOCAL.test(local)) throw bad('Use letters, numbers, dots or dashes for the address');
+  const members = memberList(b, body.members); if (!members.length) throw bad('Pick at least one person');
+  const m = await metaLoad(b.slug), old = m.inboxes[email];
+  if (!old) {
+    const taken = (await accounts(domain)).some((a) => a.email === email) || (await mailingLists(domain)).some((l) => l.email === email);
+    if (taken) throw bad(`${email} is already used by a mailbox or shared address`);
+    await jmap('x:Account/set', { create: { g1: { '@type': GROUP.type, name: local, domainId: await domainId(domain), description: clean(body.name, 80) || local } } });
+  }
+  const gid = await accountId(email);
+  for (const u of members) { const id = await accountId(u); await jmap('x:Account/set', { update: { [id]: { [`${GROUP.member}/${gid}`]: true } } }); }
+  for (const u of (old?.members || []).filter((x) => !members.includes(x))) { const id = await accountId(u).catch(() => ''); if (id) await jmap('x:Account/set', { update: { [id]: { [`${GROUP.member}/${gid}`]: null } } }).catch(() => {}); }
+  m.inboxes[email] = { name: clean(body.name, 80) || local, members }; await metaSave(b.slug, m);
+  await audit(b, ctx.who, `${old ? 'updated' : 'created'} shared inbox ${email} (${members.length} people)`);
+  return { ok: true };
+}
+export async function removeInbox(ctx, email) {
+  const { b } = ctx; domainOf(b, email);
+  const m = await metaLoad(b.slug); if (!m.inboxes[email]) throw new Http(404, 'Not found');
+  await jmap('x:Account/set', { destroy: [await accountId(email)] });
+  delete m.inboxes[email]; await metaSave(b.slug, m);
+  await audit(b, ctx.who, `deleted shared inbox ${email} and its mail`);
+  return { ok: true };
+}
+export async function saveCalendar(ctx, body) {
+  const { b } = ctx, name = clean(body.name, 60); if (!name) throw bad('Name the calendar');
+  const color = /^#[0-9a-f]{6}$/i.test(String(body.color)) ? body.color : '#2f6fed';
+  const members = memberList(b, body.members); if (!members.length) throw bad('Pick at least one person');
+  const m = await metaLoad(b.slug);
+  const id = m.calendars[body.id] ? body.id : `gh-${b.slug}-${randomBytes(5).toString('hex')}`, old = m.calendars[id];
+  const url = `/remote.php/dav/calendars/${encodeURIComponent(env.NEXTCLOUD_ADMIN_USER)}/${id}/`;
+  const props = `<d:displayname>${xesc(name)}</d:displayname><x:calendar-color xmlns:x="http://apple.com/ns/ical/">${color}</x:calendar-color>`;
+  if (!old) await dav(url, 'MKCALENDAR', `<?xml version="1.0"?><c:mkcalendar xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:set><d:prop>${props}<c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set></d:prop></d:set></c:mkcalendar>`);
+  else await dav(url, 'PROPPATCH', `<?xml version="1.0"?><d:propertyupdate xmlns:d="DAV:"><d:set><d:prop>${props}</d:prop></d:set></d:propertyupdate>`);
+  const uids = {}; for (const e of new Set([...members, ...(old?.members || [])])) uids[e] = await ncUid(e);
+  const missing = members.filter((e) => !uids[e]);
+  const set = members.filter((e) => uids[e]).map((e) => `<o:set><d:href>principal:principals/users/${xesc(uids[e])}</d:href><o:read-write/></o:set>`).join('');
+  const rm = (old?.members || []).filter((e) => !members.includes(e) && uids[e]).map((e) => `<o:remove><d:href>principal:principals/users/${xesc(uids[e])}</d:href></o:remove>`).join('');
+  if (set || rm) await dav(url, 'POST', `<?xml version="1.0"?><o:share xmlns:d="DAV:" xmlns:o="http://owncloud.org/ns">${set}${rm}</o:share>`);
+  m.calendars[id] = { name, color, members }; await metaSave(b.slug, m);
+  await audit(b, ctx.who, `${old ? 'updated' : 'created'} team calendar "${name}"`);
+  return { ok: true, id, notYet: missing };
+}
+export async function removeCalendar(ctx, id) {
+  const { b } = ctx, m = await metaLoad(b.slug); if (!m.calendars[id]) throw new Http(404, 'Not found');
+  await dav(`/remote.php/dav/calendars/${encodeURIComponent(env.NEXTCLOUD_ADMIN_USER)}/${id}/`, 'DELETE');
+  const name = m.calendars[id].name; delete m.calendars[id]; await metaSave(b.slug, m);
+  await audit(b, ctx.who, `deleted team calendar "${name}"`);
+  return { ok: true };
 }
 
 // ---------- helpers ----------

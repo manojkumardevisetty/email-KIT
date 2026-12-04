@@ -172,6 +172,59 @@
       h('article', { class: 'panel' }, ls.length ? h('table', { class: 'table' }, h('tbody', null, rows)) : h('div', { class: 'empty' }, 'No shared addresses yet.'))];
   };
 
+  // ---------- shared inboxes and team calendars ----------
+  V.team = async () => {
+    const [t, users, o] = await Promise.all([api('/team'), api('/users'), api('/overview')]);
+    const picker = (sel) => users.map((u) => h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center', padding: '4px 0' } },
+      h('input', { type: 'checkbox', value: u.email, checked: sel.includes(u.email) }), `${u.name} · ${u.email}`));
+    const picked = (checks) => checks.map((c) => c.querySelector('input')).filter((i) => i.checked).map((i) => i.value);
+    const people = (n) => `${n} ${n === 1 ? 'person' : 'people'}`;
+    const editInbox = (x) => {
+      const local = h('input', { value: x ? x.email.split('@')[0] : '', placeholder: 'support', disabled: !!x });
+      const dom = h('select', { disabled: !!x }, o.company.domains.map((d) => h('option', { value: d, selected: x && x.email.endsWith('@' + d) }, d)));
+      const name = h('input', { value: x?.name || '', placeholder: 'Customer support' }), checks = picker(x?.members || []);
+      const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => {
+        await api('/team/inbox', { method: 'POST', body: { email: x ? x.email : `${local.value.trim().toLowerCase()}@${dom.value}`, name: name.value, members: picked(checks) } });
+        close(); toast('Shared inbox saved'); render(); }) }, 'Save');
+      modal(x ? `Edit ${x.email}` : 'New shared inbox', h('div', { class: 'form' },
+        h('label', { class: 'field' }, h('span', null, 'Address'), h('div', { class: 'split' }, local, h('span', null, '@'), dom)),
+        h('label', { class: 'field' }, h('span', null, 'Name'), name),
+        h('div', { class: 'field' }, h('span', null, 'Who works in it'), h('div', { style: { maxHeight: '220px', overflow: 'auto' } }, checks)),
+        h('p', { class: 'dim small', style: { margin: 0 } }, 'Everyone picked sees the same mail, read and replied state, under Shared Folders in Mail. It does not use a user.')),
+      [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), save]);
+    };
+    const editCal = (x) => {
+      const name = h('input', { value: x?.name || '', placeholder: 'Team leave, Projects, Office bookings' });
+      const color = h('input', { type: 'color', value: x?.color || '#2f6fed', style: { width: '56px', height: '36px', padding: 0 } }), checks = picker(x?.members || []);
+      const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => {
+        const r = await api('/team/calendar', { method: 'POST', body: { id: x?.id, name: name.value, color: color.value, members: picked(checks) } });
+        close(); toast(r.notYet?.length ? `Saved. ${r.notYet.length} people get it after their first sign-in; save again then.` : 'Team calendar saved'); render(); }) }, 'Save');
+      modal(x ? `Edit ${x.name}` : 'New team calendar', h('div', { class: 'form' },
+        h('label', { class: 'field' }, h('span', null, 'Name'), name), h('label', { class: 'field' }, h('span', null, 'Colour'), color),
+        h('div', { class: 'field' }, h('span', null, 'Who can see and add events'), h('div', { style: { maxHeight: '220px', overflow: 'auto' } }, checks))),
+      [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), save]);
+    };
+    const del = (path, msg) => async (e) => { const b = e.currentTarget; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = msg; return; }
+      await busy(b, async () => { await api(path, { method: 'DELETE' }); toast('Removed'); render(); }); };
+    const inboxRows = t.inboxes.map((x) => h('tr', null,
+      h('td', null, h('div', { class: 'who' }, h('span', { class: 'av', style: { background: '#e6f0ff', color: '#1f5fd1' } }, '✉'), h('div', null, h('b', null, x.email), h('small', null, x.name)))),
+      h('td', { class: 'hide-sm' }, people(x.members.length)),
+      h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, h('button', { class: 'btn', type: 'button', onclick: () => editInbox(x) }, 'Edit'), ' ',
+        h('button', { class: 'btn btn--danger', type: 'button', onclick: del(`/team/inbox/${encodeURIComponent(x.email)}`, 'Delete it and its mail?') }, 'Delete'))));
+    const calRows = t.calendars.map((x) => h('tr', null,
+      h('td', null, h('div', { class: 'who' }, h('span', { class: 'av', style: { background: x.color } }, ''), h('div', null, h('b', null, x.name), h('small', null, 'Team calendar')))),
+      h('td', { class: 'hide-sm' }, people(x.members.length)),
+      h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, h('button', { class: 'btn', type: 'button', onclick: () => editCal(x) }, 'Edit'), ' ',
+        h('button', { class: 'btn btn--danger', type: 'button', onclick: del(`/team/calendar/${encodeURIComponent(x.id)}`, 'Delete it and its events?') }, 'Delete'))));
+    return [
+      h('div', { class: 'head' }, h('h1', null, 'Shared inboxes'), h('button', { class: 'btn btn--pri', type: 'button', onclick: () => editInbox(null) }, icon('plus'), 'New shared inbox')),
+      h('p', { class: 'dim', style: { margin: 0 } }, 'One mailbox, like support@ or accounts@, that a team works in together. Different from Shared addresses, which copy mail to each person.'),
+      h('article', { class: 'panel' }, inboxRows.length ? h('table', { class: 'table' }, h('tbody', null, inboxRows)) : h('div', { class: 'empty' }, 'No shared inboxes yet.')),
+      h('div', { class: 'head', style: { marginTop: '18px' } }, h('h2', { style: { margin: 0, fontSize: '18px' } }, 'Team calendars'), h('button', { class: 'btn btn--pri', type: 'button', onclick: () => editCal(null) }, icon('plus'), 'New team calendar')),
+      h('p', { class: 'dim', style: { margin: 0 } }, 'A calendar the whole team sees and adds to: leave, projects, room bookings. It shows next to each person\'s own calendar.'),
+      h('article', { class: 'panel' }, calRows.length ? h('table', { class: 'table' }, h('tbody', null, calRows)) : h('div', { class: 'empty' }, 'No team calendars yet.'))];
+  };
+
   function sigCard() {
     const ed = window.GHSig(me.company.signature || '', { label: 'Company email signature', placeholder: '{name}\n{company} · Dubai, UAE\nwww.your-company.com' });
     const mode = h('select', null, h('option', { value: 'default' }, 'Use it when a person has no signature of their own'), h('option', { value: 'always' }, 'Add it to every email, under their own signature'));
