@@ -61,11 +61,18 @@
 
 <!-- pre-join -->
 <main id="lobby" class="lobby" hidden>
+  <!-- phones: Google Meet-style top row (back, meeting code, settings) -->
+  <div class="lobtop">
+    <button class="lobtop__b" id="lobBack" type="button" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <b id="lobCode"></b>
+    <button class="lobtop__b" id="lobSet" type="button" aria-label="Audio and video settings"><svg><use href="#i-more"/></svg></button>
+  </div>
   <section class="lobby__media">
     <div class="preview">
       <video id="preview" autoplay muted playsinline></video>
       <div class="preview__off" id="previewOff"><span class="preview__av" id="previewAv">?</span><span>Camera is off</span></div>
       <span class="chip chip--glass"><span class="dot dot--green"></span><span id="previewState">Camera preview</span></span>
+      <span class="preview__name" id="previewName"></span>
       <div class="meter" aria-hidden="true"><span id="meter"></span></div>
       <div class="preview__ctl">
         <button class="round" id="pMic" type="button" aria-label="Microphone" aria-pressed="true"><svg><use href="#i-mic"/></svg></button>
@@ -77,6 +84,7 @@
     <div id="lobbyDevices"><div class="devices" id="devices">
       <label class="dev"><svg><use href="#i-mic"/></svg><select id="dMic" aria-label="Microphone"></select></label>
       <label class="dev"><svg><use href="#i-spk"/></svg><select id="dSpk" aria-label="Speaker"></select></label>
+      <p class="devnote" id="spkNote" hidden>This phone picks the speaker itself: earpiece, loudspeaker or Bluetooth. Change it from Control Center (iPhone) or the volume panel (Android) — the call follows it.</p>
       <label class="dev"><svg><use href="#i-cam"/></svg><select id="dCam" aria-label="Camera"></select></label>
       <label class="dev"><svg><use href="#i-shield"/></svg><select id="dNoise" aria-label="Noise cancellation">
           <option value="strong">Noise cancellation: strong (voice only)</option><option value="standard">Noise cancellation: standard</option><option value="off">Noise cancellation: off (music, studio mic)</option></select></label>
@@ -96,7 +104,11 @@
         <span class="assist__t"><b>Assistant takes notes</b><small>Records the call and emails a transcript and summary. Everyone sees the recording sign.</small></span>
         <span class="switch"><i></i></span>
       </button>
+      <button type="button" class="audiorow" id="audioRow" aria-label="Choose microphone and speaker">
+        <svg><use href="#i-mic"/></svg><span id="audioMic">Microphone</span><i>·</i><svg><use href="#i-spk"/></svg><span id="audioSpk">Speaker</span><b>Change</b>
+      </button>
       <button class="btn btn--primary btn--block btn--lg" id="joinBtn">Join now</button>
+      <p class="joinas" id="joinAs"></p>
       <p class="err" id="joinErr" role="alert"></p>
     </form>
     <div class="wait" id="wait" hidden>
@@ -136,6 +148,7 @@
       <span class="chip" id="timer">00:00</span>
       <span class="chip chip--rec" id="recBadge" hidden><span class="dot dot--rec"></span>Recording · assistant taking notes</span>
       <span class="chip" id="count"></span>
+      <button class="topflip" id="topFlip" type="button" aria-label="Switch between front and back camera" hidden><svg><use href="#i-flip"/></svg></button>
       <span class="grow"></span>
       <span class="chip"><svg class="ic14"><use href="#i-shield"/></svg>Encrypted</span>
     </div>
@@ -218,6 +231,7 @@
     <button type="button" data-more="rec" hidden><svg><use href="#i-rec"/></svg><span id="moreRecT">Record and take notes</span></button>
     <button type="button" data-more="pip" hidden><svg><use href="#i-pip"/></svg><span>Float video over other apps</span></button>
     <button type="button" data-more="settings"><svg><use href="#i-spk"/></svg><span>Microphone, speaker and noise cancellation</span></button>
+    <button type="button" data-more="share"><svg><use href="#i-share"/></svg><span>Share screen</span></button>
     <button type="button" data-more="copy"><svg><use href="#i-link"/></svg><span>Copy meeting link</span></button>
     <button type="button" class="moresheet__close" data-more="close">Close</button>
   </div>

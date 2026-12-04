@@ -101,13 +101,29 @@
     $('roomLabel').textContent = code; $('roomTitle').textContent = S.isHost ? 'Your meeting' : 'Join the meeting';
     $('notesToggle').hidden = !S.isHost; $('joinBtn').textContent = S.isHost ? 'Start meeting' : 'Join now';
     $('previewAv').textContent = initials($('name').value);
+    $('lobCode').textContent = code; joinAs();
+    if (!$('name').value.trim()) $('joinForm').classList.add('edit');
     loadBrand(code);
     show('lobby');
     await startPreview();
     await listDevices();
     if (!$('name').value) $('name').focus();
   }
-  $('name').oninput = () => { $('previewAv').textContent = initials($('name').value); };
+  $('name').oninput = () => { $('previewAv').textContent = initials($('name').value); joinAs(); };
+  $('email').oninput = () => joinAs();
+  // phones: "Joining as <name> · Change" under the Join button (the name and email fields open on Change)
+  function joinAs() {
+    const n = $('name').value.trim(), e = $('email').value.trim();
+    $('previewName').textContent = n;
+    const p = $('joinAs'); p.replaceChildren();
+    if (!n) return;
+    p.append('Joining as ', Object.assign(document.createElement('b'), { textContent: n }), e ? ` · ${e}` : '', ' ');
+    const c = document.createElement('button'); c.type = 'button'; c.className = 'linkbtn'; c.textContent = '(Change)';
+    c.onclick = () => { $('joinForm').classList.add('edit'); $('name').focus(); }; p.append(c);
+  }
+  // back: inside the app it closes the call screen; on the web it goes to the start page
+  $('lobBack').onclick = () => { stopPreview(); if (window.ReactNativeWebView) toApp({ type: 'close' }); else { history.replaceState(null, '', '/'); show('start'); } };
+  $('lobSet').onclick = () => $('pSet').click();
   $('copy2').onclick = copyLink;
   $('notesToggle').onclick = () => { S.notesOn = !S.notesOn; $('notesToggle').setAttribute('aria-pressed', String(S.notesOn)); };
 
@@ -180,21 +196,30 @@
       sel.disabled = !items.length;
     };
     fill($('dMic'), 'audioinput', 'No microphone'); fill($('dSpk'), 'audiooutput', 'Default speaker'); fill($('dCam'), 'videoinput', 'No camera');
+    audioRow();
   }
-  $('dMic').onchange = (e) => { S.dev.audioinput = e.target.value; if (!S.room) startPreview(); else S.room.switchActiveDevice('audioinput', e.target.value).then(() => toast('Microphone changed')).catch(() => toast('Could not use that microphone')); };
+  // "mic · speaker" summary above Join
+  function audioRow() {
+    const lab = (sel) => (sel.selectedOptions[0]?.textContent || '').replace(/^Default - /, '').replace(/\s*\(.*\)$/, '').slice(0, 26);
+    $('audioMic').textContent = S.micOn ? (lab($('dMic')) || 'Microphone') : 'Mic off';
+    $('audioSpk').textContent = canPickSpeaker ? (lab($('dSpk')) || 'Speaker') : 'Phone speaker';
+  }
+  $('audioRow').onclick = () => $('pSet').click();
+  $('dMic').onchange = (e) => { S.dev.audioinput = e.target.value; audioRow(); if (!S.room) startPreview(); else S.room.switchActiveDevice('audioinput', e.target.value).then(() => toast('Microphone changed')).catch(() => toast('Could not use that microphone')); };
   $('dCam').onchange = (e) => { S.dev.videoinput = e.target.value; if (!S.room) startPreview(); else S.room.switchActiveDevice('videoinput', e.target.value).catch(() => {}); };
   $('dSpk').onchange = (e) => {
-    S.dev.audiooutput = e.target.value;
+    S.dev.audiooutput = e.target.value; audioRow();
     if (S.room) S.room.switchActiveDevice('audiooutput', e.target.value).catch(() => {});
     $('audioSink').querySelectorAll('audio').forEach((a) => a.setSinkId?.(e.target.value).catch(() => {}));
   };
   // phones and Safari pick the speaker themselves (no setSinkId): hide that picker there
-  if (!('setSinkId' in HTMLMediaElement.prototype)) $('dSpk').closest('.dev').hidden = true;
+  const canPickSpeaker = 'setSinkId' in HTMLMediaElement.prototype;
+  if (!canPickSpeaker) { $('dSpk').closest('.dev').hidden = true; $('spkNote').hidden = false; }
   try { navigator.mediaDevices?.addEventListener?.('devicechange', () => listDevices()); } catch {}
   function soundBar(on) { const b = $('soundOn'); if (b) b.hidden = !on; }
   $('soundOn').onclick = () => { S.room?.startAudio().then(() => soundBar(!S.room?.canPlaybackAudio)).catch(() => {}); $('audioSink').querySelectorAll('audio').forEach((a) => a.play?.().catch(() => {})); };
   $('pMic').onclick = async () => {
-    S.micOn = !S.micOn; $('pMic').setAttribute('aria-pressed', String(S.micOn));
+    S.micOn = !S.micOn; $('pMic').setAttribute('aria-pressed', String(S.micOn)); audioRow();
     if (!S.stream) return startPreview();
     if (!S.micOn) { S.stream.getAudioTracks().forEach((t) => { t.stop(); S.stream.removeTrack(t); }); startMeter(null); return; }
     try {
@@ -460,7 +485,7 @@
       if (S.hands.get(p.identity)) { if (!hb) { hb = el('span', 'tile__hand'); hb.append(svgUse('i-hand'), 'Hand raised'); t.appendChild(hb); } } else if (hb) hb.remove();
     }
     [...$('grid').children].forEach((c) => { if (!keep.has(c.id)) c.remove(); });
-    $('count').textContent = `${all.length} in call`;
+    $('count').textContent = all.length === 1 ? "You're the only one here" : `${all.length} in call`;
     // layout like Google Meet on phones: alone → invite card + small self view; one other → them full screen + you small
     const g = $('grid'), n = g.children.length; g.dataset.n = String(Math.min(n, 5));
     g.classList.toggle('grid--alone', all.length === 1); g.classList.toggle('grid--pair', all.length === 2 && n === 2);
@@ -661,11 +686,12 @@
     else if (k === 'rec') $('rec').click();
     else if (k === 'pip') $('pip').click();
     else if (k === 'copy') copyLink();
+    else if (k === 'share') { if (navigator.mediaDevices?.getDisplayMedia && !touch) $('share').click(); else toast('Screen sharing works from a computer: open this meeting at ' + location.host + ' on your laptop. Everyone here still sees it.', 6000); }
   };
   // front / back camera on phones and tablets
   S.facing = 'user';
   const touch = window.matchMedia('(pointer: coarse)').matches;
-  $('flip').hidden = !touch;
+  $('flip').hidden = !touch; $('topFlip').hidden = !touch; $('topFlip').onclick = () => $('flip').click();
   $('flip').onclick = async () => {
     if (!S.room) return;
     S.facing = S.facing === 'user' ? 'environment' : 'user';
