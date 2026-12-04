@@ -344,7 +344,7 @@ app.get('/api/w/meet/ticket', meetCors, async (req, res) => {
 async function newMeeting(req) {
   if (!MEET_SECRET) { const e = new Error('Meetings are not set up yet.'); e.status = 503; throw e; }
   if (!(await planOf(req)).features.includes('meet')) { const e = new Error('Meetings are part of the Business and Pro plans. Ask your company admin to upgrade.'); e.status = 403; throw e; }
-  const r = await fetch(`${MEET_INTERNAL}/api/room`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-meet-secret': MEET_SECRET }, body: '{}', signal: AbortSignal.timeout(5000) });
+  const r = await fetch(`${MEET_INTERNAL}/api/room`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-meet-secret': MEET_SECRET }, body: JSON.stringify({ email: req.s.user.email }), signal: AbortSignal.timeout(5000) });
   const j = await r.json().catch(() => ({})); if (!r.ok || !j.room) { const e = new Error(j.error || 'Could not start a meeting. Try again.'); e.status = 502; throw e; }
   return { room: j.room, hostKey: j.hostKey, url: `${MEET_ORIGIN}/${j.room}` };
 }

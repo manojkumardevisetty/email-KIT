@@ -5,6 +5,7 @@ import express from 'express';
 import { AccessToken, EgressClient, EncodedFileOutput, EncodedFileType, RoomServiceClient } from 'livekit-server-sdk';
 import { writeFile, stat, readdir, unlink } from 'node:fs/promises';
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 const { LIVEKIT_URL, LIVEKIT_API_KEY: KEY, LIVEKIT_API_SECRET: SECRET } = process.env;
 const LIVEKIT_HTTP = process.env.LIVEKIT_HTTP || 'http://127.0.0.1:7880';
@@ -110,6 +111,8 @@ app.post('/api/room', (req, res) => {              // a fresh, hard-to-guess roo
   const b = randomBytes(8).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, '');
   const room = `${b.slice(0, 3)}-${b.slice(3, 7)}-${b.slice(7, 10)}`.padEnd(12, 'x');
   const r = roomOf(room); r.hostKey = key();
+  const em = String(req.body?.email || '').toLowerCase();
+  if (fromPortal(req) && EMAIL.test(em)) brandFor({ domain: em.split('@')[1] }).then((b) => { if (b) r.brand = b; }).catch(() => {});
   res.json({ room, hostKey: r.hostKey });
 });
 
@@ -248,7 +251,33 @@ app.post('/api/clientlog', (req, res) => {
   res.json({ ok: true });
 });
 app.get('/healthz', (_req, res) => res.send('ok'));
-app.get('/:room', (req, res, next) => (ROOM.test(req.params.room) ? res.sendFile('index.html', { root: 'public' }) : next()));
+// a shared meeting link shows a preview card in WhatsApp, Slack, LinkedIn and others (like Google Meet's):
+// title, short description and the company logo (PNG/JPG) of the host's company, or the GlobalHostia Meet image
+const PAGE = readFileSync('public/index.html', 'utf8');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const ogImg = new Map();                          // logo url -> usable in previews (png/jpeg)?
+async function previewLogo(url) {
+  if (!url) return null;
+  if (ogImg.has(url)) return ogImg.get(url) ? url : null;
+  let ok = false;
+  try { const r = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(2000) }); ok = r.ok && /image\/(png|jpe?g)/i.test(r.headers.get('content-type') || ''); } catch {}
+  ogImg.set(url, ok); if (ogImg.size > 500) ogImg.clear();
+  return ok ? url : null;
+}
+app.get('/:room', async (req, res, next) => {
+  if (!ROOM.test(req.params.room)) return next();
+  const room = req.params.room.toLowerCase(), r = rooms.get(room), b = r?.brand;
+  const origin = `https://${req.hostname}`;
+  const company = b?.name ? `${b.name} Workspace` : BRAND;
+  const desc = `Real-time meetings by ${company}. Join from your browser or the app: share your video, screen and chat with everyone in the call.`;
+  const img = (await previewLogo(b?.logo)) || `${origin}/og.png`;
+  const html = PAGE.replace(/<meta property="og:site_name" content="[^"]*">/, `<meta property="og:site_name" content="${esc(company)}">`)
+    .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(desc)}">`)
+    .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(desc)}">`)
+    .replace(/<meta property="og:image:width"[^\n]*\n/, img.endsWith('/og.png') ? '$&' : '')
+    .replace('<meta property="og:image" content="/og.png">', `<meta property="og:image" content="${esc(img)}"><meta property="og:url" content="${origin}/${room}">`);
+  res.set('Cache-Control', 'no-cache').type('html').send(html);
+});
 
 app.set('trust proxy', 'loopback, uniquelocal');
 app.listen(Number(process.env.PORT || 3000), () => console.log(`${BRAND} Meet listening`));

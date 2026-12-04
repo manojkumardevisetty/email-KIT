@@ -58,9 +58,12 @@
   const hostOf = (p) => { try { return !!JSON.parse(p.metadata || '{}').host; } catch { return false; } };
   const toApp = (msg) => { try { window.ReactNativeWebView?.postMessage(JSON.stringify(msg)); } catch {} };
   if (window.ReactNativeWebView) document.body.classList.add('inapp');
+  // the invite text people paste into WhatsApp or email, like Google Meet's
+  const inviteText = () => { const who = ($('name').value || store.get('gh-meet-name') || '').trim();
+    return `${who ? `${who} has invited you` : 'You are invited'} to join a video meeting on ${$('brand').textContent || 'GlobalHostia Workspace'}.\n\nJoin the meeting: ${location.origin}/${S.code}`; };
   const copyLink = async () => {
-    const link = `${location.origin}/${S.code}`;
-    try { await navigator.clipboard.writeText(link); toast('Invite link copied'); } catch { toast(link); }
+    const text = inviteText();
+    try { await navigator.clipboard.writeText(text); toast('Invitation copied'); } catch { toast(`${location.origin}/${S.code}`); }
   };
 
   // ---------- start ----------
@@ -615,7 +618,7 @@
   };
   $('rejoin').onclick = () => location.assign(`/${S.code}`);
   $('aloneCopy').onclick = copyLink;
-  $('aloneShare').onclick = async () => { const url = `${location.origin}/${S.code}`; if (navigator.share) { try { await navigator.share({ title: 'Join my meeting', url }); return; } catch {} } copyLink(); };
+  $('aloneShare').onclick = async () => { const url = `${location.origin}/${S.code}`; if (navigator.share) { try { await navigator.share({ title: 'Join my meeting', text: inviteText().replace(url, '').trim(), url }); return; } catch {} } copyLink(); };
   document.addEventListener('keydown', (e) => {
     if (!S.room || !(e.ctrlKey || e.metaKey)) return;
     if (e.key === 'd') { e.preventDefault(); $('mic').click(); } else if (e.key === 'e') { e.preventDefault(); $('cam').click(); }
