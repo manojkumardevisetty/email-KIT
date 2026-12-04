@@ -35,7 +35,7 @@ const ST_AUTH = 'Basic ' + Buffer.from(`${env.STALWART_ADMIN_USER || 'admin'}:${
 const APP_HOST = `app.${BASE}`;
 const GB = 1024 ** 3;
 
-class Http extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+class Http extends Error { constructor(status, msg, code) { super(msg); this.status = status; this.code = code; } }
 const bad = (m) => new Http(400, m), forbid = (m = 'Not allowed') => new Http(403, m);
 
 // ---------- sign-in admin API (service account workspace-admin-api) ----------
@@ -154,7 +154,7 @@ export async function createUser(ctx, body) {
   if (!first) throw bad('Enter a first name');
   const quotaGb = Math.max(1, Math.min(Number(body.quotaGb) || b.plan.perUserGb, b.plan.perUserGb));
   const current = await overview(ctx);
-  if (current.mailboxes >= b.plan.mailboxes) throw forbid(`Your plan includes ${b.plan.mailboxes} mailboxes. Ask GlobalHostia to add more.`);
+  if (current.mailboxes >= b.plan.mailboxes) throw new Http(403, `You are using all ${b.plan.mailboxes} users on your plan. Add more users to create this mailbox.`, 'seats');
   if (current.allocatedBytes + quotaGb * GB > b.plan.storageGb * GB) throw forbid(`Your plan has ${b.plan.storageGb} GB in total. Lower the size or ask for more storage.`);
   const email = `${local}@${domain}`, pw = password();
   const made = await jmap('x:Account/set', { create: { u1: { '@type': 'User', name: local, domainId: await domainId(domain), description: `${first} ${last}`.trim(),

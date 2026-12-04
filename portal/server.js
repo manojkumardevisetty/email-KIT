@@ -7,6 +7,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import * as NC from './nextcloud.js';
 import * as Brands from './brands.js';
 import * as Admin from './admin.js';
+import * as Billing from './billing.js';
 import * as W from './work.js';
 import * as AI from './ai.js';
 import * as Link from './link.js';
@@ -541,10 +542,14 @@ const A = (fn, needCompany = true) => async (req, res) => {
   try { const ctx = await Admin.context(req.s.user, req.query.company);
     if (needCompany && !ctx.b) return res.status(400).json({ error: 'Choose a company first' });
     res.set('Cache-Control', 'no-store').json(await fn(ctx, req)); }
-  catch (e) { if (!e.status) console.error('admin', e); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong. Try again.' }); }
+  catch (e) { if (!e.status) console.error('admin', e); res.status(e.status || 500).json({ error: e.status ? e.message : 'Something went wrong. Try again.', code: e.code }); }
 };
 const em = (req) => String(req.params.email || '').toLowerCase();
 app.get('/api/admin/overview', A((c) => Admin.overview(c)));
+// plan, users and upgrades (billing at globalhostia.com); company admins only
+app.get('/api/admin/billing', A(async (c, r) => Billing.status(c, (await Admin.overview(c)).mailboxes, r.query.fresh === '1')));
+app.post('/api/admin/billing/seats', A((c, r) => Billing.buySeats(c, r.body?.add)));
+app.post('/api/admin/billing/upgrade', A((c, r) => Billing.upgrade(c, r.body?.tier)));
 app.get('/api/admin/users', A((c) => Admin.users(c)));
 app.post('/api/admin/users', A((c, r) => Admin.createUser(c, r.body)));
 app.post('/api/admin/users/:email/password', A((c, r) => Admin.resetPassword(c, em(r), { service: r.body?.service === true })));

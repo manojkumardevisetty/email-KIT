@@ -21,11 +21,11 @@
   let company = '', me = null, view = 'overview';
   const q = () => (company ? `?company=${encodeURIComponent(company)}` : '');
   async function api(path, opt = {}) {
-    const r = await fetch(`/api/admin${path}${q()}`, { method: opt.method || 'GET', headers: { 'x-gh': '1', ...(opt.type ? { 'content-type': opt.type } : opt.body ? { 'content-type': 'application/json' } : {}) },
+    const r = await fetch(`/api/admin${path}${path.includes('?') ? q().replace('?', '&') : q()}`, { method: opt.method || 'GET', headers: { 'x-gh': '1', ...(opt.type ? { 'content-type': opt.type } : opt.body ? { 'content-type': 'application/json' } : {}) },
       body: opt.raw || (opt.body ? JSON.stringify(opt.body) : undefined), credentials: 'same-origin' });
     if (r.status === 401) { location.href = '/auth/login?back=/admin'; throw new Error('signin'); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || 'Something went wrong');
+    if (!r.ok) { const e = new Error(j.error || 'Something went wrong'); e.code = j.code; throw e; }
     return j;
   }
   const busy = async (btn, fn) => { btn.disabled = true; try { return await fn(); } catch (e) { toast(e.message); } finally { btn.disabled = false; } };
@@ -72,14 +72,16 @@
             h('button', { class: 'btn', type: 'button', onclick: () => go('web') }, 'Use your own web address'))),
         h('article', { class: 'panel' }, h('div', { class: 'ph' }, h('h2', null, 'Your plan')),
           h('div', { style: { padding: '12px 14px', lineHeight: 1.7 } }, `${({ mail: 'Mail', business: 'Business', pro: 'Pro' })[p.tier] || 'Pro'} plan · ${p.mailboxes} mailboxes · ${p.storageGb} GB in total · up to ${p.perUserGb} GB per person.`,
-            h('br'), h('span', { class: 'dim' }, 'Need more? Contact GlobalHostia and we will raise the limits.'))))
+            h('br'), h('button', { class: 'btn', type: 'button', style: { marginTop: '8px' }, onclick: () => go('plan') }, 'Add users or upgrade'))))
     ];
   };
 
   V.users = async (openAdd) => {
     const [list, o] = await Promise.all([api('/users'), api('/overview')]);
-    const add = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => addUser(o) }, icon('plus'), 'Add user');
-    if (openAdd) setTimeout(() => addUser(o), 50);
+    const full = o.mailboxes >= o.plan.mailboxes;
+    const add = full ? h('button', { class: 'btn btn--pri', type: 'button', onclick: () => buyUsers() }, icon('plus'), 'Add more users')
+      : h('button', { class: 'btn btn--pri', type: 'button', onclick: () => addUser(o) }, icon('plus'), 'Add user');
+    if (openAdd) setTimeout(() => (full ? buyUsers() : addUser(o)), 50);
     const rows = list.map((u) => {
       const pct = u.quota ? Math.min(100, (u.used / u.quota) * 100) : 0;
       const status = !u.enabled ? h('span', { class: 'pill pill--bad' }, 'Suspended') : u.signIn ? h('span', { class: 'pill pill--ok' }, 'Active') : h('span', { class: 'pill pill--warn' }, 'Mail only');
@@ -105,7 +107,8 @@
     f.local.oninput = () => { f.local.dataset.touched = '1'; };
     const save = h('button', { class: 'btn btn--pri', type: 'submit' }, 'Create mailbox');
     const form = h('form', { class: 'form', onsubmit: (e) => { e.preventDefault(); busy(save, async () => {
-      const r = await api('/users', { method: 'POST', body: { first: f.first.value, last: f.last.value, local: f.local.value, domain: f.domain.value, quotaGb: f.quota.value, service: f.service.checked } });
+      let r; try { r = await api('/users', { method: 'POST', body: { first: f.first.value, last: f.last.value, local: f.local.value, domain: f.domain.value, quotaGb: f.quota.value, service: f.service.checked } }); }
+      catch (e) { if (e.code === 'seats') { close(); return buyUsers(e.message); } throw e; }
       showSecret(r.email, r.password, `${r.email} is ready: mailbox, calendar, files and meetings.`);
     }); } },
       h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'First name'), f.first), h('label', { class: 'field' }, h('span', null, 'Last name'), f.last)),
@@ -316,6 +319,72 @@
         h('tbody', null, list.map((c) => h('tr', null, h('td', null, h('div', { class: 'who' }, av(c.name, c.slug), h('div', null, h('b', null, c.name), h('small', null, c.domains.join(', '))))),
           h('td', { class: 'hide-sm' }, h('span', { class: 'pill pill--you' }, (TIER[c.plan.tier] || ['Pro'])[0]), ` ${c.plan.mailboxes} users · ${c.plan.storageGb} GB`),
           h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, h('button', { class: 'btn', type: 'button', onclick: () => add(c) }, 'Plan'), ' ', h('button', { class: 'btn', type: 'button', onclick: async () => { company = c.slug; $('switch').value = c.slug; await loadMe(); go('overview'); } }, 'Manage')))))) : h('div', { class: 'empty' }, 'No companies yet.'))];
+  };
+
+  // ---------- plan, users and upgrades ----------
+  const TIER_NAME = { mail: 'Mail', business: 'Business', pro: 'Pro' };
+  const PITCH = {
+    business: { head: 'Bring the whole team together', points: ['Team chat with channels and direct messages', 'Video meetings with a waiting room, screen sharing and the phone app', 'Files and secure sharing links', '30 GB for every person (3x Mail)'] },
+    pro: { head: 'Your own branded workspace, with meeting notes written for you', points: ['Meeting recordings with a transcript, summary and action items in everyone\'s inbox', 'Writing and summary assistant in mail and chat', 'Your logo and colours everywhere, on your own web address', '100 GB for every person'] },
+  };
+  const money = (cur, n) => `${cur} ${Number(n || 0).toFixed(2)}`;
+  const fmtDate = (d) => { const t = Date.parse(d); return Number.isFinite(t) ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : d; };
+  const billing = (fresh) => api(fresh ? '/billing?fresh=1' : '/billing');
+  function payNow(r, what) {
+    modal('Pay to finish', h('div', { class: 'form' },
+      h('p', { style: { margin: 0 } }, `${what}: ${money(r.currency, r.amount)} for the rest of this year. Your renewal date stays the same.`),
+      h('p', { class: 'dim small', style: { margin: 0 } }, 'The invoice is also in your email. As soon as it is paid the change is applied here, usually within a minute.')),
+    [h('button', { class: 'btn', type: 'button', onclick: () => { close(); go('plan'); } }, 'Later'),
+     h('a', { class: 'btn btn--pri', href: r.payUrl, target: '_blank', rel: 'noopener', onclick: () => setTimeout(() => { close(); go('plan'); }, 400) }, 'Pay the invoice')]);
+  }
+  async function buyUsers(reason) {
+    let b; try { b = await billing(); } catch (e) { return toast(e.message); }
+    if (!b.found) return modal('Add more users', h('p', null, reason || 'Your plan is managed by GlobalHostia. Contact us and we will add users for you.'), [h('button', { class: 'btn btn--pri', type: 'button', onclick: close }, 'OK')]);
+    if (b.pending?.length) return go('plan');
+    const n = h('input', { type: 'number', min: 1, max: 500, value: 1, style: { width: '90px' } });
+    const cost = h('div', { class: 'code' });
+    const upd = () => { const k = Math.max(1, Math.min(500, Math.floor(+n.value || 1))); cost.textContent = `${money(b.currency, b.perUser * k * b.prorate)} today for ${b.daysLeft} days, then ${money(b.currency, b.perUser * (b.seats + k))} a year for ${b.seats + k} users`; };
+    n.oninput = upd; upd();
+    const go1 = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(go1, async () => { const r = await api('/billing/seats', { method: 'POST', body: { add: Math.floor(+n.value || 1) } }); payNow(r, `${Math.floor(+n.value || 1)} more user(s)`); }) }, 'Continue to payment');
+    modal('Add more users', h('div', { class: 'form' },
+      reason ? h('p', { class: 'dim', style: { margin: 0 } }, reason) : null,
+      h('p', { style: { margin: 0 } }, `You have ${b.seats} users on ${TIER_NAME[b.tier] || ''}, ${money(b.currency, b.perUser)} per user a year. New users are charged only for the rest of this year.`),
+      h('label', { class: 'field' }, h('span', null, 'How many more users?'), n), cost),
+    [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), go1]);
+  }
+  function upgradeTo(b, p) {
+    const diff = Math.max(0, p.perUser - b.perUser) * b.seats * b.prorate;
+    const go1 = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(go1, async () => { const r = await api('/billing/upgrade', { method: 'POST', body: { tier: p.tier } }); payNow(r, `Upgrade to ${p.name}`); }) }, `Upgrade for ${money(b.currency, diff)}`);
+    modal(`Move everyone to ${p.name}`, h('div', { class: 'form' },
+      h('p', { style: { margin: 0 } }, `All ${b.seats} users get ${p.name} as soon as the invoice is paid. Today you pay only the difference for the ${b.daysLeft} days left (${money(b.currency, diff)}); from ${fmtDate(b.renews)} it is ${money(b.currency, p.perUser * b.seats)} a year.`),
+      h('ul', { style: { margin: 0, paddingLeft: '18px', lineHeight: 1.7 } }, (PITCH[p.tier]?.points || p.lines).map((x) => h('li', null, x)))),
+    [h('button', { class: 'btn', type: 'button', onclick: close }, 'Not now'), go1]);
+  }
+  V.plan = async () => {
+    const [b, o] = await Promise.all([billing(location.hash.includes('paid')), api('/overview')]);
+    const head = h('div', { class: 'head' }, h('h1', null, 'Plan and users'));
+    if (!b.found) return [head, h('article', { class: 'panel', style: { padding: '16px' } }, h('p', { style: { marginTop: 0 } }, `${TIER_NAME[o.plan.tier] || 'Pro'} plan · ${o.plan.mailboxes} users.`),
+      h('p', { class: 'dim', style: { marginBottom: 0 } }, 'Your plan is managed by GlobalHostia. To add users or upgrade, contact us and we will do it for you.'))];
+    const pend = (b.pending || []).map((p) => h('article', { class: 'panel', style: { padding: '14px 16px', borderColor: 'var(--violet)' } },
+      h('b', null, p.kind === 'seats' ? `Waiting for payment: ${p.seats} users in total` : `Waiting for payment: upgrade to ${TIER_NAME[p.tier]}`),
+      h('p', { class: 'dim', style: { margin: '6px 0 10px' } }, `${money(b.currency, p.amount)}. The change is applied as soon as the invoice is paid.`),
+      h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, h('a', { class: 'btn btn--pri', href: p.payUrl, target: '_blank', rel: 'noopener' }, 'Pay the invoice'),
+        h('button', { class: 'btn', type: 'button', onclick: async (e) => { await busy(e.currentTarget, async () => { await billing(true); render(); }); } }, 'I have paid, check now'))));
+    const used = o.mailboxes, pct = Math.min(100, (used / b.seats) * 100);
+    const cur = h('article', { class: 'panel', style: { padding: '16px' } },
+      h('div', { class: 'dim small' }, 'Current plan'), h('h2', { style: { margin: '4px 0' } }, `Workspace ${TIER_NAME[b.tier]}`),
+      h('p', { style: { margin: '0 0 10px' } }, `${used} of ${b.seats} users in use · ${money(b.currency, b.perUser)} per user a year · renews ${fmtDate(b.renews)}`),
+      h('div', { class: 'bar' }, h('span', { style: { width: `${pct}%` } })),
+      h('div', { style: { marginTop: '12px' } }, h('button', { class: 'btn btn--pri', type: 'button', disabled: !!b.pending?.length, onclick: () => buyUsers() }, icon('plus'), 'Add more users')));
+    const ups = b.plans.filter((p) => ['mail', 'business', 'pro'].indexOf(p.tier) > ['mail', 'business', 'pro'].indexOf(b.tier) && p.perUser);
+    const cards = ups.map((p) => h('article', { class: 'panel', style: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px' } },
+      h('span', { class: 'pill pill--you', style: { alignSelf: 'flex-start' } }, p.tier === 'pro' ? 'Most complete' : 'Popular upgrade'),
+      h('h2', { style: { margin: 0 } }, p.name), h('b', null, PITCH[p.tier]?.head || ''),
+      h('ul', { style: { margin: 0, paddingLeft: '18px', lineHeight: 1.7 } }, (PITCH[p.tier]?.points || p.lines).map((x) => h('li', null, x))),
+      h('div', { class: 'dim small' }, `${money(b.currency, p.perUser)} per user a year · today only ${money(b.currency, Math.max(0, p.perUser - b.perUser) * b.seats * b.prorate)} for your ${b.seats} users`),
+      h('button', { class: 'btn btn--pri', type: 'button', disabled: !!b.pending?.length, onclick: () => upgradeTo(b, p) }, `Upgrade everyone to ${TIER_NAME[p.tier]}`)));
+    return [head, ...pend, cur, cards.length ? h('h2', { style: { margin: '18px 0 8px' } }, 'Do more with your workspace') : null, cards.length ? h('section', { class: 'grid2' }, cards) : h('p', { class: 'dim' }, 'You are on our most complete plan.'),
+      h('p', { class: 'dim small' }, 'To move to a lower plan or fewer users, contact GlobalHostia before your renewal date.')];
   };
 
   // ---------- routing ----------
