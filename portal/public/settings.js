@@ -98,10 +98,31 @@
       });
       sel.onchange = sync;
       body.append(GH.field('Where is your old email?', sel), help, GH.field('Old email address', email), GH.field('Password', pass, 'Only used for this copy. It is deleted when the copy ends.'), hostF, go,
-        el('div', 'small dim', 'Contacts and calendars: export them from your old provider (.vcf and .ics files), then use Import in ', (() => { const a = el('a', null, 'Contacts'); a.href = me.links.classicContacts; a.target = '_blank'; return a; })(), ' and ', (() => { const a = el('a', null, 'Calendar'); a.href = me.links.classicCalendar; a.target = '_blank'; return a; })(), '.'));
+        el('div', 'small dim', 'Calendar and contacts: use "Bring your calendar and contacts" below.'));
       sync();
     };
     draw();
+  })();
+  // bring old calendar and contacts: .ics / .vcf files exported from Google, Outlook or Apple
+  (() => {
+    const pick = (kind, accept, label, help) => {
+      const inp = el('input'); inp.type = 'file'; inp.accept = accept; inp.hidden = true;
+      const out = el('div', 'small dim');
+      const b = btn('btn', 'download', label, () => inp.click());
+      inp.onchange = async () => {
+        const f = inp.files[0]; inp.value = ''; if (!f) return;
+        if (f.size > 15 * 1024 * 1024) return toast('That file is over 15 MB. Split it, or ask GlobalHostia support.');
+        b.disabled = true; out.textContent = `Importing ${f.name}…`;
+        try { const r = await api(`/api/w/import/${kind}`, { method: 'POST', raw: true, body: await f.text() });
+          out.textContent = `Done: ${r.added.toLocaleString()} added${r.skipped ? `, ${r.skipped.toLocaleString()} already there or skipped` : ''}.`; toast('Imported'); }
+        catch (e) { out.textContent = e.message; } finally { b.disabled = false; }
+      };
+      return el('div', 'form', el('div', 'small dim', help), b, inp, out);
+    };
+    box.firstChild.append(card('cal', 'Bring your calendar and contacts',
+      el('div', 'small dim', 'Export them from your old service, then upload the file here. Nothing is removed from your old account.'),
+      pick('calendar', '.ics,text/calendar', 'Upload calendar (.ics)', 'Google: calendar.google.com → Settings → Import & export → Export (unzip it). Outlook: File → Save Calendar, or Outlook on the web → Calendar → Share/Publish → ICS link, then download it.'),
+      pick('contacts', '.vcf,text/vcard', 'Upload contacts (.vcf)', 'Google: contacts.google.com → Export → vCard. Outlook: People → Manage → Export contacts, then save as vCard. iPhone/Mac: Contacts → File → Export vCard.')));
   })();
   if (me.user.role !== 'user') { const a = el('a', 'btn btn--pri', ico('people'), 'Open company admin'); a.href = '/admin';
     box.firstChild.append(card('people', 'Company', el('div', 'small dim', 'Add people and mailboxes, shared addresses, logo, DNS and your own web address.'), a)); }

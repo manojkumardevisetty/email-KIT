@@ -1,7 +1,7 @@
 // Mail, Calendar, Files and Recordings for the portal's own pages. Everything goes through the workspace app (Nextcloud)
 // with the signed-in person's token, so people only ever see their own data. Recordings are read from the shared recordings volume.
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { nc, enc, tag, unxml, NC_URL, calendars } from './nextcloud.js';
 import { sanitize, toText } from './richtext.js';
 
@@ -474,4 +474,41 @@ export async function openRoom(t, body) {
   const r = await ocs(t, '/v4/room', json('POST', { roomType: 2, roomName: clean(body.name, 200) || 'Group chat' }));
   for (const u of ids) await nc(t, `${TALK}/v4/room/${r.token}/participants?format=json`, json('POST', { newParticipant: u, source: 'users' })).catch(() => {});
   return { token: r.token };
+}
+
+// ---------- bring your old calendar and contacts (.ics / .vcf exported from Google, Outlook, Apple) ----------
+function unfold(t) { return String(t || '').replace(/\r\n/g, '\n').replace(/\n[ \t]/g, ''); }
+export async function importCalendar(t, user, text) {
+  const src = unfold(text); if (!/BEGIN:VCALENDAR/.test(src)) throw bad('That file is not a calendar (.ics)');
+  const head = (src.match(/BEGIN:VCALENDAR[\s\S]*?(?=BEGIN:VEVENT)/) || [''])[0].replace(/X-WR-[^\n]*\n/g, '');
+  const tz = (src.match(/BEGIN:VTIMEZONE[\s\S]*?END:VTIMEZONE\n?/g) || []).join('');
+  const events = src.match(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g) || [];
+  if (!events.length) throw bad('No events found in that file');
+  if (events.length > 5000) throw bad('That file has more than 5,000 events. Split it or ask GlobalHostia support.');
+  const cals = await calendars(t, user.id);
+  const cal = cals.find((c) => /\/personal\/?$/.test(c.href)) || cals[0]; if (!cal) throw bad('No calendar to import into');
+  let added = 0, skipped = 0;
+  const base = head.includes('VERSION') ? head.replace(/BEGIN:VCALENDAR\n?/, '') : 'VERSION:2.0\nPRODID:-//GlobalHostia//Import//EN\n';
+  for (const ev of events) {
+    const uid = ((ev.match(/\nUID:([^\n]+)/) || [])[1] || randomUUID()).trim();
+    const file = createHash('sha1').update(uid).digest('hex');
+    const body = `BEGIN:VCALENDAR\n${base}${tz}${ev}\nEND:VCALENDAR\n`.replace(/\n/g, '\r\n');
+    try { await nc(t, `${cal.href.replace(/\/?$/, '/')}${file}.ics`, { method: 'PUT', body, headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' } }); added++; }
+    catch { skipped++; }   // already there, or an event the calendar server refused
+  }
+  return { ok: true, added, skipped };
+}
+export async function importContacts(t, uid, text) {
+  const cards = unfold(text).match(/BEGIN:VCARD[\s\S]*?END:VCARD/g) || [];
+  if (!cards.length) throw bad('No contacts found in that file (.vcf)');
+  if (cards.length > 10000) throw bad('That file has more than 10,000 contacts. Split it or ask GlobalHostia support.');
+  let added = 0, skipped = 0;
+  for (const c of cards) {
+    const id = ((c.match(/\nUID:([^\n]+)/) || [])[1] || randomUUID()).trim();
+    const file = createHash('sha1').update(id).digest('hex');
+    const card = (/\nUID:/.test(c) ? c : c.replace('BEGIN:VCARD', `BEGIN:VCARD\nUID:${id}`)).replace(/\n/g, '\r\n') + '\r\n';
+    try { await nc(t, `/remote.php/dav/addressbooks/users/${enc(uid)}/contacts/${file}.vcf`, { method: 'PUT', body: card, headers: { 'Content-Type': 'text/vcard; charset=utf-8', 'If-None-Match': '*' } }); added++; }
+    catch { skipped++; }
+  }
+  return { ok: true, added, skipped };
 }

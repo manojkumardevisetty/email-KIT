@@ -321,6 +321,56 @@
           h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, h('button', { class: 'btn', type: 'button', onclick: () => add(c) }, 'Plan'), ' ', h('button', { class: 'btn', type: 'button', onclick: () => delCompany(c) }, 'Delete'), ' ', h('button', { class: 'btn', type: 'button', onclick: async () => { company = c.slug; $('switch').value = c.slug; await loadMe(); go('overview'); } }, 'Manage')))))) : h('div', { class: 'empty' }, 'No companies yet.'))];
   };
 
+  // ---------- move the company from Google / Microsoft / another host ----------
+  V.move = async () => {
+    const m = await api('/move');
+    const fmt = (n) => Number(n || 0).toLocaleString();
+    const state = (st) => st.state === 'running' ? `Copying ${st.total ? `${fmt(st.done)} of ${fmt(st.total)}` : `${fmt(st.done)} so far`}` : st.state === 'queued' ? 'Starting…'
+      : st.state === 'done' ? `Done: ${fmt(st.done)} emails` : st.state === 'failed' ? `Stopped: ${st.error || 'error'}` : st.state === 'cancelled' ? 'Stopped' : 'Not started';
+    const start = (p) => {
+      const sel = h('select', null, m.providers.map((x) => h('option', { value: x.id }, x.name)));
+      const help = h('p', { class: 'dim small', style: { margin: 0 } });
+      const from = h('input', { type: 'email', value: p.email, autocomplete: 'off' });
+      const pass = h('input', { type: 'password', autocomplete: 'off', placeholder: 'App password' });
+      const host = h('input', { placeholder: 'imap.old-provider.com' }); const hostF = h('label', { class: 'field' }, h('span', null, 'IMAP server (port 993)'), host);
+      const go1 = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(go1, async () => {
+        await api('/move/start', { method: 'POST', body: { for: p.email, provider: sel.value, email: from.value, password: pass.value, host: host.value } });
+        close(); toast(`Copying mail for ${p.email}`); render(); }) }, 'Check and start');
+      const sync = () => { const x = m.providers.find((y) => y.id === sel.value); help.textContent = x.help; hostF.hidden = !x.needsHost; go1.disabled = x.blocked; };
+      sel.onchange = sync; sync();
+      modal(`Copy mail into ${p.email}`, h('div', { class: 'form' }, h('label', { class: 'field' }, h('span', null, 'Where is their old email?'), sel), help,
+        h('label', { class: 'field' }, h('span', null, 'Old email address'), from), h('label', { class: 'field' }, h('span', null, 'Password or app password'), pass), hostF,
+        h('p', { class: 'dim small', style: { margin: 0 } }, 'The password is only used for this copy and deleted when it ends. The old mailbox is not changed.')),
+      [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), go1]);
+    };
+    const ask = () => {
+      const from = h('select', null, ['Microsoft 365 / Outlook', 'Google Workspace', 'Another provider'].map((x) => h('option', null, x)));
+      const note = h('textarea', { rows: 4, placeholder: 'How many mailboxes, a good time to switch, anything we should know.' });
+      const go1 = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(go1, async () => { await api('/move/help', { method: 'POST', body: { from: from.value, note: note.value } }); close(); toast('Sent. GlobalHostia will reply by email.'); }) }, 'Send request');
+      modal('Ask GlobalHostia to move you', h('div', { class: 'form' }, h('p', { style: { margin: 0 } }, 'We move mail, calendars and contacts for you, free, and keep your old service running until the switch. Microsoft 365 moves are done this way.'),
+        h('label', { class: 'field' }, h('span', null, 'Moving from'), from), h('label', { class: 'field' }, h('span', null, 'Notes'), note)), [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), go1]);
+    };
+    const rows = m.people.map((p) => h('tr', null,
+      h('td', null, h('div', { class: 'who' }, av(p.name, p.email), h('div', { style: { minWidth: 0 } }, h('b', null, p.name), h('small', null, p.email)))),
+      h('td', null, h('span', { class: `pill ${p.import.state === 'done' ? 'pill--ok' : p.import.state === 'failed' ? 'pill--bad' : ['running', 'queued'].includes(p.import.state) ? 'pill--warn' : ''}` }, state(p.import))),
+      h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, ['running', 'queued'].includes(p.import.state)
+        ? h('button', { class: 'btn', type: 'button', onclick: async (e) => { await busy(e.currentTarget, async () => { await api('/move/cancel', { method: 'POST', body: { for: p.email } }); render(); }); } }, 'Stop')
+        : h('button', { class: 'btn', type: 'button', onclick: () => start(p) }, p.import.state === 'done' ? 'Copy again' : 'Copy mail'))));
+    if (m.people.some((p) => ['running', 'queued'].includes(p.import.state))) setTimeout(() => { if (view === 'move') render(); }, 6000);
+    return [
+      h('div', { class: 'head' }, h('h1', null, 'Move from Google or Microsoft'), h('button', { class: 'btn', type: 'button', onclick: ask }, 'Ask us to do it for you')),
+      h('article', { class: 'panel', style: { padding: '14px 16px', lineHeight: 1.7 } },
+        h('b', null, 'How the move works'),
+        h('ol', { style: { margin: '6px 0 0', paddingLeft: '20px' } },
+          h('li', null, 'Add each person in Users and mailboxes (same addresses as today).'),
+          h('li', null, 'Copy each person\'s old mail below. Their old mailbox keeps working meanwhile.'),
+          h('li', null, 'Each person brings their calendar and contacts in Settings → Bring your calendar and contacts (.ics / .vcf files).'),
+          h('li', null, 'When the copies are done, Connect your domain: new mail then arrives in Workspace. Copy once more to pick up the last emails.'))),
+      h('article', { class: 'panel' }, rows.length ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Person'), h('th', null, 'Mail copy'), h('th', null, ''))), h('tbody', null, rows))
+        : h('div', { class: 'empty' }, 'Add people in Users and mailboxes first.')),
+      h('p', { class: 'dim small' }, 'Microsoft 365 / Outlook needs a special sign-in: use "Ask us to do it for you" and we move it, free.')];
+  };
+
   // ---------- plan, users and upgrades ----------
   const TIER_NAME = { mail: 'Mail', business: 'Business', pro: 'Pro' };
   const PITCH = {

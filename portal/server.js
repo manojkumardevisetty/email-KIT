@@ -512,6 +512,10 @@ app.post('/api/w/chat-new', jsonBody, W_((t, r) => W.openRoom(t, r.body || {})))
 // people
 app.get('/api/w/people', W_(async (t, r) => { const b = (await Brands.byEmail(r.s.user.email)); return W.people(t, uid(r), b?.domains || [String(r.s.user.email).split('@')[1]]); }));
 app.post('/api/w/people', jsonBody, W_((t, r) => W.saveContact(t, uid(r), r.body || {})));
+// bring your old calendar and contacts: an .ics / .vcf file exported from Google, Outlook or Apple (sent as text)
+const fileText = express.text({ type: () => true, limit: '15mb' });
+app.post('/api/w/import/calendar', fileText, W_((t, r) => W.importCalendar(t, { ...r.s.user, id: uid(r) }, r.body)));
+app.post('/api/w/import/contacts', fileText, W_((t, r) => W.importContacts(t, uid(r), r.body)));
 app.post('/api/w/people/delete', jsonBody, W_((t, r) => W.deleteContact(t, uid(r), r.body?.href)));
 // recordings
 app.get('/api/w/rec', W_((_t, r) => W.recordings(r.s.user.email)));
@@ -558,6 +562,17 @@ const A = (fn, needCompany = true) => async (req, res) => {
 };
 const em = (req) => String(req.params.email || '').toLowerCase();
 app.get('/api/admin/overview', A((c) => Admin.overview(c)));
+// moving the company from Google / Microsoft / another host: the admin starts each person's mail copy (importer service)
+app.get('/api/admin/move', A(async (c) => ({ providers: Importer.providers(), people: await Promise.all((await Admin.users(c)).map(async (u) => ({ email: u.email, name: u.name, import: await Importer.status(u.email) }))) })));
+app.post('/api/admin/move/start', A(async (c, r) => { const email = String(r.body?.for || '').toLowerCase(); if (!(await Admin.users(c)).some((u) => u.email === email)) throw Object.assign(new Error('That person is not in your company'), { status: 400 });
+  return Importer.start({ email }, r.body || {}); }));
+app.post('/api/admin/move/cancel', A(async (c, r) => { const email = String(r.body?.for || '').toLowerCase(); if (!(await Admin.users(c)).some((u) => u.email === email)) throw Object.assign(new Error('That person is not in your company'), { status: 400 }); return Importer.cancel(email); }));
+app.post('/api/admin/move/help', A(async (c, r) => {
+  const to = env.SUPPORT_EMAIL || 'support@globalhostia.com', from = String(r.body?.from || '').slice(0, 60), note = String(r.body?.note || '').slice(0, 2000);
+  await W.send(r.s.tokens.access_token, { to, cc: '', bcc: '', subject: `Move to Workspace: ${c.b.name} (${c.b.domains.join(', ')})`,
+    text: `${c.who} asked GlobalHostia to move their company to Workspace.\n\nCompany: ${c.b.name} (${c.b.slug})\nDomains: ${c.b.domains.join(', ')}\nMoving from: ${from || '-'}\nUsers: ${c.b.plan?.mailboxes || '-'}\n\n${note}\n\nReply to ${c.who}.` });
+  return { ok: true };
+}));
 // plan, users and upgrades (billing at globalhostia.com); company admins only
 app.get('/api/admin/billing', A(async (c, r) => Billing.status(c, (await Admin.overview(c)).mailboxes, r.query.fresh === '1')));
 app.post('/api/admin/billing/seats', A((c, r) => Billing.buySeats(c, r.body?.add)));
