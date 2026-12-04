@@ -182,6 +182,7 @@
   V.look = async () => {
     const m = me.company; let color = m.color || '#5b34d0';
     const name = h('input', { value: m.name, maxlength: 60 });
+    const desc = h('textarea', { rows: 3, maxlength: 300, placeholder: m.sampleDescription || '' }); desc.value = m.description || m.sampleDescription || '';
     const pv = h('div', { class: 'preview' });
     const paint = () => { const logo = m.logo ? h('img', { src: m.logo, alt: '', style: { maxHeight: '22px', maxWidth: '120px' } }) : h('span', { class: 'brand__mark' }, h('img', { src: '/logo.svg', alt: '', width: 18, height: 18 }));
       pv.replaceChildren(h('div', { class: 'preview__bar' }, logo, h('b', null, `${name.value || m.name} `), h('span', { class: 'dim' }, 'Workspace')),
@@ -196,12 +197,13 @@
       const f = file.files[0]; if (!f) return;
       try { const r = await api('/logo', { method: 'POST', raw: f, type: f.type }); m.logo = r.logo; logoBox.replaceChildren(h('img', { src: r.logo, alt: 'Current logo' })); paint(); toast('Logo saved'); } catch (e) { toast(e.message); }
     };
-    const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => { await api('/look', { method: 'POST', body: { name: name.value, color } }); m.name = name.value; m.color = color; toast('Saved. Everyone sees it on their next page load.'); }) }, 'Save');
+    const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => { await api('/look', { method: 'POST', body: { name: name.value, color, description: desc.value } }); m.name = name.value; m.color = color; m.description = desc.value; toast('Saved. Everyone sees it on their next page load.'); }) }, 'Save');
     paint();
     return [h('div', { class: 'head' }, h('h1', null, 'Logo and colours'), save),
       h('section', { class: 'grid2' },
         h('article', { class: 'panel', style: { padding: '14px' } }, h('div', { class: 'form' },
           h('label', { class: 'field' }, h('span', null, 'Company name (shown as "Name Workspace")'), name),
+          h('label', { class: 'field' }, h('span', null, 'Company description (shown on meeting links and invitations; a sample is filled in, change it or keep it)'), desc),
           h('div', { class: 'field' }, h('span', null, 'Logo (PNG, JPG, WebP or SVG, under 512 KB; wide logos work best)'), logoBox, h('div', null, h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Upload logo'), file)),
           h('div', { class: 'field' }, h('span', null, 'Main colour (buttons and highlights)'), h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center' } }, sw, pick)))),
         h('article', { class: 'panel', style: { padding: '14px' } }, h('div', { class: 'field' }, h('span', null, 'Preview'), pv),
@@ -282,15 +284,28 @@
     const add = (c) => {
       const f = { name: h('input', { value: c?.name || '' }), slug: h('input', { placeholder: 'acme', value: c?.slug || '' }), domain: h('input', { placeholder: 'acme-trading.ae', value: c?.domains?.[0] || '' }),
         admin: h('input', { placeholder: 'admin@acme-trading.ae' }), tier: h('select', null, Object.entries(TIER).map(([k, t]) => h('option', { value: k }, `${t[0]} · ${t[1]} GB per person · ${t[2]}/user/month`))),
-        mb: h('input', { type: 'number', min: 1, value: c?.plan?.mailboxes || 10 }), extra: h('input', { type: 'number', min: 0, value: c?.plan?.extraGb || 0 }) };
+        mb: h('input', { type: 'number', min: 1, value: c?.plan?.mailboxes || 10 }), extra: h('input', { type: 'number', min: 0, value: c?.plan?.extraGb || 0 }),
+        desc: h('textarea', { rows: 3, maxlength: 300 }) };
+      const sample = (n) => `${n || 'This company'} uses GlobalHostia Workspace for business email, video meetings, team chat and file sharing.`;
+      let descTouched = !!c?.description; f.desc.value = c?.description || sample(c?.name);
+      f.desc.oninput = () => { descTouched = true; };
+      // logo: pick a file; it is uploaded when the company is saved
+      let logoFile = null;
+      const logoIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', style: { display: 'none' } });
+      const logoBox = h('div', { class: 'logo-box' }, c?.logo ? h('img', { src: c.logo, alt: 'Current logo' }) : h('span', { class: 'dim' }, 'No logo yet'));
+      logoIn.onchange = () => { const x = logoIn.files[0]; if (!x) return; if (x.size > 512 * 1024) { toast('Logo must be under 512 KB'); return; }
+        logoFile = x; logoBox.replaceChildren(h('img', { src: URL.createObjectURL(x), alt: 'New logo' })); };
       f.tier.value = c?.plan?.tier || 'business';
       if (c) { f.slug.disabled = true; f.domain.disabled = true; }
-      else f.name.oninput = () => { f.slug.value = f.name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); };
+      else f.name.oninput = () => { f.slug.value = f.name.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); if (!descTouched) f.desc.value = sample(f.name.value); };
       const total = h('div', { class: 'dim small' }); const upd = () => { total.textContent = `Storage pool: ${(+f.mb.value || 0) * TIER[f.tier.value][1] + (+f.extra.value || 0)} GB`; }; f.mb.oninput = f.extra.oninput = f.tier.onchange = upd; upd();
       const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => {
-        await api('/companies', { method: 'POST', body: { name: f.name.value, slug: f.slug.value, domain: f.domain.value, ...(c ? {} : { admins: f.admin.value ? [f.admin.value] : [] }), plan: { tier: f.tier.value, mailboxes: f.mb.value, extraGb: f.extra.value } } });
-        close(); toast(c ? 'Plan saved' : 'Company added. Add its first user, then make them admin.'); await loadMe(); render(); }) }, c ? 'Save plan' : 'Add company');
-      modal(c ? `Plan for ${c.name}` : 'New company', h('div', { class: 'form' }, h('label', { class: 'field' }, h('span', null, 'Company name'), f.name), h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'Short name'), f.slug), h('label', { class: 'field' }, h('span', null, 'Email domain'), f.domain)),
+        const saved = await api('/companies', { method: 'POST', body: { name: f.name.value, slug: f.slug.value, domain: f.domain.value, description: f.desc.value, ...(c ? {} : { admins: f.admin.value ? [f.admin.value] : [] }), plan: { tier: f.tier.value, mailboxes: f.mb.value, extraGb: f.extra.value } } });
+        if (logoFile) await api(`/companies/${encodeURIComponent(saved.slug || f.slug.value)}/logo`, { method: 'POST', raw: logoFile, type: logoFile.type });
+        close(); toast(c ? 'Company saved' : 'Company added. Add its first user, then make them admin.'); await loadMe(); render(); }) }, c ? 'Save' : 'Add company');
+      modal(c ? `${c.name}: company and plan` : 'New company', h('div', { class: 'form' }, h('label', { class: 'field' }, h('span', null, 'Company name'), f.name),
+        h('div', { class: 'field' }, h('span', null, 'Company logo (PNG or JPG works best for link previews; under 512 KB)'), logoBox, h('div', null, h('button', { class: 'btn', type: 'button', onclick: () => logoIn.click() }, c?.logo ? 'Change logo' : 'Upload logo'), logoIn)),
+        h('label', { class: 'field' }, h('span', null, 'Description (a sample is filled in; change it or keep it)'), f.desc), h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'Short name'), f.slug), h('label', { class: 'field' }, h('span', null, 'Email domain'), f.domain)),
         c ? null : h('label', { class: 'field' }, h('span', null, 'Company admin email (optional)'), f.admin),
         h('label', { class: 'field' }, h('span', null, 'Plan'), f.tier),
         h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', null, 'Mailboxes (users)'), f.mb), h('label', { class: 'field' }, h('span', null, 'Extra storage GB'), f.extra)), total),

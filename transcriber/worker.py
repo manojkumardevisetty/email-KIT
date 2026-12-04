@@ -81,12 +81,14 @@ def notes_for(text, title):
         return {}
     try:
         r = requests.post(f"{url}/chat/completions", timeout=180, headers={"Authorization": f"Bearer {key}"},
-                          json={"model": os.environ.get("SUMMARY_MODEL", "gpt-4o-mini"), "temperature": 0.2,
-                                "response_format": {"type": "json_object"},
+                          json={"model": os.environ.get("SUMMARY_MODEL", "gpt-4o-mini"), "temperature": 0.2, "max_tokens": 4000,
+                                # Claude's OpenAI-compatible endpoint rejects json_object; the prompt asks for JSON and we parse it below
+                                **({} if "anthropic.com" in url else {"response_format": {"type": "json_object"}}),
                                 "messages": [{"role": "user", "content": f"{NOTES_PROMPT}{title}\n\nTranscript:\n{text[:60000]}"}]})
         r.raise_for_status()
         raw = r.json()["choices"][0]["message"]["content"].strip()
         raw = re.sub(r"^```(?:json)?|```$", "", raw).strip()
+        if not raw.startswith("{") and "{" in raw: raw = raw[raw.index("{"):raw.rindex("}") + 1]
         n = json.loads(raw)
         clean = lambda xs: [str(x).strip() for x in (xs or []) if str(x).strip()][:30]
         return {"quick": clean(n.get("quick")),

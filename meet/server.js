@@ -269,7 +269,7 @@ app.get(['/', '/:room'], async (req, res, next) => {
   const room = (req.params.room || '').toLowerCase(), r = room ? rooms.get(room) : null, b = r?.brand;
   const origin = `https://${req.hostname}`;
   const company = b?.name ? `${b.name} Workspace` : BRAND;
-  const desc = `Real-time meetings by ${company}. Join from your browser or the app: share your video, screen and chat with everyone in the call.`;
+  const desc = b?.description ? `${b.description} Join the meeting from your browser or the app.` : `Real-time meetings by ${company}. Join from your browser or the app: share your video, screen and chat with everyone in the call.`;
   const img = (await previewLogo(b?.logo)) || `${origin}/og.png`;
   const html = PAGE.replace(/<meta property="og:site_name" content="[^"]*">/, `<meta property="og:site_name" content="${esc(company)}">`)
     .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(desc)}">`)

@@ -238,7 +238,10 @@ export async function removeList(ctx, email) {
 
 // ---------- look ----------
 export async function saveLook(ctx, body) {
-  const b = ctx.b; pro(ctx, 'brand');
+  const b = ctx.b;
+  // the description is for every plan; name, colours and logo are part of Pro
+  if (body.description != null) b.description = clean(body.description, 300);
+  if (body.name != null || body.color != null) pro(ctx, 'brand');
   if (body.name != null) { const n = clean(body.name, 60); if (n.length < 2) throw bad('Enter the company name'); b.name = n; }
   if (body.color != null) { if (!Brands.HEX.test(body.color)) throw bad('Pick a colour'); b.color = body.color.toLowerCase(); }
   await Brands.save(b); await audit(b, ctx.who, 'updated look');
@@ -325,7 +328,7 @@ export async function auditLog({ b }) {
 // ---------- GlobalHostia staff ----------
 export async function companies(ctx) {
   if (!ctx.isSuper) throw forbid();
-  return (await Brands.list()).map((b) => ({ slug: b.slug, name: b.name, domains: b.domains, admins: b.admins, plan: b.plan, hosts: b.hosts || [] }));
+  return (await Brands.list()).map((b) => ({ slug: b.slug, name: b.name, domains: b.domains, admins: b.admins, plan: b.plan, hosts: b.hosts || [], description: b.description || '', logo: Brands.publicView(b).logo }));
 }
 export async function saveCompany(ctx, body) {
   if (!ctx.isSuper) throw forbid();
@@ -339,6 +342,7 @@ export async function saveCompany(ctx, body) {
     await domainId(domain, true, name);
   }
   if (name) b.name = name;
+  if (body.description != null) b.description = clean(body.description, 300);
   if (body.plan) {
     const tier = Brands.TIERS[body.plan.tier] ? body.plan.tier : (b.plan.tier || 'business'), T = Brands.TIERS[tier];
     const mailboxes = Math.max(1, +body.plan.mailboxes || b.plan.mailboxes);
@@ -349,5 +353,13 @@ export async function saveCompany(ctx, body) {
   await Brands.save(b);
   await audit(b, ctx.who, 'company settings saved by GlobalHostia');
   return b;
+}
+// GlobalHostia staff set any company's logo (any plan)
+export async function companyLogo(ctx, slug, type, buf) {
+  if (!ctx.isSuper) throw forbid();
+  const b = await Brands.get(String(slug || '')); if (!b) throw new Http(404, 'Company not found');
+  try { await Brands.saveLogo(b, type, buf); } catch (e) { throw bad(e.message); }
+  await audit(b, ctx.who, 'logo uploaded by GlobalHostia');
+  return Brands.publicView(b);
 }
 export { Http };

@@ -71,4 +71,8 @@ export async function logoFile(b) {
   return { path: join(LOGO, b.logo), type: Object.keys(LOGO_TYPES).find((k) => LOGO_TYPES[k] === ext) };
 }
 // what browsers and the Meet app may see (no admins, no plan)
-export const publicView = (b, base = '') => b ? { slug: b.slug, name: b.name, tier: tierOf(b).tier, ...(can(b, 'brand') ? { color: b.color, logo: b.logo ? `${base}/brand/${b.slug}/logo?v=${b.updated}` : null } : { color: null, logo: null }) } : null;
+// sample company description (shown until the company writes its own; used on meeting link previews and invitations)
+export const sampleDescription = (name) => `${name} uses GlobalHostia Workspace for business email, video meetings, team chat and file sharing.`;
+// the logo shows on every plan once it is set (by the company admin on Pro, or by GlobalHostia for any company); colours stay a Pro feature
+export const publicView = (b, base = '') => b ? { slug: b.slug, name: b.name, tier: tierOf(b).tier, description: b.description || sampleDescription(b.name),
+  logo: b.logo ? `${base}/brand/${b.slug}/logo?v=${b.updated}` : null, color: can(b, 'brand') ? b.color : null } : null;
