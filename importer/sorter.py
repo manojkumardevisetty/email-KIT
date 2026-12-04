@@ -91,7 +91,9 @@ def save(path, data):
 
 def sort_one(email, state):
     prefs = load(pref_path(email), {})
-    if prefs.get("off"): return 0
+    if prefs.get("off"):
+        state.pop(email, None)   # turned back on later: start from the next new email, never sort what came in while off
+        return 0
     ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE   # internal network only
     im = imaplib.IMAP4_SSL(MAIL_HOST, 993, ssl_context=ctx, timeout=30)
     try:
