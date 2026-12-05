@@ -10,7 +10,7 @@ Each person's choices are kept in /imports/sorter/<sha1(email)>.json, written by
 Moving a message between Primary and a tab in Workspace Mail records the sender there, so it learns.
 Only mail that arrives after the sorter first sees a mailbox is sorted; older mail is never moved.
 """
-import hashlib, imaplib, json, os, re, ssl, time, urllib.request, base64
+import hashlib, imaplib, json, os, re, shutil, ssl, time, urllib.request, base64
 from email.header import decode_header, make_header
 from email.parser import HeaderParser
 from email.utils import parseaddr
@@ -181,6 +181,7 @@ def sort_one(email, state):
 #                                   even if the person deletes it later; retention skips the mailbox
 POLICY = f"{os.environ.get('IMPORT_DIR', '/imports')}/policy.json"
 HOLD_DIR = f"{os.environ.get('IMPORT_DIR', '/imports')}/hold"
+LOW_SPACE = int(float(os.environ.get("SORTER_LOW_SPACE_GB", "5")) * 1e9)
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 def imap_as(email):
@@ -192,10 +193,16 @@ def folders(im):
     for l in ls or []:
         if not l: continue
         line = l.decode("utf-8", "replace")
-        if "\\Noselect" in line or "\\NonExistent" in line: continue
+        if re.search(r"\\(noselect|nonexistent)\b", line, re.I): continue   # Stalwart writes \NoSelect
         m = re.match(r'^\([^)]*\) (?:"[^"]*"|NIL) (.+)$', line)
-        if m: out.append(m.group(1).strip())
+        if m:
+            f = m.group(1).strip()
+            if len(f) > 1 and f[0] == f[-1] == '"': f = f[1:-1].replace('\\"', '"').replace('\\\\', '\\')   # plain name, without the IMAP quotes
+            out.append(f)
     return out
+
+def quoted(f):   # imaplib does not quote mailbox names itself ("Sent Items" has a space)
+    return '"' + f.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 def hold_one(email, hstate):
     """Copy every email not saved yet, in every folder, to the sealed hold store."""
@@ -204,9 +211,9 @@ def hold_one(email, hstate):
     im = imap_as(email)
     try:
         for f in folders(im):
-            if im.select(f, readonly=True)[0] != "OK": continue
+            if im.select(quoted(f), readonly=True)[0] != "OK": continue
             uv = (im.response("UIDVALIDITY")[1] or [b"0"])[0].decode()
-            key = hashlib.sha1(f.encode()).hexdigest()[:16]; fs = st.get(key) or {}
+            key = hashlib.sha1(quoted(f).encode()).hexdigest()[:16]; fs = st.get(key) or {}   # same key as before the names were unquoted
             if fs.get("uv") != uv: fs = {"uv": uv, "last": 0, "name": f}
             typ, d = im.uid("SEARCH", None, f"UID {fs['last'] + 1}:*")
             uids = sorted(int(u) for u in (d[0].split() if d and d[0] else []) if int(u) > fs["last"])
@@ -231,7 +238,7 @@ def retention_one(email, days):
     im = imap_as(email); n = 0
     try:
         for f in folders(im):
-            if im.select(f)[0] != "OK": continue
+            if im.select(quoted(f))[0] != "OK": continue
             typ, d = im.uid("SEARCH", None, f"BEFORE {since}")
             uids = d[0].split() if d and d[0] else []
             for i in range(0, len(uids), 500):
@@ -265,7 +272,13 @@ def main():
     if not MASTER_PASS: print("STALWART_MASTER_PASSWORD is not set; the sorter is off."); return time.sleep(10 ** 9)
     state_path = f"{DIR}/state.json"
     ai_path = f"{DIR}/ai.json"
+    warned = 0
     while True:
+        try:   # legal-hold copies and import jobs live on /imports: say so when the disk gets low (at most once an hour)
+            free = shutil.disk_usage(os.environ.get("IMPORT_DIR", "/imports")).free
+            if free < LOW_SPACE and time.time() - warned > 3600:
+                print(f"WARNING: low disk space for /imports: {free / 1e9:.1f} GB free (under {LOW_SPACE / 1e9:.0f} GB); legal-hold copies and imports may fail"); warned = time.time()
+        except Exception as e: print("disk check:", e)
         state = load(state_path, {})
         AI_CACHE.clear(); AI_CACHE.update(load(ai_path, {})); AI_BUDGET[0] = AI_PER_RUN
         try: people = mailboxes()
