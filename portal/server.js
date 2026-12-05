@@ -596,7 +596,7 @@ app.post('/api/admin/security/signout', A(async (c, r) => {
   const out = await Admin.signOutEverywhere(c, String(r.body?.email || '').toLowerCase());
   for (const [sid, v] of sessions) if (String(v.user?.email || '').toLowerCase() === out.email) sessions.delete(sid);   // web
   await Link.dropLink(out.email).catch(() => {});                                                                        // AI connector
-  for (const d of await Mobile.devicesOf(out.email).catch(() => [])) await Mobile.removeDevice(out.email, d.id, await oidc()).catch(() => {});   // phones
+  for (const d of await Mobile.devicesOf(out.email).catch(() => [])) await Mobile.removeDevice(out.email, d.id, oidc).catch(() => {});   // phones
   return { ok: true };
 }));
 app.get('/api/w/security', W_(async (t, r) => ({ ...(await Admin.myOtp(String(r.s.user.email || '').toLowerCase())), setupUrl: `${LINKS.account}#/account-security/signing-in`, passwordUrl: `${LINKS.account}#/account-security/signing-in` })));
