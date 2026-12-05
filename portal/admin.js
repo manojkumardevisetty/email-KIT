@@ -80,7 +80,7 @@ async function domainId(domain, create = false, description = '') {
   if (!id) throw bad(`The mail server does not have ${domain} yet. Ask GlobalHostia to add it.`);
   domainIds.set(domain, id); return id;
 }
-const ACC_PROPS = ['name', 'emailAddress', 'description', 'usedDiskQuota', 'quotas', 'permissions', 'aliases'];
+const ACC_PROPS = ['@type', 'name', 'emailAddress', 'description', 'usedDiskQuota', 'quotas', 'permissions', 'aliases'];
 async function accounts(domain) {
   const ids = (await jmap('x:Account/query', { filter: { domainId: await domainId(domain) } })).ids || [];
   if (!ids.length) return [];
@@ -229,7 +229,7 @@ const KEEP = [0, 365, 730, 1095, 1825, 2555];   // forever, 1, 2, 3, 5, 7 years
 export async function dataRules(ctx) {
   const { b } = ctx, m = await metaLoad(b.slug), pol = await Ops.policy(), people = await users(ctx);
   return { keepDays: m.data?.keepDays || 0, digest: m.data?.digest !== false, choices: KEEP,
-    people: people.filter((p) => !p.service).map((p) => ({ email: p.email, name: p.name, hold: (pol.hold || []).includes(p.email) })) };
+    people: people.filter((p) => !p.group).map((p) => ({ email: p.email, name: p.name, hold: (pol.hold || []).includes(p.email) })) };
 }
 export async function setRetention(ctx, days) {
   const { b } = ctx; days = Number(days) || 0; if (!KEEP.includes(days)) throw bad('Pick one of the choices');
@@ -240,6 +240,7 @@ export async function setRetention(ctx, days) {
 }
 export async function setHold(ctx, email, on) {
   const { b } = ctx; domainOf(b, email);
+  if (on && (await users(ctx)).find((x) => x.email === email)?.group !== false) throw bad('Legal hold is for a person\'s mailbox, not a shared address');
   await Ops.setPolicy((p) => { const s = new Set(p.hold || []); on ? s.add(email) : s.delete(email); p.hold = [...s]; });
   await audit(b, ctx.who, `${on ? 'placed' : 'released'} ${email} ${on ? 'on' : 'from'} legal hold`);
   return { ok: true };
@@ -250,11 +251,14 @@ export async function setDigest(ctx, on) {
 }
 export async function exportMailbox(ctx, email, res) {
   const { b } = ctx; domainOf(b, email);
+  const p = (await users(ctx)).find((x) => x.email === email);
+  if (!p) throw new Http(404, 'That mailbox was not found');
+  if (p.group) throw bad('This is a shared address: export the mailbox of a person instead');
   await audit(b, ctx.who, `exported the mailbox of ${email}`);
   await Ops.exportMbox(email, res);
 }
 export async function quarantine(ctx) {
-  const emails = (await users(ctx)).map((p) => p.email);
+  const emails = (await users(ctx)).filter((p) => !p.group).map((p) => p.email);
   return { items: await Ops.junk(emails, 7) };
 }
 export async function releaseJunk(ctx, email, uid, learn) {
@@ -269,7 +273,7 @@ export async function junkDigest(base) {
   for (const b of await Brands.list()) {
     try {
       const m = await metaLoad(b.slug); if (m.data?.digest === false || !b.admins?.length) continue;
-      const items = await Ops.junk((await users({ b })).map((p) => p.email), 1); if (!items.length) continue;
+      const items = await Ops.junk((await users({ b })).filter((p) => !p.group).map((p) => p.email), 1); if (!items.length) continue;
       const rows = items.slice(0, 40).map((x) => `- ${x.email}: ${x.name ? `${x.name} <${x.from}>` : x.from}: ${x.subject}`);
       const link = `${base}/admin#quarantine`;
       const text = [`Junk caught for ${b.name} in the last 24 hours: ${items.length} email${items.length === 1 ? '' : 's'}.`, '', ...rows, ...(items.length > 40 ? [`…and ${items.length - 40} more`] : []), '',
@@ -326,7 +330,7 @@ export async function users({ b }) {
     const email = p.email, u = byEmail.get(email);
     return { email, name: p.description || [u?.firstName, u?.lastName].filter(Boolean).join(' ') || email.split('@')[0],
       quota: p.quota, used: p.used, aliases: Object.values(p.aliases || {}).map((a) => `${a.name}@${email.split('@')[1]}`),
-      signIn: !!u, enabled: !p.suspended && (u ? u.enabled !== false : true), admin: b.admins.includes(email), created: u?.createdTimestamp || null };
+      group: p['@type'] === 'Group', signIn: !!u, enabled: !p.suspended && (u ? u.enabled !== false : true), admin: b.admins.includes(email), created: u?.createdTimestamp || null };
   }).sort((x, y) => x.email.localeCompare(y.email));
 }
 export async function createUser(ctx, body) {
