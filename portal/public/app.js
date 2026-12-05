@@ -56,6 +56,8 @@
   const showApps = (apps) => document.querySelectorAll('.rail a, .hello a').forEach((a) => { const k = keyOf(a);
     if (k) a.hidden = apps ? !!(apps.length && !apps.includes(k)) : ['chat', 'meet', 'files', 'rec'].includes(k); });
   let cached = null; try { cached = JSON.parse(localStorage.getItem('gh-frame') || 'null'); } catch {}
+  // signing out forgets it (the next person on this browser may be from another company)
+  document.addEventListener('click', (e) => { if (e.target.closest?.('a[href="/auth/logout"]')) try { localStorage.removeItem('gh-frame'); } catch {} }, true);
   if (cached) { applyBrand(cached.brand); showApps(cached.apps || []); if (cached.first) $('greet').textContent = `${hello}, ${cached.first}`; }
   else { showApps(null); $('brandName').style.visibility = 'hidden'; $('greet').textContent = hello; }
   document.documentElement.classList.remove('gh-pending');   // index.html starts with the plan apps and name hidden (no paint before this script)

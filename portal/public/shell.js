@@ -113,6 +113,8 @@
   // name or of apps the plan does not include. A first visit hides the plan-dependent apps until the answer arrives.
   const PLAN_APPS = ['chat', 'meet', 'files', 'rec'];
   let cached = null; try { cached = JSON.parse(localStorage.getItem('gh-frame') || 'null'); } catch {}
+  // signing out forgets it (the next person on this browser may be from another company)
+  document.addEventListener('click', (e) => { if (e.target.closest?.('a[href="/auth/logout"]')) try { localStorage.removeItem('gh-frame'); } catch {} }, true);
   const look = (b) => {
     if (b?.name) { bname.replaceChildren(`${b.name} `, el('span', 'dim', 'Workspace')); document.title = document.title.replace(/GlobalHostia Workspace/, `${b.name} Workspace`); }
     if (b?.logo) { logo.src = b.logo; mark.classList.add('has-logo'); }
