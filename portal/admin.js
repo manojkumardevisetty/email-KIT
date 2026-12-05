@@ -488,7 +488,7 @@ export async function saveLogo(ctx, type, buf) {
 
 // ---------- DNS and own web address ----------
 const txt = async (n) => (await resolveTxt(n).catch(() => [])).map((r) => r.join(''));
-async function dkimFor(d) {
+export async function dkimFor(d) {
   // DKIM: records the mail server publishes for the domain (any property holding *._domainkey), else DKIM_SELECTORS
   const wanted = [];
   try { const dom = (await jmap('x:Domain/get', { ids: [await domainId(d)] })).list?.[0];
@@ -603,6 +603,13 @@ async function proven(b, d) {
   const ok = (await mxOurs(d)) || (!!b.claim && (await txt(d)).includes(b.claim));
   if (ok) { b.verified = Date.now(); await Brands.save(b).catch(() => {}); }
   return ok;
+}
+/** The mail records for a domain that has a workspace (globalhostia.com's one-click DNS setup applies them). */
+export async function linkDns(domainIn) {
+  const domain = clean(domainIn, 253).toLowerCase();
+  if (!(await Brands.byDomain(domain))) return { workspace: false };
+  const dkim = (await dkimFor(domain)).filter((k) => /^v=DKIM1|k=|p=/i.test(String(k.value)));
+  return { workspace: true, mailHost: DNS.MAIL_HOST(), dkim };
 }
 /** free | yours (your TXT is in place: you may take over an unproven claim) | taken (proven by its company) | unverified */
 export async function claimState(domainIn, contactIn) {

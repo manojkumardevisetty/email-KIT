@@ -253,6 +253,10 @@ app.post('/api/link/claim', ...linkApi, async (req, res) => {
   try { res.json(await Admin.claimState(req.body?.domain, req.body?.contact)); }
   catch (e) { res.status(e.status || 500).json({ error: e.message, code: e.code || 'error' }); }
 });
+app.post('/api/link/dns', ...linkApi, async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json(await Admin.linkDns(req.body?.domain)); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message, code: e.code || 'error' }); }
+});
 app.post('/api/link/forget', ...linkApi, async (req, res) => { await Link.dropLink(String(req.body?.email || '')); res.json({ ok: true }); });
 
 app.get('/auth/logout', async (req, res) => {
