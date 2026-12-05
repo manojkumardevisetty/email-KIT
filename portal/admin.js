@@ -1,7 +1,7 @@
 // Company admin: each company's own admin manages its users, mailboxes, shared addresses, look, web address and DNS,
 // always inside its own domains and plan. GlobalHostia staff (PORTAL_SUPER_ADMINS) manage companies and plans.
 // Talks to: sign-in (Keycloak admin API, service account), mail server (Stalwart management API), DNS.
-import { randomBytes, createHmac } from 'node:crypto';
+import { randomBytes, createHmac, createPublicKey } from 'node:crypto';
 import { resolveMx, resolveTxt, resolveCname, resolve4 } from 'node:dns/promises';
 import { writeFile, readFile, mkdir, appendFile } from 'node:fs/promises';
 import * as Ops from './mailops.js';
@@ -495,6 +495,22 @@ export async function dkimFor(d) {
     (function walk(o) { if (!o || typeof o !== 'object') return; const n = o.name || o.host || '', v = o.content || o.value || o.data;
       if (/_domainkey/.test(n) && typeof v === 'string') wanted.push({ name: n.replace(/\.$/, ''), value: v }); Object.values(o).forEach(walk); })(dom);
   } catch {}
+  // the domain's signing keys on the mail server (x:DkimSignature): the public key comes from the private key it holds
+  if (!wanted.length) try {
+    const id = await domainId(d);
+    const ids = (await jmap('x:DkimSignature/query', { filter: { domainId: id } }))?.ids || [];
+    const list = ids.length ? (await jmap('x:DkimSignature/get', { ids }))?.list || [] : [];
+    for (const k of list) {
+      let pem = '', sel = '';
+      (function walk(o, key) { if (o == null) return; if (typeof o === 'string') { if (!pem && /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(o)) pem = o; else if (!sel && /selector/i.test(key || '')) sel = o; return; }
+        if (typeof o === 'object') for (const [kk, v] of Object.entries(o)) walk(v, kk); })(k);
+      if (!pem || !sel) continue;
+      const pub = createPublicKey(pem), der = pub.export({ type: 'spki', format: 'der' });
+      const ed = pub.asymmetricKeyType === 'ed25519';
+      const p = (ed ? der.subarray(der.length - 32) : der).toString('base64');
+      wanted.push({ name: `${sel.replace(/\._domainkey.*$/, '')}._domainkey.${d}`, value: `v=DKIM1; k=${ed ? 'ed25519' : 'rsa'}; h=sha256; p=${p}` });
+    }
+  } catch (e) { console.warn('dkim keys', d, e.message); }
   if (!wanted.length) for (const sel of String(env.DKIM_SELECTORS || '').split(/[\s,]+/).filter(Boolean)) {
     const name = `${sel}._domainkey.${d}`, got = (await txt(name)).join('');
     wanted.push({ name, value: got || 'copy the DKIM key from the mail admin (Domains → DKIM)' });

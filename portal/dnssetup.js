@@ -32,7 +32,7 @@ export const PROVIDERS = [
   { id: 'ovh', name: 'OVHcloud', ns: /ovh\.(net|com|ca)$/, url: () => 'https://www.ovh.com/manager/#/web/domain',
     steps: ['OVHcloud Control Panel → Web Cloud → Domain names → your domain → DNS zone → Add an entry.'] },
   { id: 'globalhostia', name: 'GlobalHostia', ns: new RegExp(`${BASE.replace('.', '\\.')}$`), url: () => 'https://my.globalhostia.com/clientarea.php?action=domains',
-    steps: ['Your DNS is with GlobalHostia: open a support ticket and we add all records for you, or use the DNS zone editor in your control panel.'] },
+    steps: ['Your DNS is with GlobalHostia, so it is one click: sign in at globalhostia.com, open Domains (or Services → your hosting) → DNS → Quick setups → GlobalHostia Workspace.', 'In the preview keep the old MX record and the SPF update ticked, tick the confirmation box and press Apply changes.', 'Come back here and press Check again: every record turns OK within a few minutes.'] },
 ];
 export function providerOf(ns) {
   const list = (ns || []).map(norm);
