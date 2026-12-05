@@ -595,6 +595,18 @@ app.post('/api/admin/users/:email/enabled', A((c, r) => Admin.setEnabled(c, em(r
 app.post('/api/admin/users/:email/quota', A((c, r) => Admin.setQuota(c, em(r), r.body.gb)));
 app.post('/api/admin/users/:email/admin', A((c, r) => Admin.setAdmin(c, em(r), !!r.body.on)));
 app.delete('/api/admin/users/:email', A((c, r) => Admin.removeUser(c, em(r))));
+app.get('/api/admin/backups', A((c) => Admin.backups(c)));
+app.post('/api/admin/backups', A((c, r) => Admin.startBackup(c, r.body || {})));
+app.post('/api/admin/backups/weekly', A((c, r) => Admin.setWeeklyBackup(c, !!r.body?.on)));
+app.post('/api/admin/backups/:id/restore', A((c, r) => Admin.restoreBackup(c, r.params.id)));
+app.get('/api/admin/backups/:id/download', async (req, res) => {   // the zip itself (streams; company admins only)
+  try {
+    const ctx = await Admin.context(req.s.user, req.query.company); if (!ctx.b) return res.status(400).send('Choose a company first');
+    const f = await Admin.backupFile(ctx, req.params.id);
+    res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${f.name}"`, 'Cache-Control': 'no-store' });
+    createReadStream(f.path).pipe(res);
+  } catch (e) { res.status(e.status || 502).send(e.message || 'Download failed'); }
+});
 app.get('/api/admin/data', A((c) => Admin.dataRules(c)));
 app.post('/api/admin/data/retention', A((c, r) => Admin.setRetention(c, r.body?.days)));
 app.post('/api/admin/data/hold', A((c, r) => Admin.setHold(c, String(r.body?.email || '').toLowerCase(), !!r.body?.on)));
@@ -653,6 +665,15 @@ app.get('/admin', (_req, res) => res.sendFile('admin.html', { root: 'public', he
 app.use(express.static('public', { maxAge: '1h', index: false }));
 for (const p of ['mail', 'calendar', 'files', 'recordings', 'people', 'settings', 'chat']) app.get(`/${p}`, (_req, res) => res.sendFile(`${p}.html`, { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 app.get(['/', '/home'], (_req, res) => res.sendFile('index.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
+// weekly automatic company backups: Sunday 03:00 local time, for companies that turned them on
+setInterval(async () => {
+  const local = new Date(new Date().toLocaleString('en-US', { timeZone: env.TZ || 'Asia/Dubai' }));
+  if (local.getDay() !== 0 || local.getHours() !== 3) return;
+  const day = local.toISOString().slice(0, 10), stamp = `${env.DATA_DIR || '/data'}/backup-week`;
+  try { if ((await readFile(stamp, 'utf8')).trim() === day) return; } catch {}
+  await writeFile(stamp, day).catch(() => {});
+  Admin.weeklyBackups().catch((e) => console.warn('weekly backups', e?.message || e));
+}, 10 * 60_000).unref();
 // daily junk summary for company admins, around 07:00 local time (once a day; survives restarts through a stamp file)
 setInterval(async () => {
   const now = new Date(), local = new Date(now.toLocaleString('en-US', { timeZone: env.TZ || 'Asia/Dubai' }));

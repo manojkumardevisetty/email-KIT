@@ -172,6 +172,41 @@
       h('article', { class: 'panel' }, ls.length ? h('table', { class: 'table' }, h('tbody', null, rows)) : h('div', { class: 'empty' }, 'No shared addresses yet.'))];
   };
 
+  // ---------- company backups ----------
+  V.backups = async () => {
+    const d = await api('/backups');
+    const mb = (n) => n > 1073741824 ? `${(n / 1073741824).toFixed(2)} GB` : `${(n / 1048576).toFixed(1)} MB`;
+    const when = (t) => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const files = h('input', { type: 'checkbox' });
+    const go = h('button', { class: 'btn btn--pri', type: 'button', disabled: d.list.some((j) => j.state === 'running'), onclick: () => busy(go, async () => {
+      await api('/backups', { method: 'POST', body: { files: files.checked } }); toast('Backup started. Admins get an email when it is ready.'); render(); }) }, 'Back up now');
+    const weekly = h('input', { type: 'checkbox', checked: d.weekly, onchange: async (e) => { try { await api('/backups/weekly', { method: 'POST', body: { on: e.target.checked } }); toast(e.target.checked ? 'A backup is made every Sunday morning' : 'Weekly backups off'); } catch (x) { e.target.checked = !e.target.checked; toast(x.message); } } });
+    const restore = (j) => {
+      const ok = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(ok, async () => { const r = await api(`/backups/${j.id}/restore`, { method: 'POST' }); close();
+        toast(`Restored ${r.added.toLocaleString()} emails for ${r.people} people (${r.skipped.toLocaleString()} were already there).`); }) }, 'Restore mail');
+      modal('Restore mail from this backup?', h('p', { style: { margin: 0 } }, `Emails from the ${when(j.started)} backup are put back into the same people's folders. Nothing is deleted, and emails that are already there are skipped. People who no longer exist are left out. Large backups take a while: keep this page open.`),
+        [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), ok]);
+    };
+    const rows = d.list.map((j) => h('tr', null,
+      h('td', null, h('b', null, when(j.started)), h('small', { class: 'dim', style: { display: 'block' } }, `by ${j.by}${j.files ? ' · with Files' : ''}`)),
+      h('td', null, j.state === 'running' ? h('span', { class: 'pill pill--warn' }, `Working: ${j.done} of ${j.total || '…'} people`)
+        : j.state === 'failed' ? h('span', { class: 'pill pill--bad', title: j.error || '' }, 'Failed')
+        : h('div', null, h('span', { class: 'pill pill--ok' }, `Ready · ${mb(j.size)}`), h('small', { class: 'dim', style: { display: 'block', marginTop: '4px' } }, `${j.total} people · ${j.mail.toLocaleString()} emails · ${j.events.toLocaleString()} calendar items · ${j.contacts.toLocaleString()} contacts`)),
+        j.notes?.length ? h('small', { class: 'dim', style: { display: 'block', marginTop: '4px' } }, j.notes.slice(0, 3).join(' · ')) : ''),
+      h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, j.state === 'done' ? [h('a', { class: 'btn btn--pri', href: `/api/admin/backups/${j.id}/download${q()}` }, 'Download'), ' ', h('button', { class: 'btn', type: 'button', onclick: () => restore(j) }, 'Restore mail')] : '')));
+    if (d.list.some((j) => j.state === 'running')) setTimeout(() => { if (view === 'backups') render(); }, 5000);
+    return [
+      h('div', { class: 'head' }, h('h1', null, 'Backups'), go),
+      h('article', { class: 'panel', style: { padding: '16px', display: 'grid', gap: '12px', lineHeight: 1.6 } },
+        h('div', null, h('b', null, 'A complete copy of your company, any time'),
+          h('p', { class: 'dim small', style: { margin: '4px 0 0' } }, 'Every person\'s email (all folders), calendars and contacts, plus the list of users and company settings, in one .zip with standard formats (mbox, iCalendar, vCard, CSV). Keep it safe, restore from it, or import it into any other email provider. A README inside explains how.')),
+        h('label', { style: { display: 'flex', gap: '10px', alignItems: 'center', cursor: 'pointer' } }, files, h('span', null, 'Include everyone\'s Files (can be large)')),
+        h('label', { style: { display: 'flex', gap: '10px', alignItems: 'center', cursor: 'pointer' } }, weekly, h('span', null, 'Make a backup automatically every Sunday morning'))),
+      h('article', { class: 'panel' }, rows.length ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Made'), h('th', null, 'Contents'), h('th', null, ''))), h('tbody', null, rows))
+        : h('div', { class: 'empty' }, 'No backups yet. Press Back up now.')),
+      h('p', { class: 'dim small' }, 'The last 3 backups are kept for 14 days. Admins get an email when each one is ready. Only company admins can download them.')];
+  };
+
   // ---------- data rules: keep mail, legal hold, export ----------
   V.data = async () => {
     const d = await api('/data');

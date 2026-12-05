@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { resolveMx, resolveTxt, resolveCname, resolve4 } from 'node:dns/promises';
 import { writeFile, readFile, mkdir, appendFile } from 'node:fs/promises';
 import * as Ops from './mailops.js';
+import * as Backup from './backup.js';
 import * as Brands from './brands.js';
 import { sanitize } from './richtext.js';
 import * as DNS from './dnssetup.js';
@@ -285,6 +286,41 @@ export async function junkDigest(base) {
 <p style="color:#888;font-size:12px">You get this because you are a company admin. Turn it off in Company admin → Data rules.</p></div>`;
       for (const a of b.admins) await Ops.sendMail(a, `Junk summary for ${b.name}: ${items.length} caught`, text, html).catch((e) => console.warn('digest', e?.message || e));
     } catch (e) { console.warn('digest', b.slug, e?.message || e); }
+  }
+}
+
+// ---------- company backups ----------
+const backupDeps = (ctx) => ({
+  users: () => users(ctx),
+  ncUid,
+  companyInfo: async () => {
+    const { b } = ctx, m = await metaLoad(b.slug);
+    const lists = (await Promise.all(b.domains.map((d) => mailingLists(d).catch(() => [])))).flat();
+    return { name: b.name, domains: b.domains, plan: b.plan?.tier || '', admins: b.admins, sharedAddresses: lists.map((l) => { const r = l.recipients || l.members || []; return { email: l.email, members: Array.isArray(r) ? r : Object.keys(r) }; }),
+      sharedInboxes: Object.entries(m.inboxes || {}).map(([email, x]) => ({ email, name: x.name, members: x.members })),
+      teamCalendars: Object.values(m.calendars || {}).map((x) => ({ name: x.name, color: x.color, members: x.members })), exported: new Date().toISOString() };
+  },
+  notify: (subject, text) => Promise.all(ctx.b.admins.map((a) => Ops.sendMail(a, subject, text).catch(() => {}))),
+});
+export async function backups(ctx) { const m = await metaLoad(ctx.b.slug); return { weekly: !!m.data?.weeklyBackup, list: await Backup.list(ctx.b.slug) }; }
+export async function startBackup(ctx, body = {}) {
+  const job = await Backup.start(ctx, { files: !!body.files }, backupDeps(ctx));
+  await audit(ctx.b, ctx.who, `started a full company backup${body.files ? ' (with Files)' : ''}`);
+  return job;
+}
+export async function setWeeklyBackup(ctx, on) { const m = await metaLoad(ctx.b.slug); m.data = { ...(m.data || {}), weeklyBackup: !!on }; await metaSave(ctx.b.slug, m); return { ok: true }; }
+export async function backupFile(ctx, id) { const f = await Backup.file(ctx.b.slug, String(id)); if (!f) throw new Http(404, 'Backup not found'); await audit(ctx.b, ctx.who, `downloaded backup ${id}`); return f; }
+export async function restoreBackup(ctx, id) {
+  await audit(ctx.b, ctx.who, `restoring mail from backup ${id}`);
+  const r = await Backup.restoreMail(ctx, String(id), backupDeps(ctx));
+  await audit(ctx.b, ctx.who, `restored mail from backup ${id}: ${r.added} emails added, ${r.skipped} already there`);
+  return r;
+}
+/** Weekly automatic backups (Sunday early morning) for companies that turned them on. */
+export async function weeklyBackups() {
+  for (const b of await Brands.list()) {
+    try { if ((await metaLoad(b.slug)).data?.weeklyBackup) await Backup.start({ b, who: 'weekly automatic backup' }, {}, backupDeps({ b, who: 'weekly automatic backup' })); }
+    catch (e) { console.warn('weekly backup', b.slug, e?.message || e); }
   }
 }
 

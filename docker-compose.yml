@@ -178,6 +178,7 @@ services:
       RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-30}"
       NEXTCLOUD_ADMIN_USER: "${NEXTCLOUD_ADMIN_USER}"           # to remove a deleted person's files account
       NEXTCLOUD_ADMIN_PASSWORD: "${NEXTCLOUD_ADMIN_PASSWORD}"
+      NEXTCLOUD_DB_PASSWORD: "${NEXTCLOUD_DB_PASSWORD}"             # company backups read calendars and contacts
       NOTIFY_SMTP_USER: "${TRANSCRIPT_SMTP_USER}"                    # "new sign-in" emails
       NOTIFY_SMTP_PASSWORD: "${TRANSCRIPT_SMTP_PASSWORD}"
       NOTIFY_FROM: "${TRANSCRIPT_FROM}"
@@ -192,7 +193,8 @@ services:
       SUMMARY_MODEL: "${SUMMARY_MODEL}"
     ports: ["127.0.0.1:${PORTAL_PORT:-3010}:3000"]   # for a host nginx; Caddy reaches it on the internal network
     depends_on: [nextcloud, keycloak]
-    volumes: [portal_data:/data, recordings:/recordings:ro, imports:/imports]   # company brands and logos; meeting recordings (read only); mail import jobs
+    volumes: [portal_data:/data, recordings:/recordings:ro, imports:/imports, nextcloud_html:/nc:ro]   # company brands and logos; meeting recordings (read only); mail import jobs; people's Files for company backups (read only)
+    group_add: ["33"]                  # www-data: may read Files for backups
     mem_limit: 256m
 
   importer:                             # "Bring your old email": copies Gmail / Yahoo / Zoho / GoDaddy / IMAP mail into Workspace (imapsync)
