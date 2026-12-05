@@ -501,6 +501,12 @@ export async function dkimFor(d) {
     const ids = (await jmap('x:DkimSignature/query', { filter: { domainId: id } }))?.ids || [];
     const list = ids.length ? (await jmap('x:DkimSignature/get', { ids }))?.list || [] : [];
     for (const k of list) {
+      // Stalwart returns the public key (base64 SPKI for RSA, raw 32 bytes for Ed25519) and masks the private key ("****")
+      if (k.selector && typeof k.publicKey === 'string' && /^[A-Za-z0-9+/=]{40,}$/.test(k.publicKey)) {
+        const ed = /ed25519/i.test(k['@type'] || '') || k.publicKey.length < 60;
+        wanted.push({ name: `${String(k.selector).replace(/\._domainkey.*$/, '')}._domainkey.${d}`, value: `v=DKIM1; k=${ed ? 'ed25519' : 'rsa'}; h=sha256; p=${k.publicKey}` });
+        continue;
+      }
       let pem = '', sel = '';
       (function walk(o, key) { if (o == null) return; if (typeof o === 'string') { if (!pem && /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(o)) pem = o; else if (!sel && /selector/i.test(key || '')) sel = o; return; }
         if (typeof o === 'object') for (const [kk, v] of Object.entries(o)) walk(v, kk); })(k);
