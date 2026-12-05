@@ -48,7 +48,7 @@ def classify(h, me, prefs):
     if not sender: return "primary"
     choice = prefs.get("senders", {}).get(sender) or prefs.get("domains", {}).get(dom)
     if choice == "junk": return "junk"                                   # blocked sender
-    if prefs.get("off") and "junk" not in (prefs.get("senders") or {}).values(): return "primary"                                # tabs off: only blocked senders are moved
+    if prefs.get("off"): return "primary"                                # tabs off: only blocked senders are moved
     if choice in ("primary", *FOLDERS): return choice
     if dom == me.split("@")[-1] or h.get("In-Reply-To"): return "primary"   # colleagues and replies to your mail
     if SOCIAL.search(dom): return "social"
@@ -93,7 +93,8 @@ def save(path, data):
 
 def sort_one(email, state):
     prefs = load(pref_path(email), {})
-    if prefs.get("off"):
+    blocked = "junk" in {*(prefs.get("senders") or {}).values(), *(prefs.get("domains") or {}).values()}
+    if prefs.get("off") and not blocked:
         state.pop(email, None)   # turned back on later: start from the next new email, never sort what came in while off
         return 0
     ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE   # internal network only

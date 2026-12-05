@@ -210,7 +210,7 @@ services:
 
   clamav:                               # virus scan for every email (the mail server asks it through the milter on port 7357)
     <<: *restart
-    image: ${CLAMAV_IMAGE:-clamav/clamav:1.4.1}
+    image: ${CLAMAV_IMAGE:-clamav/clamav:1.4.7}
     environment:
       CLAMAV_NO_MILTERD: "false"
     volumes: [clamav:/var/lib/clamav]   # virus definitions, refreshed by freshclam every 2 hours
