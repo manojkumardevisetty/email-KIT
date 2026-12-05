@@ -23,6 +23,8 @@ ADMIN_AUTH = "Basic " + base64.b64encode(f'{os.environ.get("STALWART_ADMIN_USER"
 DIR = os.environ.get("SORTER_DIR", "/imports/sorter")
 EVERY = int(os.environ.get("SORTER_EVERY", "60"))
 FOLDERS = {"promotions": "Promotions", "social": "Social", "updates": "Updates"}
+AI_CACHE = {}          # sender -> tab the AI chose (saved in ai.json)
+AI_BUDGET = [0]        # AI questions left in this run
 
 SOCIAL = re.compile(r"(^|\.)(facebookmail\.com|facebook\.com|instagram\.com|linkedin\.com|x\.com|twitter\.com|tiktok\.com|pinterest\.com|reddit(mail)?\.com|"
                     r"quora\.com|youtube\.com|snapchat\.com|discord\.com|discordapp\.com|threads\.net|medium\.com|tumblr\.com|meetup\.com|nextdoor\.com|"
@@ -42,7 +44,8 @@ def text(v):
     except Exception: return v or ""
 
 
-def classify(h, me, prefs):
+def classify(h, me, prefs, unsure=None):
+    unsure = [] if unsure is None else unsure
     sender = parseaddr(h.get("From", ""))[1].lower()
     dom = sender.split("@")[-1] if "@" in sender else ""
     if not sender: return "primary"
@@ -59,9 +62,30 @@ def classify(h, me, prefs):
     auto = re.search(r"auto-", h.get("Auto-Submitted", ""), re.I) or h.get("X-Auto-Response-Suppress")
     if UPDATE_SUBJ.search(subj) and not PROMO_SUBJ.search(subj) and (bulk or auto or NOREPLY.match(local)): return "updates"
     if bulk and marketing: return "promotions"
-    if bulk: return "promotions" if NOREPLY.match(local) and not auto else "updates"
+    if bulk: unsure.append(1); return "promotions" if NOREPLY.match(local) and not auto else "updates"   # list mail without clear offer/receipt signs
     if auto or (NOREPLY.match(local) and re.match(r"^(no-?reply|do-?not-?reply|notifications?|alerts?|notify)", local, re.I)): return "updates"
+    if NOREPLY.match(local) or PROMO_SUBJ.search(subj) or UPDATE_SUBJ.search(subj): unsure.append(1)   # a role address or offer/receipt words, no list headers
     return "primary"
+
+
+# ---------- AI for the cases the rules are not sure about (role addresses, offer or receipt words without list headers) ----------
+AI_URL, AI_KEY, AI_MODEL = os.environ.get("SUMMARY_API_URL", "").rstrip("/"), os.environ.get("SUMMARY_API_KEY", ""), os.environ.get("SUMMARY_MODEL", "gpt-4o-mini")
+AI_PER_RUN = int(os.environ.get("SORTER_AI_PER_RUN", "40"))
+AI_PROMPT = ("Sort this email into one inbox tab like Gmail. primary = written by a person to the reader or about their work; "
+             "promotions = marketing, offers, newsletters; social = social networks and communities; updates = automatic receipts, "
+             "orders, bills, statements, codes, alerts, notifications. Answer with one word: primary, promotions, social or updates.\n\n")
+
+def ai_tab(sender, subject, snippet):
+    if not AI_URL or not AI_KEY: return None
+    body = {"model": AI_MODEL, "max_tokens": 5, "messages": [{"role": "user", "content": f"{AI_PROMPT}From: {sender}\nSubject: {subject}\n\n{snippet[:1200]}"}]}
+    if "anthropic.com" not in AI_URL: body["temperature"] = 0
+    req = urllib.request.Request(f"{AI_URL}/chat/completions", json.dumps(body).encode(), {"Authorization": f"Bearer {AI_KEY}", "content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            word = json.load(r)["choices"][0]["message"]["content"].strip().lower()
+        return next((k for k in ("primary", "promotions", "social", "updates") if k in word), None)
+    except Exception as e:
+        print("ai sort:", e); return None
 
 
 def jmap(method, args):
@@ -118,7 +142,18 @@ def sort_one(email, state):
         for u in uids:
             typ, d = im.uid("FETCH", str(u), f"(BODY.PEEK[HEADER.FIELDS ({HDRS})])")
             raw = next((p[1] for p in d if isinstance(p, tuple)), b"")
-            cat = classify(HeaderParser().parsestr(raw.decode("utf-8", "replace")), email, prefs)
+            hdr = HeaderParser().parsestr(raw.decode("utf-8", "replace")); unsure = []
+            cat = classify(hdr, email, prefs, unsure)
+            if unsure and cat != "junk":   # the rules are not sure: ask the AI once per sender (remembered), a few per run
+                sender = parseaddr(hdr.get("From", ""))[1].lower()
+                hit = AI_CACHE.get(sender)
+                if hit: cat = hit
+                elif AI_BUDGET[0] > 0:
+                    AI_BUDGET[0] -= 1
+                    typ, b = im.uid("FETCH", str(u), "(BODY.PEEK[TEXT]<0.4000>)")
+                    snip = re.sub(r"<[^>]+>|\s+", " ", next((p[1] for p in b if isinstance(p, tuple)), b"").decode("utf-8", "replace"))
+                    got = ai_tab(sender, text(hdr.get("Subject", "")), snip)
+                    if got: cat = got; AI_CACHE[sender] = got
             if cat == "junk":
                 if "junk" not in made:
                     typ, ls = im.list()
@@ -140,12 +175,99 @@ def sort_one(email, state):
         except Exception: pass
 
 
+# ---------- data rules (set by company admins in the admin console; the portal writes /imports/policy.json) ----------
+#   retention: {"<domain>": days}  mail older than this is deleted from every folder, once a day (never for a held mailbox)
+#   hold: ["<email>", ...]          legal hold: a sealed copy of every email in every folder is kept in /imports/hold/<sha1>/,
+#                                   even if the person deletes it later; retention skips the mailbox
+POLICY = f"{os.environ.get('IMPORT_DIR', '/imports')}/policy.json"
+HOLD_DIR = f"{os.environ.get('IMPORT_DIR', '/imports')}/hold"
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+def imap_as(email):
+    ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+    im = imaplib.IMAP4_SSL(MAIL_HOST, 993, ssl_context=ctx, timeout=60); im.login(f"{email}%{MASTER_USER}", MASTER_PASS); return im
+
+def folders(im):
+    typ, ls = im.list(); out = []
+    for l in ls or []:
+        if not l: continue
+        line = l.decode("utf-8", "replace")
+        if "\\Noselect" in line or "\\NonExistent" in line: continue
+        m = re.match(r'^\([^)]*\) (?:"[^"]*"|NIL) (.+)$', line)
+        if m: out.append(m.group(1).strip())
+    return out
+
+def hold_one(email, hstate):
+    """Copy every email not saved yet, in every folder, to the sealed hold store."""
+    base = f"{HOLD_DIR}/{hashlib.sha1(email.encode()).hexdigest()}"; os.makedirs(base, exist_ok=True)
+    st = hstate.setdefault(email, {}); n = 0
+    im = imap_as(email)
+    try:
+        for f in folders(im):
+            if im.select(f, readonly=True)[0] != "OK": continue
+            uv = (im.response("UIDVALIDITY")[1] or [b"0"])[0].decode()
+            key = hashlib.sha1(f.encode()).hexdigest()[:16]; fs = st.get(key) or {}
+            if fs.get("uv") != uv: fs = {"uv": uv, "last": 0, "name": f}
+            typ, d = im.uid("SEARCH", None, f"UID {fs['last'] + 1}:*")
+            uids = sorted(int(u) for u in (d[0].split() if d and d[0] else []) if int(u) > fs["last"])
+            os.makedirs(f"{base}/{key}-{uv}", exist_ok=True)
+            for u in uids[:2000]:
+                typ, b = im.uid("FETCH", str(u), "(BODY.PEEK[])")
+                raw = next((p[1] for p in b if isinstance(p, tuple)), None)
+                if raw is not None:
+                    with open(f"{base}/{key}-{uv}/{u}.eml", "wb") as fh: fh.write(raw)
+                    n += 1
+                fs["last"] = u
+            st[key] = fs
+        with open(f"{base}/folders.json", "w") as fh: json.dump({k: v.get("name") for k, v in st.items()}, fh)
+    finally:
+        try: im.logout()
+        except Exception: pass
+    return n
+
+def retention_one(email, days):
+    cutoff = time.gmtime(time.time() - days * 86400)
+    since = f"{cutoff.tm_mday}-{MONTHS[cutoff.tm_mon - 1]}-{cutoff.tm_year}"
+    im = imap_as(email); n = 0
+    try:
+        for f in folders(im):
+            if im.select(f)[0] != "OK": continue
+            typ, d = im.uid("SEARCH", None, f"BEFORE {since}")
+            uids = d[0].split() if d and d[0] else []
+            for i in range(0, len(uids), 500):
+                chunk = b",".join(uids[i:i + 500]).decode()
+                im.uid("STORE", chunk, "+FLAGS.SILENT", r"(\Deleted)"); n += len(uids[i:i + 500])
+            if uids: im.expunge()
+    finally:
+        try: im.logout()
+        except Exception: pass
+    return n
+
+def data_rules(people, rstate):
+    pol = load(POLICY, {}); held = set(x.lower() for x in pol.get("hold") or []); ret = pol.get("retention") or {}
+    hstate = rstate.setdefault("hold", {}); today = time.strftime("%Y-%m-%d")
+    for email in people:
+        tag = hashlib.sha1(email.encode()).hexdigest()[:8]
+        try:
+            if email in held:
+                n = hold_one(email, hstate)
+                if n: print(f"hold: saved {n} for {tag}")
+                continue
+            days = int(ret.get(email.split("@")[-1]) or 0)
+            if days >= 30 and rstate.get("ret", {}).get(email) != today:
+                n = retention_one(email, days); rstate.setdefault("ret", {})[email] = today
+                if n: print(f"retention: removed {n} older than {days} days for {tag}")
+        except Exception as e: print(f"rules {tag}: {e}")
+
+
 def main():
     os.makedirs(DIR, exist_ok=True)
     if not MASTER_PASS: print("STALWART_MASTER_PASSWORD is not set; the sorter is off."); return time.sleep(10 ** 9)
     state_path = f"{DIR}/state.json"
+    ai_path = f"{DIR}/ai.json"
     while True:
         state = load(state_path, {})
+        AI_CACHE.clear(); AI_CACHE.update(load(ai_path, {})); AI_BUDGET[0] = AI_PER_RUN
         try: people = mailboxes()
         except Exception as e: print("account list:", e); people = list(state)
         for email in people:
@@ -154,6 +276,9 @@ def main():
                 if n: print(f"sorted {n} for {hashlib.sha1(email.encode()).hexdigest()[:8]}")
             except Exception as e: print(f"{hashlib.sha1(email.encode()).hexdigest()[:8]}: {e}")
         save(state_path, state)
+        rstate = load(f"{DIR}/rules.json", {}); data_rules(people, rstate); save(f"{DIR}/rules.json", rstate)
+        if len(AI_CACHE) > 20000: [AI_CACHE.pop(k) for k in list(AI_CACHE)[:5000]]
+        save(ai_path, AI_CACHE)
         time.sleep(EVERY)
 
 

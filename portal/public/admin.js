@@ -172,6 +172,52 @@
       h('article', { class: 'panel' }, ls.length ? h('table', { class: 'table' }, h('tbody', null, rows)) : h('div', { class: 'empty' }, 'No shared addresses yet.'))];
   };
 
+  // ---------- data rules: keep mail, legal hold, export ----------
+  V.data = async () => {
+    const d = await api('/data');
+    const label = (n) => n ? `${n / 365 | 0} year${n >= 730 ? 's' : ''}` : 'Forever';
+    const save = async (days) => { try { await api('/data/retention', { method: 'POST', body: { days } }); toast(days ? `Mail is kept for ${label(days)}: older mail is deleted every day` : 'Mail is kept forever'); } catch (x) { toast(x.message); } render(); };
+    const sel = h('select', { onchange: (e) => { const days = Number(e.target.value);
+      if (!days) return save(0);
+      const ok = h('button', { class: 'btn btn--danger', type: 'button', onclick: () => { close(); save(days); } }, `Delete mail older than ${label(days)}`);
+      modal('Delete older mail?', h('p', { style: { margin: 0 } }, `Every day, mail older than ${label(days)} is permanently deleted from every folder of every person, except people on legal hold. This cannot be undone.`),
+        [h('button', { class: 'btn', type: 'button', onclick: () => { close(); render(); } }, 'Cancel'), ok]); } },
+      d.choices.map((n) => h('option', { value: n, selected: n === d.keepDays }, label(n))));
+    const dig = h('input', { type: 'checkbox', checked: d.digest, onchange: async (e) => { try { await api('/data/digest', { method: 'POST', body: { on: e.target.checked } }); toast(e.target.checked ? 'Daily junk summary on' : 'Daily junk summary off'); } catch (x) { e.target.checked = !e.target.checked; toast(x.message); } } });
+    const rows = d.people.map((p) => h('tr', null,
+      h('td', null, h('div', { class: 'who' }, av(p.name, p.email), h('div', { style: { minWidth: 0 } }, h('b', null, p.name), h('small', null, p.email)))),
+      h('td', null, h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center', cursor: 'pointer' } },
+        h('input', { type: 'checkbox', checked: p.hold, onchange: async (e) => { const on = e.target.checked;
+          try { await api('/data/hold', { method: 'POST', body: { email: p.email, on } }); toast(on ? `${p.email} is on legal hold: a sealed copy of all their mail is kept` : `${p.email} is off legal hold`); render(); } catch (x) { e.target.checked = !on; toast(x.message); } } }),
+        h('span', { class: `pill ${p.hold ? 'pill--warn' : ''}` }, p.hold ? 'On hold' : 'Off'))),
+      h('td', { style: { textAlign: 'right' } }, h('a', { class: 'btn', href: `/api/admin/data/export?email=${encodeURIComponent(p.email)}${q().replace('?', '&')}`, download: '' }, 'Export mailbox'))));
+    return [
+      h('div', { class: 'head' }, h('h1', null, 'Data rules')),
+      h('article', { class: 'panel', style: { padding: '16px', display: 'grid', gap: '14px' } },
+        h('div', null, h('b', null, 'Keep mail for'), ' ', sel,
+          h('p', { class: 'dim small', style: { margin: '6px 0 0' } }, 'Mail older than this is deleted from every folder, every day. People on legal hold are never affected. Forever keeps everything.')),
+        h('label', { style: { display: 'flex', gap: '10px', alignItems: 'flex-start', cursor: 'pointer' } }, dig,
+          h('div', null, h('b', null, 'Daily junk summary'), h('p', { class: 'dim small', style: { margin: '4px 0 0' } }, 'Each morning, company admins get one email listing what was caught as junk, with a link to release anything that should not be there.')))),
+      h('article', { class: 'panel' }, h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Person'), h('th', null, 'Legal hold'), h('th', null, ''))), h('tbody', null, rows))),
+      h('p', { class: 'dim small' }, 'Legal hold keeps a sealed copy of every email the person has and receives, even if they delete it, for a dispute or an investigation. Export downloads the whole mailbox as one .mbox file (opens in Thunderbird, Apple Mail or Outlook with an import tool), for example when someone leaves.')];
+  };
+
+  // ---------- junk quarantine ----------
+  V.quarantine = async () => {
+    const d = await api('/quarantine');
+    const when = (t) => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const rows = d.items.map((x) => h('tr', null,
+      h('td', null, h('b', null, x.name || x.from), h('small', { class: 'dim', style: { display: 'block' } }, x.from)),
+      h('td', null, x.subject, h('small', { class: 'dim', style: { display: 'block' } }, `for ${x.email} · ${when(x.date)}`)),
+      h('td', { style: { textAlign: 'right' } }, h('button', { class: 'btn', type: 'button', onclick: (e) => busy(e.currentTarget, async () => {
+        await api('/quarantine/release', { method: 'POST', body: { email: x.email, uid: x.uid } }); toast(`Released to ${x.email}'s Inbox. Mail from ${x.from} will not go to Junk again.`); render(); }) }, 'Release'))));
+    return [
+      h('div', { class: 'head' }, h('h1', null, 'Junk quarantine')),
+      h('p', { class: 'dim', style: { margin: 0 } }, 'Everything caught as junk for your company in the last 7 days. Release puts it in the person\'s Inbox and trusts the sender from then on.'),
+      h('article', { class: 'panel' }, rows.length ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'From'), h('th', null, 'Subject'), h('th', null, ''))), h('tbody', null, rows))
+        : h('div', { class: 'empty' }, 'Nothing caught as junk in the last 7 days.'))];
+  };
+
   // ---------- security ----------
   V.security = async () => {
     const d = await api('/security');

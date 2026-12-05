@@ -587,3 +587,8 @@ async function sendAsShared(t, from, m) {
   } catch (e) { console.warn('shared send copy', e?.message || e); }
   return { ok: true, scheduled: false, from };
 }
+/** Same as sortLearn, for a person by email (admin released their email out of Junk). */
+export async function sortLearnFor(email, sender, tab = 'primary') {
+  email = String(email).toLowerCase(); sender = String(sender || '').toLowerCase().trim(); if (!EMAIL.test(sender)) return;
+  const p = await sortLoad(email); p.senders = { ...(p.senders || {}), [sender]: tab }; await sortSave(email, p);
+}

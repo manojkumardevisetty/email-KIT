@@ -8,6 +8,7 @@ import * as NC from './nextcloud.js';
 import * as Brands from './brands.js';
 import * as Admin from './admin.js';
 import * as Signin from './signin.js';
+import { markLinks } from './linkcheck.js';
 import * as Billing from './billing.js';
 import * as W from './work.js';
 import * as AI from './ai.js';
@@ -19,6 +20,7 @@ import * as RecShare from './recshare.js';
 import * as Prefs from './prefs.js';
 import * as Importer from './importer.js';
 import { createReadStream, statSync, readFileSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 
 const env = process.env;
@@ -399,7 +401,7 @@ app.get('/api/w/mail/message/:id/view', async (req, res) => {           // the e
       if (!/^https:\/\//i.test(real)) return tag;
       return tag.replace(/\bsrc="[^"]*"/i, `src="${real.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).replace(/display:\s*none;?/i, '');
     });
-    const html = m.html ? unblock(m.html) : `<pre style="font:inherit">${m.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`;
+    const html = m.html ? markLinks(unblock(m.html), { dark }).html : `<pre style="font:inherit">${m.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`;   // suspicious links marked
     res.set({ 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN',
       'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src ${imgs}; frame-ancestors 'self'; base-uri 'none'; form-action 'none'` })
       .type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank">${css}${html}`);
@@ -593,6 +595,20 @@ app.post('/api/admin/users/:email/enabled', A((c, r) => Admin.setEnabled(c, em(r
 app.post('/api/admin/users/:email/quota', A((c, r) => Admin.setQuota(c, em(r), r.body.gb)));
 app.post('/api/admin/users/:email/admin', A((c, r) => Admin.setAdmin(c, em(r), !!r.body.on)));
 app.delete('/api/admin/users/:email', A((c, r) => Admin.removeUser(c, em(r))));
+app.get('/api/admin/data', A((c) => Admin.dataRules(c)));
+app.post('/api/admin/data/retention', A((c, r) => Admin.setRetention(c, r.body?.days)));
+app.post('/api/admin/data/hold', A((c, r) => Admin.setHold(c, String(r.body?.email || '').toLowerCase(), !!r.body?.on)));
+app.post('/api/admin/data/digest', A((c, r) => Admin.setDigest(c, !!r.body?.on)));
+app.get('/api/admin/data/export', async (req, res, next) => {   // a whole mailbox as .mbox (streams; not JSON)
+  try {
+    const email = String(req.query.email || '').toLowerCase();
+    const ctx = await Admin.context(req.s.user, req.query.company);   // throws 403 for anyone who is not this company's admin
+    if (!ctx.b) return res.status(400).send('Choose a company first');
+    await Admin.exportMailbox(ctx, email, res);
+  } catch (e) { if (!res.headersSent) res.status(e.status || 502).send(e.message || 'Export failed'); else res.end(); }
+});
+app.get('/api/admin/quarantine', A((c) => Admin.quarantine(c)));
+app.post('/api/admin/quarantine/release', A((c, r) => Admin.releaseJunk(c, String(r.body?.email || '').toLowerCase(), r.body?.uid, (email, sender) => W.sortLearnFor(email, sender, 'primary'))));
 app.get('/api/admin/security', A((c) => Admin.security(c)));
 app.post('/api/admin/security/require2fa', A((c, r) => Admin.setRequire2fa(c, !!r.body?.on)));
 app.post('/api/admin/security/reset2fa', A((c, r) => Admin.reset2fa(c, String(r.body?.email || '').toLowerCase())));
@@ -637,5 +653,14 @@ app.get('/admin', (_req, res) => res.sendFile('admin.html', { root: 'public', he
 app.use(express.static('public', { maxAge: '1h', index: false }));
 for (const p of ['mail', 'calendar', 'files', 'recordings', 'people', 'settings', 'chat']) app.get(`/${p}`, (_req, res) => res.sendFile(`${p}.html`, { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 app.get(['/', '/home'], (_req, res) => res.sendFile('index.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
+// daily junk summary for company admins, around 07:00 local time (once a day; survives restarts through a stamp file)
+setInterval(async () => {
+  const now = new Date(), local = new Date(now.toLocaleString('en-US', { timeZone: env.TZ || 'Asia/Dubai' }));
+  if (local.getHours() !== 7) return;
+  const day = local.toISOString().slice(0, 10), stamp = `${env.DATA_DIR || '/data'}/digest-day`;
+  try { if ((await readFile(stamp, 'utf8')).trim() === day) return; } catch {}
+  await writeFile(stamp, day).catch(() => {});
+  Admin.junkDigest(APP_URL).catch((e) => console.warn('junk digest', e?.message || e));
+}, 10 * 60_000).unref();
 app.listen(Number(env.PORT || 3000), () => { console.log(`Workspace home on ${APP_URL}`); Billing.startLoop(); });
 Push.start(oidc);

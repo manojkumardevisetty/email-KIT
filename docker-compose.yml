@@ -228,6 +228,9 @@ services:
       STALWART_ADMIN_USER: "${STALWART_ADMIN_USER:-admin}"
       STALWART_ADMIN_PASSWORD: "${STALWART_ADMIN_PASSWORD}"
       IMPORT_MAIL_HOST: stalwart
+      SUMMARY_API_URL: "${SUMMARY_API_URL}"     # AI picks the tab when the rules are not sure (optional)
+      SUMMARY_API_KEY: "${SUMMARY_API_KEY}"
+      SUMMARY_MODEL: "${SUMMARY_MODEL}"
     volumes: [imports:/imports]         # each person's sorting choices (written by the portal) and progress
     depends_on: [stalwart]
     cpus: 0.5

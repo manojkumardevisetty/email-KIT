@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { resolveMx, resolveTxt, resolveCname, resolve4 } from 'node:dns/promises';
 import { writeFile, readFile, mkdir, appendFile } from 'node:fs/promises';
+import * as Ops from './mailops.js';
 import * as Brands from './brands.js';
 import { sanitize } from './richtext.js';
 import * as DNS from './dnssetup.js';
@@ -222,6 +223,66 @@ export async function signOutEverywhere(ctx, email) {
 }
 /** For the person's own Settings card. */
 export async function myOtp(email) { const u = await kcFind(email); return u ? { otp: await hasOtp(u.id).catch(() => false), required: (u.requiredActions || []).includes('CONFIGURE_TOTP') } : { otp: false, required: false }; }
+
+// ---------- data rules (retention, legal hold, export) and the Junk quarantine ----------
+const KEEP = [0, 365, 730, 1095, 1825, 2555];   // forever, 1, 2, 3, 5, 7 years
+export async function dataRules(ctx) {
+  const { b } = ctx, m = await metaLoad(b.slug), pol = await Ops.policy(), people = await users(ctx);
+  return { keepDays: m.data?.keepDays || 0, digest: m.data?.digest !== false, choices: KEEP,
+    people: people.filter((p) => !p.service).map((p) => ({ email: p.email, name: p.name, hold: (pol.hold || []).includes(p.email) })) };
+}
+export async function setRetention(ctx, days) {
+  const { b } = ctx; days = Number(days) || 0; if (!KEEP.includes(days)) throw bad('Pick one of the choices');
+  const m = await metaLoad(b.slug); m.data = { ...(m.data || {}), keepDays: days }; await metaSave(b.slug, m);
+  await Ops.setPolicy((p) => { p.retention = p.retention || {}; for (const d of b.domains) { if (days) p.retention[d] = days; else delete p.retention[d]; } });
+  await audit(b, ctx.who, days ? `set mail to be kept for ${Math.round(days / 365)} year(s): older mail is deleted daily (not for people on legal hold)` : 'set mail to be kept forever');
+  return { ok: true };
+}
+export async function setHold(ctx, email, on) {
+  const { b } = ctx; domainOf(b, email);
+  await Ops.setPolicy((p) => { const s = new Set(p.hold || []); on ? s.add(email) : s.delete(email); p.hold = [...s]; });
+  await audit(b, ctx.who, `${on ? 'placed' : 'released'} ${email} ${on ? 'on' : 'from'} legal hold`);
+  return { ok: true };
+}
+export async function setDigest(ctx, on) {
+  const { b } = ctx, m = await metaLoad(b.slug); m.data = { ...(m.data || {}), digest: !!on }; await metaSave(b.slug, m);
+  return { ok: true };
+}
+export async function exportMailbox(ctx, email, res) {
+  const { b } = ctx; domainOf(b, email);
+  await audit(b, ctx.who, `exported the mailbox of ${email}`);
+  await Ops.exportMbox(email, res);
+}
+export async function quarantine(ctx) {
+  const emails = (await users(ctx)).map((p) => p.email);
+  return { items: await Ops.junk(emails, 7) };
+}
+export async function releaseJunk(ctx, email, uid, learn) {
+  const { b } = ctx; domainOf(b, email);
+  const r = await Ops.release(email, Number(uid));
+  if (r.from) await learn(email, r.from).catch(() => {});
+  await audit(b, ctx.who, `released an email from ${r.from || 'unknown'} out of Junk for ${email}`);
+  return { ok: true };
+}
+/** Daily summary of what was caught as junk, to each company's admins (companies that kept it on). */
+export async function junkDigest(base) {
+  for (const b of await Brands.list()) {
+    try {
+      const m = await metaLoad(b.slug); if (m.data?.digest === false || !b.admins?.length) continue;
+      const items = await Ops.junk((await users({ b })).map((p) => p.email), 1); if (!items.length) continue;
+      const rows = items.slice(0, 40).map((x) => `- ${x.email}: ${x.name ? `${x.name} <${x.from}>` : x.from}: ${x.subject}`);
+      const link = `${base}/admin#quarantine`;
+      const text = [`Junk caught for ${b.name} in the last 24 hours: ${items.length} email${items.length === 1 ? '' : 's'}.`, '', ...rows, ...(items.length > 40 ? [`…and ${items.length - 40} more`] : []), '',
+        `Something that should not be there? Release it in one click: ${link}`, '', 'You get this because you are a company admin. Turn it off in Company admin → Data rules.', '', 'GlobalHostia Workspace'].join('\n');
+      const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      const html = `<div style="font:14px/1.55 -apple-system,Segoe UI,Arial,sans-serif;color:#171a26;max-width:640px"><p><b>${items.length} junk email${items.length === 1 ? '' : 's'}</b> caught for ${esc(b.name)} in the last 24 hours.</p>
+<table style="border-collapse:collapse;width:100%;font-size:13px">${items.slice(0, 40).map((x) => `<tr><td style="padding:6px 8px;border-bottom:1px solid #eee;color:#666">${esc(x.email.split('@')[0])}</td><td style="padding:6px 8px;border-bottom:1px solid #eee"><b>${esc(x.name || x.from)}</b><br><span style="color:#666">${esc(x.subject)}</span></td></tr>`).join('')}</table>
+<p><a href="${link}" style="display:inline-block;margin-top:12px;padding:10px 16px;border-radius:10px;background:#5b34d0;color:#fff;text-decoration:none;font-weight:600">Review and release</a></p>
+<p style="color:#888;font-size:12px">You get this because you are a company admin. Turn it off in Company admin → Data rules.</p></div>`;
+      for (const a of b.admins) await Ops.sendMail(a, `Junk summary for ${b.name}: ${items.length} caught`, text, html).catch((e) => console.warn('digest', e?.message || e));
+    } catch (e) { console.warn('digest', b.slug, e?.message || e); }
+  }
+}
 
 // ---------- helpers ----------
 const LOCAL = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/;
