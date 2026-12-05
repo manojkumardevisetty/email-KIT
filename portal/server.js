@@ -531,6 +531,10 @@ app.put('/api/w/files/upload', async (req, res) => {
   try { await W.upload(req.s.tokens.access_token, uid(req), req.query.path, Readable.toWeb(req), len); res.json({ ok: true }); }
   catch (e) { res.status(/507/.test(e.message) ? 507 : 502).json({ error: /507/.test(e.message) ? 'Your storage is full' : 'Upload failed. Try again.' }); }
 });
+app.get('/api/w/notes', W_((t, r) => W.notes(t, uid(r))));
+app.get('/api/w/notes/one', W_((t, r) => W.note(t, uid(r), r.query.path)));
+app.post('/api/w/notes', jsonBody, W_((t, r) => W.saveNote(t, uid(r), r.body)));
+app.post('/api/w/notes/delete', jsonBody, W_((t, r) => W.deleteNote(t, uid(r), r.body?.path)));
 app.post('/api/w/files/mkdir', jsonBody, W_((t, r) => W.mkdir(t, uid(r), r.body?.path)));
 app.post('/api/w/files/delete', jsonBody, W_((t, r) => W.del(t, uid(r), r.body?.path)));
 app.post('/api/w/files/rename', jsonBody, W_((t, r) => W.rename(t, uid(r), r.body?.from, r.body?.to)));

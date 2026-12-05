@@ -613,3 +613,41 @@ export async function sortLearnFor(email, sender, tab = 'primary') {
   email = String(email).toLowerCase(); sender = String(sender || '').toLowerCase().trim(); if (!EMAIL.test(sender)) return;
   const p = await sortLoad(email); p.senders = { ...(p.senders || {}), [sender]: tab }; await sortSave(email, p);
 }
+
+// ---------- notes: Markdown files in the person's Notes folder (the same folder the Nextcloud Notes app uses) ----------
+const NOTES = '/Notes';
+const noteTitle = (s) => clean(s, 120).replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+export async function notes(t, uid) {
+  await nc(t, davPath(uid, NOTES), { method: 'MKCOL' }).catch(() => {});
+  const { items } = await list(t, uid, NOTES).catch(() => ({ items: [] }));
+  const files = items.filter((f) => !f.dir && /\.(md|txt)$/i.test(f.name)).sort((a, b) => b.modified - a.modified).slice(0, 200);
+  const out = [];
+  for (let i = 0; i < files.length; i += 8) {               // previews, a few at a time
+    out.push(...await Promise.all(files.slice(i, i + 8).map(async (f) => {
+      let text = ''; if (i < 60) { try { const r = await download(t, uid, f.path); text = (await r.text()).slice(0, 600); } catch {} }
+      return { path: f.path, title: f.name.replace(/\.(md|txt)$/i, ''), text, modified: f.modified, favorite: !!f.favorite };
+    })));
+  }
+  return out;
+}
+export async function note(t, uid, p) {
+  if (!safePath(p).startsWith(NOTES + '/')) throw bad('Bad note');
+  const r = await download(t, uid, p); return { path: safePath(p), text: await r.text() };
+}
+/** Creates or saves a note; a new title renames the file. Returns the note's path. */
+export async function saveNote(t, uid, body) {
+  const title = noteTitle(body?.title) || 'Untitled note', text = String(body?.text ?? '').slice(0, 500_000);
+  let path = body?.path ? safePath(body.path) : '';
+  if (path && !path.startsWith(NOTES + '/')) throw bad('Bad note');
+  await nc(t, davPath(uid, NOTES), { method: 'MKCOL' }).catch(() => {});
+  const want = `${NOTES}/${title}.md`;
+  if (path && path !== want) { try { await rename(t, uid, path, want); path = want; } catch { /* name taken: keep the old file name */ } }
+  if (!path) {
+    path = want;
+    for (let n = 2; n < 50; n++) { const r = await nc(t, davPath(uid, path), { method: 'HEAD' }).catch(() => null); if (!r) break; path = `${NOTES}/${title} ${n}.md`; }
+  }
+  const buf = Buffer.from(text, 'utf8');
+  await upload(t, uid, path, buf, buf.length);
+  return { path, title: path.split('/').pop().replace(/\.(md|txt)$/i, ''), modified: Date.now() };
+}
+export async function deleteNote(t, uid, p) { if (!safePath(p).startsWith(NOTES + '/')) throw bad('Bad note'); return del(t, uid, p); }
