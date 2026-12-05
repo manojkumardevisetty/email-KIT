@@ -291,7 +291,7 @@ export async function junkDigest(base) {
 
 // ---------- company backups ----------
 const backupDeps = (ctx) => ({
-  users: () => users(ctx),
+  users: async () => (await users(ctx)).filter((p) => !p.group),   // people; shared addresses are listed in company.json
   ncUid,
   companyInfo: async () => {
     const { b } = ctx, m = await metaLoad(b.slug);
