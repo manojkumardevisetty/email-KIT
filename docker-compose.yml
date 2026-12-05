@@ -179,6 +179,11 @@ services:
       NEXTCLOUD_ADMIN_USER: "${NEXTCLOUD_ADMIN_USER}"           # to remove a deleted person's files account
       NEXTCLOUD_ADMIN_PASSWORD: "${NEXTCLOUD_ADMIN_PASSWORD}"
       NEXTCLOUD_DB_PASSWORD: "${NEXTCLOUD_DB_PASSWORD}"             # company backups read calendars and contacts
+      S3_ENDPOINT: "${S3_ENDPOINT}"                                # company backups with Files: Nextcloud keeps Files in this bucket (read only use)
+      S3_BUCKET_FILES: "${S3_BUCKET_FILES}"
+      S3_REGION: "${S3_REGION}"
+      S3_ACCESS_KEY: "${S3_ACCESS_KEY}"
+      S3_SECRET_KEY: "${S3_SECRET_KEY}"
       NOTIFY_SMTP_USER: "${TRANSCRIPT_SMTP_USER}"                    # "new sign-in" emails
       NOTIFY_SMTP_PASSWORD: "${TRANSCRIPT_SMTP_PASSWORD}"
       NOTIFY_FROM: "${TRANSCRIPT_FROM}"

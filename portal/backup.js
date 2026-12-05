@@ -12,7 +12,8 @@
  */
 import { createWriteStream, createReadStream } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash, createHmac } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { once } from 'node:events';
 
 const env = process.env;
@@ -26,7 +27,7 @@ const running = new Map();   // slug -> job (one at a time per company)
 const dir = (slug) => `${ROOT}/${slug}`;
 const safe = (s) => String(s || '').replace(/[^\w.@ -]+/g, '_').replace(/^\.+/, '').slice(0, 120) || 'item';
 async function jobs(slug) { try { return JSON.parse(await readFile(`${dir(slug)}/jobs.json`, 'utf8')); } catch { return []; } }
-async function saveJobs(slug, list) { await mkdir(dir(slug), { recursive: true }); await writeFile(`${dir(slug)}/jobs.tmp`, JSON.stringify(list)); await rename(`${dir(slug)}/jobs.tmp`, `${dir(slug)}/jobs.json`); }
+async function saveJobs(slug, list) { await mkdir(dir(slug), { recursive: true, mode: 0o700 }); await writeFile(`${dir(slug)}/jobs.tmp`, JSON.stringify(list)); await rename(`${dir(slug)}/jobs.tmp`, `${dir(slug)}/jobs.json`); }
 async function update(slug, id, patch) { const l = await jobs(slug); const j = l.find((x) => x.id === id); if (j) Object.assign(j, patch); await saveJobs(slug, l); return j; }
 
 export async function list(slug) {
@@ -49,12 +50,20 @@ async function imap(email) {
   await im.connect(); return im;
 }
 /** Writes each folder of the mailbox to tmp/<folder>.mbox and adds it to the zip; returns the message count. */
-async function addMail(zip, email, tmp) {
+const NOSELECT = (box) => [...(box.flags || [])].some((f) => /^\\(noselect|nonexistent)$/i.test(f));
+async function addMail(zip, email, tmp, shared = new Set()) {
   const im = await imap(email); let n = 0;
   try {
     for (const box of await im.list()) {
-      if (box.flags?.has('\\Noselect')) continue;
-      const f = `${tmp}/${randomBytes(6).toString('hex')}.mbox`, out = createWriteStream(f); let count = 0;
+      if (NOSELECT(box)) continue;
+      // a shared inbox shows under "Shared Folders/<address>/..." for each member: save it once, as mail/<address>/
+      const parts = box.path.split(box.delimiter || '/'); let owner = email, rel = parts;
+      if (box.namespace === 'shared' || /^shared folders$/i.test(parts[0])) {
+        owner = String(parts[1] || '').toLowerCase(); rel = parts.slice(2);
+        if (!owner.includes('@') || !rel.length || shared.has(`${owner}/${rel.join('/')}`)) continue;
+        shared.add(`${owner}/${rel.join('/')}`);
+      }
+      const f = `${tmp}/${randomBytes(6).toString('hex')}.mbox`, out = createWriteStream(f, { mode: 0o600 }); let count = 0;
       const lock = await im.getMailboxLock(box.path, { readOnly: true });
       try {
         if ((im.mailbox?.exists || 0) > 0) for await (const m of im.fetch('1:*', { source: true, envelope: true, internalDate: true, flags: true })) {
@@ -66,7 +75,7 @@ async function addMail(zip, email, tmp) {
         }
       } finally { lock.release(); }
       out.end(); await once(out, 'finish');
-      zip.file(f, { name: `mail/${email}/${box.path.split(box.delimiter || '/').map(safe).join('/')}.mbox` });
+      zip.file(f, { name: `mail/${owner}/${rel.map(safe).join('/')}.mbox` });
       n += count;
     }
   } finally { await im.logout().catch(() => {}); }
@@ -81,9 +90,9 @@ async function pg() {
 /** Calendars and address books straight from the workspace database (each object is stored as raw iCalendar / vCard). */
 async function addCalContacts(zip, db, uid, email) {
   let cal = 0, card = 0; const p = `principals/users/${uid}`;
-  const cals = (await db.query('SELECT id, uri, displayname FROM oc_calendars WHERE principaluri = $1', [p])).rows;
+  const cals = (await db.query('SELECT id, uri, displayname FROM oc_calendars WHERE principaluri = $1 AND deleted_at IS NULL', [p])).rows;
   for (const c of cals) {
-    const objs = (await db.query('SELECT calendardata FROM oc_calendarobjects WHERE calendarid = $1 AND calendartype = 0', [c.id])).rows.map((r) => String(r.calendardata));
+    const objs = (await db.query('SELECT calendardata FROM oc_calendarobjects WHERE calendarid = $1 AND calendartype = 0 AND deleted_at IS NULL', [c.id])).rows.map((r) => String(r.calendardata));
     if (!objs.length) continue;
     const tz = new Map(), items = [];
     for (const o of objs) {
@@ -101,10 +110,37 @@ async function addCalContacts(zip, db, uid, email) {
   }
   return { cal, card };
 }
-async function addFiles(zip, uid, email) {
+// Files: on disk (Nextcloud data folder) or, when Nextcloud keeps them in S3 object storage, read from the bucket
+// (each file is the object urn:oid:<fileid>; the names come from Nextcloud's file table)
+const S3 = { host: env.S3_ENDPOINT || '', bucket: env.S3_BUCKET_FILES || '', region: env.S3_REGION || 'us-east-1', key: env.S3_ACCESS_KEY || '', secret: env.S3_SECRET_KEY || '' };
+const enc = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+async function s3get(name) {   // signed GET (AWS Signature V4, path style), returns the body as a stream
+  const now = new Date(), amz = now.toISOString().replace(/[-:]|\.\d{3}/g, ''), day = amz.slice(0, 8);
+  const host = S3.host.replace(/^https?:\/\//, '').replace(/\/$/, ''), path = `/${S3.bucket}/${enc(name)}`;
+  const hdrs = `host:${host}\nx-amz-content-sha256:UNSIGNED-PAYLOAD\nx-amz-date:${amz}\n`, signed = 'host;x-amz-content-sha256;x-amz-date';
+  const scope = `${day}/${S3.region}/s3/aws4_request`;
+  const req = ['GET', path, '', hdrs, signed, 'UNSIGNED-PAYLOAD'].join('\n');
+  const sts = ['AWS4-HMAC-SHA256', amz, scope, createHash('sha256').update(req).digest('hex')].join('\n');
+  let k = `AWS4${S3.secret}`; for (const part of [day, S3.region, 's3', 'aws4_request']) k = createHmac('sha256', k).update(part).digest();
+  const sig = createHmac('sha256', k).update(sts).digest('hex');
+  const r = await fetch(`https://${host}${path}`, { headers: { 'x-amz-date': amz, 'x-amz-content-sha256': 'UNSIGNED-PAYLOAD',
+    Authorization: `AWS4-HMAC-SHA256 Credential=${S3.key}/${scope}, SignedHeaders=${signed}, Signature=${sig}` }, signal: AbortSignal.timeout(300000) });
+  if (!r.ok) throw new Error(`file store ${r.status}`);
+  return Readable.fromWeb(r.body);
+}
+const added = (zip, name) => new Promise((ok, no) => { const on = (e) => { if (e.name === name) { zip.off('entry', on); zip.off('error', er); ok(); } }; const er = (e) => { zip.off('entry', on); no(e); }; zip.on('entry', on); zip.once('error', er); });
+async function addFiles(zip, uid, email, db) {
   const base = `${NC_DATA}/${uid}/files`;
-  try { await stat(base); } catch { return false; }
-  zip.directory(base, `files/${email}`); return true;
+  try { await stat(base); zip.directory(base, `files/${email}`); return true; } catch {}
+  if (!db || !S3.bucket || !S3.key) return false;
+  const st = (await db.query('SELECT numeric_id FROM oc_storages WHERE id = $1', [`object::user:${uid}`])).rows[0]; if (!st) return true;   // no Files yet
+  const rows = (await db.query(`SELECT f.fileid, f.path FROM oc_filecache f JOIN oc_mimetypes m ON m.id = f.mimetype
+    WHERE f.storage = $1 AND f.path LIKE 'files/%' AND m.mimetype <> 'httpd/unix-directory' ORDER BY f.path`, [st.numeric_id])).rows;
+  for (const r of rows) {   // one at a time, so only one download is open
+    const name = `files/${email}/${String(r.path).slice(6).split('/').map(safe).join('/')}`;
+    const body = await s3get(`urn:oid:${r.fileid}`), wait = added(zip, name); zip.append(body, { name }); await wait;
+  }
+  return true;
 }
 
 const README = (b, when, withFiles) => `GlobalHostia Workspace backup of ${b.name} (${b.domains.join(', ')})
@@ -134,9 +170,10 @@ export async function start(ctx, { files = false } = {}, { users, companyInfo, n
   await saveJobs(b.slug, [job, ...(await jobs(b.slug))]);
   running.set(b.slug, job);
   (async () => {
-    const tmp = `${dir(b.slug)}/${id}.tmp`; await mkdir(tmp, { recursive: true });
+    const tmp = `${dir(b.slug)}/${id}.tmp`; await mkdir(tmp, { recursive: true, mode: 0o700 });
     const { default: archiver } = await import('archiver');
-    const out = createWriteStream(`${dir(b.slug)}/${id}.part`), zip = archiver('zip', { zip64: true, zlib: { level: 6 } });
+    const out = createWriteStream(`${dir(b.slug)}/${id}.part`, { mode: 0o600 }),   // the whole company's mail: owner only
+      zip = archiver('zip', { zip64: true, zlib: { level: 6 } });
     zip.pipe(out);
     let db = null;
     try {
@@ -149,11 +186,12 @@ export async function start(ctx, { files = false } = {}, { users, companyInfo, n
         return [q(f), q(l.join(' ')), q(p.email), q((p.aliases || []).join(' ')), p.admin ? 'yes' : 'no'].join(','); })].join('\r\n') + '\r\n', { name: 'users.csv' });
       try { db = await pg(); } catch (e) { job.notes.push(`Calendars and contacts left out: ${e.message}`); }
       if (!db) job.notes.push('Calendars and contacts left out (workspace database not reachable from the admin service).');
+      const sharedSaved = new Set();
       for (const p of people) {
-        try { job.mail += await addMail(zip, p.email, tmp); } catch (e) { job.notes.push(`${p.email}: mail not saved (${e.message})`); }
+        try { job.mail += await addMail(zip, p.email, tmp, sharedSaved); } catch (e) { job.notes.push(`${p.email}: mail not saved (${e.message})`); }
         const uid = await ncUid(p.email).catch(() => '');
         if (db && uid) { try { const r = await addCalContacts(zip, db, uid, p.email); job.events += r.cal; job.contacts += r.card; } catch (e) { job.notes.push(`${p.email}: calendars/contacts not saved (${e.message})`); } }
-        if (files && uid && !(await addFiles(zip, uid, p.email))) job.notes.push(`${p.email}: Files not reachable from the admin service`);
+        if (files && uid && !(await addFiles(zip, uid, p.email, db).catch((e) => { job.notes.push(`${p.email}: Files not saved (${e.message})`); return true; }))) job.notes.push(`${p.email}: Files not reachable from the admin service`);
         job.done++; await update(b.slug, id, { done: job.done, mail: job.mail, events: job.events, contacts: job.contacts, notes: job.notes });
       }
       await zip.finalize(); await once(out, 'close');
@@ -193,20 +231,22 @@ export async function restoreMail(ctx, id, { users }) {
       const have = new Set(); const lock = await im.getMailboxLock(folder);
       try { if ((im.mailbox?.exists || 0) > 0) for await (const x of im.fetch('1:*', { envelope: true })) if (x.envelope?.messageId) have.add(x.envelope.messageId); } finally { lock.release(); }
       let buf = '';
-      const flush = async (msg) => {
+      const flush = async (raw) => {   // raw = one mbox entry: the "From <sender> <date>" line, then the message
+        const date = new Date((/^From \S+ ([^\n]+)\n/.exec(raw) || [])[1] || ''), msg = raw.replace(/^From [^\n]*\n/, '');
         if (!msg.trim()) return;
         const head = msg.slice(0, msg.indexOf('\n\n') + 1 || 4000);
         const mid = (/^message-id:\s*(<[^>]+>)/im.exec(head) || [])[1];
         if (mid && have.has(mid)) { result.skipped++; return; }
         const flags = ((/^X-GH-Flags: ([^\n]*)\n/m.exec(head) || [])[1] || '').split(' ').filter(Boolean).map((x) => `\\${x}`);
         const body = msg.replace(/^X-GH-Flags: [^\n]*\n/m, '').replace(/^>(>*From )/gm, '$1').replace(/\n/g, '\r\n');
-        await im.append(folder, Buffer.from(body, 'latin1'), flags); result.added++; if (mid) have.add(mid);
+        await im.append(folder, Buffer.from(body, 'latin1'), flags, isNaN(date) ? undefined : date);   // keeps the original received date
+        result.added++; if (mid) have.add(mid);
       };
       for await (const chunk of await open(e)) {
         buf += chunk.toString('latin1');
-        let i; while ((i = buf.indexOf('\n\nFrom ', 1)) !== -1) { const msg = buf.slice(0, i + 1); buf = buf.slice(i + 2); await flush(msg.replace(/^From [^\n]*\n/, '')); }
+        let i; while ((i = buf.indexOf('\n\nFrom ', 1)) !== -1) { const msg = buf.slice(0, i + 1); buf = buf.slice(i + 2); await flush(msg); }
       }
-      await flush(buf.replace(/^From [^\n]*\n/, ''));
+      await flush(buf);
     } finally { await im.logout().catch(() => {}); }
   }
   zf.close();

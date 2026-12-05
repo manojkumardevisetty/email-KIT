@@ -27,7 +27,7 @@ export async function exportMbox(email, res) {
   try {
     res.set({ 'Content-Type': 'application/mbox', 'Content-Disposition': `attachment; filename="${email.replace(/[^a-z0-9@._-]/gi, '_')}-${new Date().toISOString().slice(0, 10)}.mbox"`, 'Cache-Control': 'no-store' });
     for (const box of await im.list()) {
-      if (box.flags?.has('\\Noselect')) continue;
+      if ([...(box.flags || [])].some((f) => /^\\(noselect|nonexistent)$/i.test(f)) || box.namespace === 'shared' || /^shared folders(\/|$)/i.test(box.path)) continue;   // shared inboxes are not part of the person's own mailbox
       const lock = await im.getMailboxLock(box.path, { readOnly: true });
       try {
         for await (const m of im.fetch('1:*', { source: true, envelope: true, internalDate: true }, { uid: false })) {
