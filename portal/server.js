@@ -3,7 +3,7 @@
 // Data is read live from the workspace app with the user's own token; nothing is stored here except the login session (memory).
 import express from 'express';
 import { Issuer, generators } from 'openid-client';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual, createHash, createCipheriv, createDecipheriv } from 'node:crypto';
 import * as NC from './nextcloud.js';
 import * as Brands from './brands.js';
 import * as Admin from './admin.js';
@@ -20,7 +20,7 @@ import * as RecShare from './recshare.js';
 import * as Prefs from './prefs.js';
 import * as Importer from './importer.js';
 import { createReadStream, statSync, readFileSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, rename } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 
 const env = process.env;
@@ -59,6 +59,27 @@ async function oidc() {
 
 // ---------- sessions (signed cookie -> in-memory record) ----------
 const sessions = new Map(), pending = new Map();
+// web sign-ins survive a restart or deploy: kept sealed (AES-256-GCM, key from the session secret) in /data/sessions.bin
+const SESS_FILE = `${env.DATA_DIR || '/data'}/sessions.bin`;
+const sessKey = () => createHash('sha256').update(`sessions:${SECRET}`).digest();
+let sessDirty = false;
+function sessSave() { sessDirty = true; }
+setInterval(async () => {
+  if (!sessDirty) return; sessDirty = false;
+  try {
+    const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', sessKey(), iv);
+    const body = Buffer.concat([c.update(JSON.stringify([...sessions])), c.final()]);
+    await writeFile(`${SESS_FILE}.tmp`, Buffer.concat([iv, c.getAuthTag(), body]), { mode: 0o600 }); await rename(`${SESS_FILE}.tmp`, SESS_FILE);
+  } catch (e) { console.warn('sessions save', e?.message || e); }
+}, 5000).unref();
+try {
+  const buf = readFileSync(SESS_FILE), d = createDecipheriv('aes-256-gcm', sessKey(), buf.subarray(0, 12)); d.setAuthTag(buf.subarray(12, 28));
+  for (const [k, v] of JSON.parse(Buffer.concat([d.update(buf.subarray(28)), d.final()]).toString())) if (v.until > Date.now()) sessions.set(k, v);
+  console.log(`sessions: ${sessions.size} web sign-ins kept from before the restart`);
+} catch { /* first start, or the secret changed: everyone signs in again */ }
+const _set = sessions.set.bind(sessions), _del = sessions.delete.bind(sessions);
+sessions.set = (k, v) => { sessSave(); return _set(k, v); };
+sessions.delete = (k) => { sessSave(); return _del(k); };
 const sign = (v) => `${v}.${createHmac('sha256', SECRET).update(v).digest('base64url')}`;
 const unsign = (s) => {
   const i = String(s || '').lastIndexOf('.'); if (i < 1) return null;
@@ -70,6 +91,7 @@ const setCookie = (res, name, val, maxAge) => res.append('Set-Cookie', `${name}=
 setInterval(() => {
   const now = Date.now();
   for (const [k, s] of sessions) if (s.until < now) sessions.delete(k);
+  sessSave();   // tokens refreshed in place since the last save
   for (const [k, p] of pending) if (p.at < now - 600_000) pending.delete(k);
 }, 60_000).unref();
 
