@@ -58,6 +58,7 @@
   let cached = null; try { cached = JSON.parse(localStorage.getItem('gh-frame') || 'null'); } catch {}
   if (cached) { applyBrand(cached.brand); showApps(cached.apps || []); if (cached.first) $('greet').textContent = `${hello}, ${cached.first}`; }
   else { showApps(null); $('brandName').style.visibility = 'hidden'; $('greet').textContent = hello; }
+  document.documentElement.classList.remove('gh-pending');   // index.html starts with the plan apps and name hidden (no paint before this script)
 
   function links(l) {
     L = l;

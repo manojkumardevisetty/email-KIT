@@ -150,3 +150,8 @@ li.skel{list-style:none;margin:0}
 /* free trial / overdue line under the top bar */
 .trialbar{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:8px 16px;font-size:13px;background:var(--soft,#efeafd);color:var(--soft-ink,#4527a8);border-bottom:1px solid var(--line,#ebe9f2)}
 .trialbar a{font-weight:700;color:inherit;text-decoration:underline}
+
+/* Home before app.js has applied the company's plan and look: the browser may paint the static page first */
+.gh-pending .rail a[href="/chat"], .gh-pending .rail a[data-link="meet"], .gh-pending .rail a[data-link="files"],
+.gh-pending .rail a[href="/recordings"], .gh-pending .hello a[data-link="meet"] { display: none; }
+.gh-pending #brandName { visibility: hidden; }
