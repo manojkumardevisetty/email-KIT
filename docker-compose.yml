@@ -213,7 +213,9 @@ services:
     image: ${CLAMAV_IMAGE:-clamav/clamav:1.4.7}
     environment:
       CLAMAV_NO_MILTERD: "false"
-    volumes: [clamav:/var/lib/clamav]   # virus definitions, refreshed by freshclam every 2 hours
+    volumes:
+      - clamav:/var/lib/clamav          # virus definitions, refreshed by freshclam every 2 hours
+      - ./clamav/clamav-milter.conf:/etc/clamav/clamav-milter.conf:ro   # reject infected mail, accept if clamd fails
     mem_limit: 1536m
 
   sorter:                               # Gmail-style inbox tabs: moves offers to Promotions, social mail to Social, receipts/codes/alerts to Updates
