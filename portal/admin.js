@@ -1,7 +1,7 @@
 // Company admin: each company's own admin manages its users, mailboxes, shared addresses, look, web address and DNS,
 // always inside its own domains and plan. GlobalHostia staff (PORTAL_SUPER_ADMINS) manage companies and plans.
 // Talks to: sign-in (Keycloak admin API, service account), mail server (Stalwart management API), DNS.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHmac } from 'node:crypto';
 import { resolveMx, resolveTxt, resolveCname, resolve4 } from 'node:dns/promises';
 import { writeFile, readFile, mkdir, appendFile } from 'node:fs/promises';
 import * as Ops from './mailops.js';
@@ -591,10 +591,40 @@ export { Http };
 
 // ---------- free trial and billing pauses (called by globalhostia.com / billing.js, never by a browser) ----------
 // A new company on a 14-day trial: the company, its plan and its first admin (who gets a temporary password).
+// ---------- Who owns a domain ----------
+// A trial can be started for any domain, so a claim only counts once it is proven at the domain's DNS: its MX points to
+// our mail server, or its TXT holds the claimant's own code. An unproven claim is taken over by the next person who
+// proves the domain (they add their code as TXT); a proven one is never touched.
+export const claimCode = (domain, contact) => `globalhostia-verify=${createHmac('sha256', String(env.WORKSPACE_LINK_SECRET || 'globalhostia'))
+  .update(`${String(domain).toLowerCase()}|${String(contact || '').toLowerCase()}`).digest('hex').slice(0, 24)}`;
+const mxOurs = async (d) => (await resolveMx(d).catch(() => [])).some((r) => String(r.exchange).toLowerCase().replace(/\.$/, '') === DNS.MAIL_HOST());
+async function proven(b, d) {
+  if (b.verified) return true;
+  const ok = (await mxOurs(d)) || (!!b.claim && (await txt(d)).includes(b.claim));
+  if (ok) { b.verified = Date.now(); await Brands.save(b).catch(() => {}); }
+  return ok;
+}
+/** free | yours (your TXT is in place: you may take over an unproven claim) | taken (proven by its company) | unverified */
+export async function claimState(domainIn, contactIn) {
+  const domain = clean(domainIn, 253).toLowerCase(), contact = clean(contactIn, 254).toLowerCase();
+  if (!Brands.DOMAIN.test(domain)) throw bad('Enter the company domain');
+  const b = await Brands.byDomain(domain), code = claimCode(domain, contact);
+  if (!b) return { state: 'free', txt: code };
+  if (b.claimBy && b.claimBy === contact) return { state: 'taken', mine: true, txt: code };
+  if (await proven(b, domain)) return { state: 'taken', txt: code };
+  return { state: (await txt(domain)).includes(code) ? 'yours' : 'unverified', txt: code };
+}
 export async function provisionTrial(body) {
-  const domain = clean(body.domain, 253).toLowerCase(), name = clean(body.name, 60) || domain;
+  const domain = clean(body.domain, 253).toLowerCase(), name = clean(body.name, 60) || domain, contact = clean(body.contact, 254).toLowerCase();
   if (!Brands.DOMAIN.test(domain)) throw bad('Enter the company email domain');
-  if (await Brands.byDomain(domain)) throw new Http(409, 'That domain already has a GlobalHostia Workspace', 'exists');
+  const c = await claimState(domain, contact);
+  if (c.state === 'taken') throw new Http(409, 'That domain already has a GlobalHostia Workspace', 'exists');
+  if (c.state === 'unverified') throw new Http(409, `Add this TXT record to ${domain} to prove it is yours: ${c.txt}`, 'verify_domain');
+  if (c.state === 'yours') {                            // they proved the domain: the unproven claim is removed
+    const old = await Brands.byDomain(domain);
+    await deleteCompany({ isSuper: true, who: 'globalhostia-claim' }, old.slug, old.slug);
+    console.log('claim takeover', domain, 'from', old.slug, 'by', contact);
+  }
   let slug = (clean(body.slug, 41) || name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || domain.split('.')[0];
   if (!Brands.SLUG.test(slug)) slug = `co-${randomBytes(3).toString('hex')}`;
   while (await Brands.get(slug)) slug = `${slug.slice(0, 33)}-${randomBytes(2).toString('hex')}`;
@@ -602,6 +632,7 @@ export async function provisionTrial(body) {
   const sys = { isSuper: true, who: 'globalhostia-trial', b: null };
   const b = await saveCompany(sys, { name, slug, domain, plan: { tier, mailboxes: seats } });
   b.billing = { state: 'trial', trialEnds: String(body.trialEnds || ''), since: Date.now() };
+  b.claimBy = contact; b.claim = claimCode(domain, contact); if (c.state === 'yours') b.verified = Date.now();
   await Brands.save(b);
   const made = await createUser({ b, who: 'globalhostia-trial', isSuper: true }, { first: body.first, last: body.last, local: body.local || 'admin', domain });
   b.admins = [made.email]; await Brands.save(b);

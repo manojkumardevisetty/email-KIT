@@ -249,6 +249,10 @@ app.post('/api/link/provision', ...linkApi, async (req, res) => {
   try { res.json(await Admin.provisionTrial(req.body || {})); }
   catch (e) { if (!e.status) console.error('provision', e); res.status(e.status || 500).json({ error: e.status ? e.message : 'The workspace could not be created.', code: e.code || 'error' }); }
 });
+app.post('/api/link/claim', ...linkApi, async (req, res) => {
+  try { res.json(await Admin.claimState(req.body?.domain, req.body?.contact)); }
+  catch (e) { res.status(e.status || 500).json({ error: e.message, code: e.code || 'error' }); }
+});
 app.post('/api/link/forget', ...linkApi, async (req, res) => { await Link.dropLink(String(req.body?.email || '')); res.json({ ok: true }); });
 
 app.get('/auth/logout', async (req, res) => {
