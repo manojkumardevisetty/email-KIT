@@ -621,7 +621,7 @@ export { Http };
 // proves the domain (they add their code as TXT); a proven one is never touched.
 export const claimCode = (domain, contact) => `globalhostia-verify=${createHmac('sha256', String(env.WORKSPACE_LINK_SECRET || 'globalhostia'))
   .update(`${String(domain).toLowerCase()}|${String(contact || '').toLowerCase()}`).digest('hex').slice(0, 24)}`;
-const mxOurs = async (d) => (await resolveMx(d).catch(() => [])).some((r) => String(r.exchange).toLowerCase().replace(/\.$/, '') === DNS.MAIL_HOST());
+const mxOurs = async (d) => (await DNS.liveMx(d)).some((r) => String(r.exchange).toLowerCase().replace(/\.$/, '') === DNS.MAIL_HOST());
 async function proven(b, d) {
   if (b.verified) return true;
   const ok = (await mxOurs(d)) || (!!b.claim && (await txt(d)).includes(b.claim));

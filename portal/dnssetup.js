@@ -2,7 +2,7 @@
 // registered elsewhere (GoDaddy, Cloudflare, Namecheap, …) without losing mail: the exact records, a live check of
 // each one, who hosts the DNS today (with steps and a direct link for that provider), who handles their email today,
 // and a safe switch-over plan. Pure helpers are exported for tests.
-import { resolveMx, resolveNs, resolveTxt, resolveCname, resolveSrv, resolve4, resolve6 } from 'node:dns/promises';
+import { Resolver, resolveMx, resolveNs, resolveTxt, resolveCname, resolveSrv, resolve4, resolve6 } from 'node:dns/promises';
 
 const env = process.env;
 const BASE = env.BASE_DOMAIN || 'globalhostia.com';
@@ -90,9 +90,32 @@ export function spfAllows(spf, { mailHost, mxOurs, ips = [], base = BASE }) {
 }
 
 /** Check each record against live DNS. */
+// Ask the domain's own name servers: a record just changed shows at once, not after resolver caches expire (up to the
+// old TTL, often an hour). Falls back to the normal resolver when they cannot be reached.
+const PUB = { resolveMx, resolveTxt, resolveCname, resolveSrv };
+async function authResolver(ns) {
+  try {
+    const ips = (await Promise.all(ns.slice(0, 3).map((n) => resolve4(n).catch(() => [])))).flat().slice(0, 4);
+    if (!ips.length) return null;
+    const r = new Resolver({ timeout: 2500, tries: 1 }); r.setServers(ips);
+    return r;
+  } catch { return null; }
+}
+/** The domain's MX records as its own name servers answer now. */
+export async function liveMx(domain) {
+  const A = await authResolver((await zoneOf(domain)).ns);
+  if (A) try { return await A.resolveMx(domain); } catch {}
+  return resolveMx(domain).catch(() => []);
+}
 export async function checkDomain(domain, dkim) {
   const mailHost = MAIL_HOST();
-  const [{ zone, ns }, mx, rootTxt, ip4, ip6] = await Promise.all([zoneOf(domain), resolveMx(domain).catch(() => []), txt(domain),
+  const { zone, ns } = await zoneOf(domain);
+  const A = await authResolver(ns);
+  const q = async (fn, name) => { if (A) { try { return await A[fn](name); } catch (e) { if (e.code === 'ENODATA' || e.code === 'ENOTFOUND') return []; } }
+    return PUB[fn](name).catch(() => []); };
+  const txt = async (n) => (await q('resolveTxt', n)).map((r) => r.join(''));
+  const resolveCname = (n) => q('resolveCname', n), resolveSrv = (n) => q('resolveSrv', n);
+  const [mx, rootTxt, ip4, ip6] = await Promise.all([q('resolveMx', domain), txt(domain),
     resolve4(mailHost).catch(() => []), resolve6(mailHost).catch(() => [])]);
   const recs = recordsFor(domain, dkim, mailHost, zone);
   const mxOurs = mx.some((m) => norm(m.exchange) === mailHost);
