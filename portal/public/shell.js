@@ -109,17 +109,28 @@
   const shell = el('div', 'shell', rail); page.before(top); page.before(shell); shell.append(page);
   document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable) { e.preventDefault(); q.focus(); } });
 
-  function mix(hex, to, t) { const n = (h) => parseInt(h, 16); const c = [1, 3, 5].map((i) => n(hex.slice(i, i + 2))), d = [1, 3, 5].map((i) => n(to.slice(i, i + 2)));
-    return '#' + c.map((v, i) => Math.round(v + (d[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
-  const ready = api('/api/me').then((me) => {
-    const b = me.brand;
+  // The company's look and plan apps from the last visit, applied before /api/me answers: no flash of the GlobalHostia
+  // name or of apps the plan does not include. A first visit hides the plan-dependent apps until the answer arrives.
+  const PLAN_APPS = ['chat', 'meet', 'files', 'rec'];
+  let cached = null; try { cached = JSON.parse(localStorage.getItem('gh-frame') || 'null'); } catch {}
+  const look = (b) => {
     if (b?.name) { bname.replaceChildren(`${b.name} `, el('span', 'dim', 'Workspace')); document.title = document.title.replace(/GlobalHostia Workspace/, `${b.name} Workspace`); }
     if (b?.logo) { logo.src = b.logo; mark.classList.add('has-logo'); }
     if (/^#[0-9a-f]{6}$/i.test(b?.color || '')) { const r = document.documentElement.style;
       r.setProperty('--violet', b.color); r.setProperty('--violet-2', mix(b.color, '#ffffff', .25)); r.setProperty('--soft', mix(b.color, '#ffffff', .9)); r.setProperty('--soft-ink', mix(b.color, '#000000', .15)); }
+  };
+  const showApps = (allowed) => { for (const [k, a] of Object.entries(railLinks)) if (PLAN_APPS.includes(k) || k === 'home' || k === 'mail' || k === 'cal' || k === 'people') a.hidden = !!(allowed?.length && !allowed.includes(k)); };
+  if (cached) { look(cached.brand); showApps(cached.apps); }
+  else { bname.style.visibility = 'hidden'; for (const k of PLAN_APPS) if (railLinks[k] && k !== app) railLinks[k].hidden = true; }
+  function mix(hex, to, t) { const n = (h) => parseInt(h, 16); const c = [1, 3, 5].map((i) => n(hex.slice(i, i + 2))), d = [1, 3, 5].map((i) => n(to.slice(i, i + 2)));
+    return '#' + c.map((v, i) => Math.round(v + (d[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+  const ready = api('/api/me').then((me) => {
+    const b = me.brand;
+    look(b); bname.style.visibility = '';
     rail.querySelectorAll('a[data-key]').forEach((a) => { const k = a.dataset.key; if (!k.startsWith('/') && me.links[k]) a.href = me.links[k]; });
     const allowed = me.plan?.apps || [];
-    for (const [k, a] of Object.entries(railLinks)) if (allowed.length && !allowed.includes(k)) a.remove();
+    showApps(allowed);
+    try { localStorage.setItem('gh-frame', JSON.stringify({ brand: b ? { name: b.name, logo: b.logo, color: b.color } : null, apps: allowed, first: me.user.first || String(me.user.name || '').split(' ')[0] })); } catch {}
     if (allowed.length && app && !allowed.includes(app) && app !== 'settings') {
       page.replaceChildren(el('div', 'panel col', el('div', 'empty-big', el('div', null, ico('lock'), el('b', null, 'Not in your plan yet'),
         el('div', null, `Your company is on the ${me.plan.name} plan. Ask your company admin to upgrade to get ${({ chat: 'Chat', files: 'Files', rec: 'Recordings', meet: 'Meet' })[app] || 'this'}.`)))));

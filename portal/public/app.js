@@ -50,6 +50,15 @@
     }
   }
 
+  // the company's look, plan apps and first name from the last visit: shown at once, so nothing flashes and changes
+  const KEY = { '/mail': 'mail', '/chat': 'chat', meet: 'meet', '/calendar': 'cal', '/files': 'files', '/recordings': 'rec', '/people': 'people' };
+  const keyOf = (a) => KEY[a.getAttribute('href')] || (a.dataset.link === 'meet' ? 'meet' : a.dataset.link === 'files' ? 'files' : a.dataset.link === 'mail' ? 'mail' : a.dataset.link === 'calendar' ? 'cal' : null);
+  const showApps = (apps) => document.querySelectorAll('.rail a, .hello a').forEach((a) => { const k = keyOf(a);
+    if (k) a.hidden = apps ? !!(apps.length && !apps.includes(k)) : ['chat', 'meet', 'files', 'rec'].includes(k); });
+  let cached = null; try { cached = JSON.parse(localStorage.getItem('gh-frame') || 'null'); } catch {}
+  if (cached) { applyBrand(cached.brand); showApps(cached.apps || []); if (cached.first) $('greet').textContent = `${hello}, ${cached.first}`; }
+  else { showApps(null); $('brandName').style.visibility = 'hidden'; $('greet').textContent = hello; }
+
   function links(l) {
     L = l;
     document.querySelectorAll('[data-link]').forEach((a) => { if (l[a.dataset.link]) a.href = l[a.dataset.link]; });
@@ -138,10 +147,9 @@
       if (r.status === 401) { location.href = '/auth/login'; return; }
       d = await r.json();
     } catch { return toast('Could not refresh. Check your connection.'); }
-    links(d.links); applyBrand(d.brand);
-    const KEY = { '/mail': 'mail', '/chat': 'chat', meet: 'meet', '/calendar': 'cal', '/files': 'files', '/recordings': 'rec', '/people': 'people' };
-    if (d.plan?.apps) document.querySelectorAll('.rail a, .hello a').forEach((a) => { const k = KEY[a.getAttribute('href')] || (a.dataset.link === 'meet' ? 'meet' : a.dataset.link === 'files' ? 'files' : null);
-      if (k && !d.plan.apps.includes(k)) a.remove(); });
+    links(d.links); applyBrand(d.brand); $('brandName').style.visibility = '';
+    showApps(d.plan?.apps || []);
+    try { localStorage.setItem('gh-frame', JSON.stringify({ brand: d.brand ? { name: d.brand.name, logo: d.brand.logo, color: d.brand.color } : null, apps: d.plan?.apps || [], first: d.user.first || d.user.name })); } catch {}
     $('lnkAdmin').hidden = !(d.user.role === 'admin' || d.user.role === 'super');
     trialBar(d.billing, d.user.role !== 'user');
     $('greet').textContent = `${hello}, ${d.user.first || d.user.name}`;
