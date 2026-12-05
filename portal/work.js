@@ -471,7 +471,7 @@ const ocs = async (t, path, opt) => (await j(await nc(t, `${TALK}${path}${path.i
 const tok = (x) => { if (!/^[a-z0-9]{4,32}$/i.test(String(x))) throw bad('Bad conversation'); return x; };
 const msgText = (m) => String(m.message || '').replace(/\{([\w-]+)\}/g, (_, k) => { const p = m.messageParameters?.[k]; return p ? (p.type === 'user' ? '@' : '') + (p.name || '') : ''; });
 const msgView = (m) => ({ id: m.id, who: m.actorDisplayName || m.actorId, whoId: m.actorId, text: msgText(m), at: (m.timestamp || 0) * 1000, system: !!m.systemMessage,
-  kind: m.systemMessage || '', file: m.messageParameters?.file ? { name: m.messageParameters.file.name, path: m.messageParameters.file.path } : null,
+  kind: m.systemMessage || '', file: m.messageParameters?.file ? { name: m.messageParameters.file.name, path: m.messageParameters.file.path, mime: m.messageParameters.file.mimetype || '', size: Number(m.messageParameters.file.size) || 0 } : null,
   reactions: m.reactions && !Array.isArray(m.reactions) ? m.reactions : {}, mine: Array.isArray(m.reactionsSelf) ? m.reactionsSelf : [],
   // a reply shows the message it answers; a reaction's system message carries the updated message as its parent
   parent: m.parent && !m.parent.deleted ? (m.systemMessage ? msgView(m.parent) : { id: m.parent.id, who: m.parent.actorDisplayName || m.parent.actorId, text: msgText(m.parent).slice(0, 200) }) : null });
@@ -494,6 +494,15 @@ export async function post(t, token, text, replyTo) {
   tok(token); text = clean(text, 32000).trim(); if (!text) throw bad('Write a message');
   const body = { message: text }; if (Number(replyTo) > 0) body.replyTo = Number(replyTo);
   return msgView((await ocs(t, `/v1/chat/${token}`, json('POST', body))) || { message: text });
+}
+/** Posts a file from the person's Files into a conversation (a Talk room share); it shows in the chat as an attachment. */
+export async function chatFile(t, token, path, caption) {
+  tok(token);
+  const p = new URLSearchParams({ path: safePath(path), shareType: '10', shareWith: token });
+  const cap = clean(caption || '', 2000).trim(); if (cap) p.set('talkMetaData', JSON.stringify({ caption: cap }));
+  await nc(t, `${OCS}?format=json`, { method: 'POST', body: p.toString(), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+    .catch((e) => { throw bad(/403|404/.test(e.message) ? 'That file could not be shared in this chat' : e.message); });
+  return { ok: true };
 }
 /** Adds or removes one emoji reaction on a message; returns the message's reactions afterwards. */
 export async function react(t, token, id, emoji, on) {
