@@ -170,7 +170,7 @@
     const known = ppl.contacts.some((c) => (c.emails || []).map((x) => x.toLowerCase()).includes(email));
     const name = norm(m.from?.name);
     const twin = name.length > 3 && ppl.company.find((c) => norm(c.name) === name);
-    const lookalike = (() => { const a = dom.split('.')[0], b = mine.split('.')[0]; if (a === b) return true; if (Math.abs(a.length - b.length) > 2) return false;
+    const lookalike = (() => { const a = dom.split('.')[0], b = mine.split('.')[0]; if (a === b) return true; if (b.length < 5 || Math.abs(a.length - b.length) > 2) return false;
       let d = 0; for (let i = 0, j = 0; i < a.length || j < b.length; i++, j++) { if (a[i] !== b[j]) { d++; if (a[i + 1] === b[j]) j--; else if (a[i] === b[j + 1]) i--; } } return d > 0 && d <= 2; })();
     const box = (cls, title, text) => el('div', 'sbanner ' + cls, ico('shield'), el('div', null, el('b', null, title), ' ', text));
     if (twin) return box('sbanner--bad', 'Careful: this is not your colleague.', `It uses the name ${m.from.name} but comes from ${email}, outside your company. Do not pay, share codes or open files until you confirm with ${twin.name} another way.`);
