@@ -471,7 +471,10 @@ const ocs = async (t, path, opt) => (await j(await nc(t, `${TALK}${path}${path.i
 const tok = (x) => { if (!/^[a-z0-9]{4,32}$/i.test(String(x))) throw bad('Bad conversation'); return x; };
 const msgText = (m) => String(m.message || '').replace(/\{([\w-]+)\}/g, (_, k) => { const p = m.messageParameters?.[k]; return p ? (p.type === 'user' ? '@' : '') + (p.name || '') : ''; });
 const msgView = (m) => ({ id: m.id, who: m.actorDisplayName || m.actorId, whoId: m.actorId, text: msgText(m), at: (m.timestamp || 0) * 1000, system: !!m.systemMessage,
-  file: m.messageParameters?.file ? { name: m.messageParameters.file.name, path: m.messageParameters.file.path } : null });
+  kind: m.systemMessage || '', file: m.messageParameters?.file ? { name: m.messageParameters.file.name, path: m.messageParameters.file.path } : null,
+  reactions: m.reactions && !Array.isArray(m.reactions) ? m.reactions : {}, mine: Array.isArray(m.reactionsSelf) ? m.reactionsSelf : [],
+  // a reply shows the message it answers; a reaction's system message carries the updated message as its parent
+  parent: m.parent && !m.parent.deleted ? (m.systemMessage ? msgView(m.parent) : { id: m.parent.id, who: m.parent.actorDisplayName || m.parent.actorId, text: msgText(m.parent).slice(0, 200) }) : null });
 export async function rooms(t) {
   const d = (await ocs(t, '/v4/room')) || [];
   return d.filter((r) => r.type !== 4 && r.type !== 6).map((r) => ({ token: r.token, name: r.displayName || r.name, type: r.type === 1 ? 'person' : 'group', other: r.type === 1 ? r.name : '',
@@ -487,9 +490,18 @@ export async function chat(t, token, after) {
   const d = (await ocs(t, `/v1/chat/${token}?lookIntoFuture=0&limit=80&setReadMarker=1`)) || [];
   return d.map(msgView).reverse();
 }
-export async function post(t, token, text) {
+export async function post(t, token, text, replyTo) {
   tok(token); text = clean(text, 32000).trim(); if (!text) throw bad('Write a message');
-  return msgView((await ocs(t, `/v1/chat/${token}`, json('POST', { message: text }))) || { message: text });
+  const body = { message: text }; if (Number(replyTo) > 0) body.replyTo = Number(replyTo);
+  return msgView((await ocs(t, `/v1/chat/${token}`, json('POST', body))) || { message: text });
+}
+/** Adds or removes one emoji reaction on a message; returns the message's reactions afterwards. */
+export async function react(t, token, id, emoji, on) {
+  tok(token); id = Number(id); emoji = String(emoji || '').trim();
+  if (!(id > 0) || !emoji || emoji.length > 16) throw bad('Bad reaction');
+  const d = await ocs(t, `/v1/reaction/${token}/${id}`, json(on === false ? 'DELETE' : 'POST', { reaction: emoji }));
+  const reactions = {}; for (const [k, v] of Object.entries(d || {})) reactions[k] = Array.isArray(v) ? v.length : Number(v) || 0;
+  return { reactions };
 }
 export async function openRoom(t, body) {
   const ids = [...new Set((body.users || []).map((u) => clean(u, 200)).filter(Boolean))].slice(0, 50);

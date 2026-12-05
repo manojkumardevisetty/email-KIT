@@ -540,7 +540,8 @@ app.post('/api/w/files/unshare', jsonBody, W_((t, r) => W.unshare(t, r.body?.id)
 // chat
 app.get('/api/w/chat', W_((t) => W.rooms(t)));
 app.get('/api/w/chat/:token', W_((t, r) => W.chat(t, r.params.token, r.query.after)));
-app.post('/api/w/chat/:token', jsonBody, W_((t, r) => W.post(t, r.params.token, r.body?.text)));
+app.post('/api/w/chat/:token', jsonBody, W_((t, r) => W.post(t, r.params.token, r.body?.text, r.body?.replyTo)));
+app.post('/api/w/chat/:token/react', jsonBody, W_((t, r) => W.react(t, r.params.token, r.body?.id, r.body?.emoji, r.body?.on)));
 app.post('/api/w/chat-new', jsonBody, W_((t, r) => W.openRoom(t, r.body || {})));
 // people
 app.get('/api/w/people', W_(async (t, r) => { const b = (await Brands.byEmail(r.s.user.email)); return W.people(t, uid(r), b?.domains || [String(r.s.user.email).split('@')[1]]); }));
