@@ -95,12 +95,13 @@
     const rest = events.filter((e) => e !== next);
     if (!events.length) box.appendChild(el('div', 'empty', 'No meetings today. Enjoy the focus time.'));
     for (const e of rest) {
-      const a = el(e.meet ? 'a' : 'div', 'ev'); if (e.meet) a.href = e.meet;
+      const over = !e.allDay && e.end < now;
+      const a = el(e.meet && !over ? 'a' : 'div', 'ev'); if (e.meet && !over) a.href = e.meet;
       a.dataset.find = `${e.title} ${e.location}`.toLowerCase();
       const bar = el('span', 'ev__bar'); bar.style.background = e.color || '#5b34d0';
       const t = el('span'); t.append(el('b', null, e.title), el('small', null, [e.calendar, e.location].filter(Boolean).join(' · ')));
       a.append(el('span', 'ev__t', e.allDay ? 'All day' : hm(e.start)), bar, t);
-      if (e.end < now) a.style.opacity = '.5';
+      if (over) { a.style.opacity = '.5'; t.append(el('small', null, 'Ended')); }
       box.appendChild(a);
     }
     void meetings;
@@ -146,6 +147,9 @@
     $('greet').textContent = `${hello}, ${d.user.first || d.user.name}`;
     $('meBtn').textContent = initials(d.user.name); $('meName').textContent = d.user.name; $('meEmail').textContent = d.user.email;
     renderMail(d.mail); renderAgenda(d.events, d.now); renderFiles(d.files); renderStorage(d.storage);
+    // keep the agenda current: re-draw each minute (a finished meeting leaves "Next" and loses its Join link)
+    const skew = Date.now() - (d.now || Date.now()), evs = d.events;
+    clearInterval(load.tick); load.tick = setInterval(() => renderAgenda(evs, Date.now() - skew), 60_000);
     const ol = $('brief'); ol.replaceChildren(...(d.briefing.length ? d.briefing : ['You are all caught up.']).map((t) => el('li', null, t)));
   }
   // free trial / unpaid invoice: the same line as on the other pages (shell.js), above the page
