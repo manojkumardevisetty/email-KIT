@@ -7,6 +7,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import * as NC from './nextcloud.js';
 import * as Brands from './brands.js';
 import * as Admin from './admin.js';
+import * as Signin from './signin.js';
 import * as Billing from './billing.js';
 import * as W from './work.js';
 import * as AI from './ai.js';
@@ -109,6 +110,7 @@ app.get('/auth/callback', async (req, res) => {
     if (!p) return res.redirect('/auth/login');
     const tokens = await c.callback(`${p.base}/auth/callback`, params, { state: params.state, nonce: p.nonce, code_verifier: p.verifier });
     const cl = tokens.claims();
+    Signin.seen(String(cl.email || ''), req, { accountUrl: LINKS.account });   // new device: email the person (background)
     if (p.mobile) {                                   // mobile app: keep the sign-in for this device, hand the app a one-time code
       const user = { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || '', first: cl.given_name || (cl.name || '').split(' ')[0] || '', email: String(cl.email || '').toLowerCase() };
       if (!user.email || !tokens.refresh_token) return res.status(400).send('This sign-in cannot be used in the app. Ask your company admin.');
@@ -587,6 +589,17 @@ app.post('/api/admin/users/:email/enabled', A((c, r) => Admin.setEnabled(c, em(r
 app.post('/api/admin/users/:email/quota', A((c, r) => Admin.setQuota(c, em(r), r.body.gb)));
 app.post('/api/admin/users/:email/admin', A((c, r) => Admin.setAdmin(c, em(r), !!r.body.on)));
 app.delete('/api/admin/users/:email', A((c, r) => Admin.removeUser(c, em(r))));
+app.get('/api/admin/security', A((c) => Admin.security(c)));
+app.post('/api/admin/security/require2fa', A((c, r) => Admin.setRequire2fa(c, !!r.body?.on)));
+app.post('/api/admin/security/reset2fa', A((c, r) => Admin.reset2fa(c, String(r.body?.email || '').toLowerCase())));
+app.post('/api/admin/security/signout', A(async (c, r) => {
+  const out = await Admin.signOutEverywhere(c, String(r.body?.email || '').toLowerCase());
+  for (const [sid, v] of sessions) if (String(v.user?.email || '').toLowerCase() === out.email) sessions.delete(sid);   // web
+  await Link.dropLink(out.email).catch(() => {});                                                                        // AI connector
+  for (const d of await Mobile.devicesOf(out.email).catch(() => [])) await Mobile.removeDevice(out.email, d.id, await oidc()).catch(() => {});   // phones
+  return { ok: true };
+}));
+app.get('/api/w/security', W_(async (t, r) => ({ ...(await Admin.myOtp(String(r.s.user.email || '').toLowerCase())), setupUrl: `${LINKS.account}#/account-security/signing-in`, passwordUrl: `${LINKS.account}#/account-security/signing-in` })));
 app.get('/api/admin/team', A((c) => Admin.team(c)));
 app.post('/api/admin/team/inbox', A((c, r) => Admin.saveInbox(c, r.body)));
 app.delete('/api/admin/team/inbox/:email', A((c, r) => Admin.removeInbox(c, em(r))));

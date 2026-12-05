@@ -47,6 +47,8 @@ def classify(h, me, prefs):
     dom = sender.split("@")[-1] if "@" in sender else ""
     if not sender: return "primary"
     choice = prefs.get("senders", {}).get(sender) or prefs.get("domains", {}).get(dom)
+    if choice == "junk": return "junk"                                   # blocked sender
+    if prefs.get("off") and "junk" not in (prefs.get("senders") or {}).values(): return "primary"                                # tabs off: only blocked senders are moved
     if choice in ("primary", *FOLDERS): return choice
     if dom == me.split("@")[-1] or h.get("In-Reply-To"): return "primary"   # colleagues and replies to your mail
     if SOCIAL.search(dom): return "social"
@@ -116,7 +118,15 @@ def sort_one(email, state):
             typ, d = im.uid("FETCH", str(u), f"(BODY.PEEK[HEADER.FIELDS ({HDRS})])")
             raw = next((p[1] for p in d if isinstance(p, tuple)), b"")
             cat = classify(HeaderParser().parsestr(raw.decode("utf-8", "replace")), email, prefs)
-            if cat in FOLDERS:
+            if cat == "junk":
+                if "junk" not in made:
+                    typ, ls = im.list()
+                    jl = next((l.decode() for l in (ls or []) if l and b"\\Junk" in l), None)
+                    made.add("junk"); junk_box = (jl.rsplit(' "', 1)[-1].rstrip('"') if jl and ' "' in jl else "Junk Mail")
+                if im.uid("MOVE", str(u), f'"{junk_box}"')[0] != "OK":
+                    if im.uid("COPY", str(u), f'"{junk_box}"')[0] == "OK": im.uid("STORE", str(u), "+FLAGS.SILENT", r"(\Deleted)"); im.expunge()
+                moved += 1
+            elif cat in FOLDERS:
                 f = FOLDERS[cat]
                 if f not in made: im.create(f); im.subscribe(f); made.add(f)
                 if im.uid("MOVE", str(u), f)[0] != "OK":

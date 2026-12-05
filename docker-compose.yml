@@ -178,6 +178,9 @@ services:
       RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-30}"
       NEXTCLOUD_ADMIN_USER: "${NEXTCLOUD_ADMIN_USER}"           # to remove a deleted person's files account
       NEXTCLOUD_ADMIN_PASSWORD: "${NEXTCLOUD_ADMIN_PASSWORD}"
+      NOTIFY_SMTP_USER: "${TRANSCRIPT_SMTP_USER}"                    # "new sign-in" emails
+      NOTIFY_SMTP_PASSWORD: "${TRANSCRIPT_SMTP_PASSWORD}"
+      NOTIFY_FROM: "${TRANSCRIPT_FROM}"
       STALWART_MASTER_USER: "${STALWART_MASTER_USER:-mailmaster}"  # sends from a shared inbox as the person (Mail cannot)
       STALWART_MASTER_PASSWORD: "${STALWART_MASTER_PASSWORD}"
       STALWART_ADMIN_USER: "${STALWART_ADMIN_USER:-admin}"         # mail server admin, for the company admin page
@@ -204,6 +207,14 @@ services:
     depends_on: [stalwart]
     cpus: 1
     mem_limit: 512m
+
+  clamav:                               # virus scan for every email (the mail server asks it through the milter on port 7357)
+    <<: *restart
+    image: ${CLAMAV_IMAGE:-clamav/clamav:1.4.1}
+    environment:
+      CLAMAV_NO_MILTERD: "false"
+    volumes: [clamav:/var/lib/clamav]   # virus definitions, refreshed by freshclam every 2 hours
+    mem_limit: 1536m
 
   sorter:                               # Gmail-style inbox tabs: moves offers to Promotions, social mail to Social, receipts/codes/alerts to Updates
     <<: *restart
@@ -267,6 +278,7 @@ services:
     mem_limit: 256m
 
 volumes:
+  clamav: {}
   caddy_data: {}
   caddy_config: {}
   pg_data: {}

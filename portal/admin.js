@@ -178,6 +178,51 @@ export async function removeCalendar(ctx, id) {
   return { ok: true };
 }
 
+// ---------- security: 2-step sign-in, sessions, failed sign-ins ----------
+const hasOtp = async (id) => (await kc(`/users/${id}/credentials`)).some((c) => c.type === 'otp');
+async function companyKcUsers(b) {
+  const all = (await Promise.all(b.domains.map((d) => kc(`/users?email=${encodeURIComponent(d)}&max=1000&briefRepresentation=false`)))).flat();
+  return all.filter((u) => b.domains.includes(String(u.email || '').split('@')[1]));
+}
+export async function security({ b }) {
+  const m = await metaLoad(b.slug), users = await companyKcUsers(b);
+  const rows = await Promise.all(users.map(async (u) => ({ email: u.email, name: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email,
+    otp: await hasOtp(u.id).catch(() => false), pending: (u.requiredActions || []).includes('CONFIGURE_TOTP'), enabled: u.enabled,
+    sessions: (await kc(`/users/${u.id}/sessions`).catch(() => [])).map((x) => ({ ip: x.ipAddress, started: x.start, last: x.lastAccess })) })));
+  const ids = new Map(users.map((u) => [u.id, u.email]));
+  const ev = await kc(`/events?type=LOGIN_ERROR&max=300`).catch(() => []);
+  const failed = ev.filter((e) => ids.has(e.userId) || b.domains.some((d) => String(e.details?.username || '').toLowerCase().endsWith('@' + d)))
+    .slice(0, 50).map((e) => ({ email: ids.get(e.userId) || e.details?.username, ip: e.ipAddress, time: e.time, error: e.error }));
+  return { require2fa: !!m.security?.require2fa, people: rows.sort((x, y) => x.email.localeCompare(y.email)), failed };
+}
+export async function setRequire2fa(ctx, on) {
+  const { b } = ctx, m = await metaLoad(b.slug); m.security = { ...(m.security || {}), require2fa: !!on }; await metaSave(b.slug, m);
+  for (const u of await companyKcUsers(b)) {
+    if (String(u.attributes?.service?.[0] || '') === 'true') continue;
+    const ra = new Set(u.requiredActions || []);
+    if (on && !(await hasOtp(u.id).catch(() => false))) ra.add('CONFIGURE_TOTP'); else if (!on) ra.delete('CONFIGURE_TOTP');
+    await kc(`/users/${u.id}`, { method: 'PUT', body: { requiredActions: [...ra] } });
+  }
+  await audit(b, ctx.who, `${on ? 'required' : 'stopped requiring'} 2-step sign-in for everyone`);
+  return { ok: true };
+}
+export async function reset2fa(ctx, email) {
+  const { b } = ctx; domainOf(b, email); const u = await kcFind(email); if (!u) throw new Http(404, 'Not found');
+  for (const c of await kc(`/users/${u.id}/credentials`)) if (c.type === 'otp') await kc(`/users/${u.id}/credentials/${c.id}`, { method: 'DELETE' });
+  const ra = new Set(u.requiredActions || []); if ((await metaLoad(b.slug)).security?.require2fa) ra.add('CONFIGURE_TOTP');
+  await kc(`/users/${u.id}`, { method: 'PUT', body: { requiredActions: [...ra] } });
+  await audit(b, ctx.who, `reset 2-step sign-in for ${email} (sets it up again at next sign-in)`);
+  return { ok: true };
+}
+export async function signOutEverywhere(ctx, email) {
+  const { b } = ctx; domainOf(b, email); const u = await kcFind(email); if (!u) throw new Http(404, 'Not found');
+  await kc(`/users/${u.id}/logout`, { method: 'POST' });
+  await audit(b, ctx.who, `signed ${email} out of all devices`);
+  return { ok: true, email };
+}
+/** For the person's own Settings card. */
+export async function myOtp(email) { const u = await kcFind(email); return u ? { otp: await hasOtp(u.id).catch(() => false), required: (u.requiredActions || []).includes('CONFIGURE_TOTP') } : { otp: false, required: false }; }
+
 // ---------- helpers ----------
 const LOCAL = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/;
 const clean = (s, n = 80) => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -240,7 +285,8 @@ export async function createUser(ctx, body) {
   const newId = made.created?.u1?.id;
   try {
     await kc('/users', { method: 'POST', body: { username: email, email, emailVerified: true, firstName: first, lastName: last, enabled: true,
-      attributes: { company: [b.slug] }, credentials: [{ type: 'password', value: pw, temporary: !body.service }] } });
+      attributes: { company: [b.slug] }, credentials: [{ type: 'password', value: pw, temporary: !body.service }],
+      requiredActions: !body.service && (await metaLoad(b.slug)).security?.require2fa ? ['CONFIGURE_TOTP'] : [] } });
   } catch (e) { if (newId) await jmap('x:Account/set', { destroy: [newId] }).catch(() => {}); throw e; }
   await audit(b, ctx.who, `created ${email}${body.service ? ' (service account: password does not expire on first sign-in)' : ''}`);
   return { email, password: pw };

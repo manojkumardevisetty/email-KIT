@@ -543,7 +543,7 @@ export async function sortSet(t, body) { const me = tokenEmail(t), p = await sor
 /** The person moved mail from `sender` to a tab (primary | promotions | social | updates): new mail from them goes there too. */
 export async function sortLearn(t, body) {
   const me = tokenEmail(t), sender = String(body.sender || '').toLowerCase().trim(), cat = String(body.tab || '');
-  if (!EMAIL.test(sender) || !['primary', 'promotions', 'social', 'updates'].includes(cat)) throw bad('Bad sender or tab');
+  if (!EMAIL.test(sender) || !['primary', 'promotions', 'social', 'updates', 'junk'].includes(cat)) throw bad('Bad sender or tab');
   const p = await sortLoad(me); p.senders = { ...(p.senders || {}), [sender]: cat };
   const keys = Object.keys(p.senders); if (keys.length > 2000) for (const k of keys.slice(0, keys.length - 2000)) delete p.senders[k];
   await sortSave(me, p); return { ok: true };

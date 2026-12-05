@@ -172,6 +172,37 @@
       h('article', { class: 'panel' }, ls.length ? h('table', { class: 'table' }, h('tbody', null, rows)) : h('div', { class: 'empty' }, 'No shared addresses yet.'))];
   };
 
+  // ---------- security ----------
+  V.security = async () => {
+    const d = await api('/security');
+    const when = (t) => t ? new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    const sw = h('input', { type: 'checkbox', checked: d.require2fa, onchange: async (e) => { const on = e.target.checked;
+      try { await api('/security/require2fa', { method: 'POST', body: { on } }); toast(on ? 'Everyone sets up 2-step sign-in at their next sign-in' : '2-step sign-in is now optional'); render(); } catch (x) { e.target.checked = !on; toast(x.message); } } });
+    const on = d.people.filter((p) => p.otp).length;
+    const act = (label, path, body, done, cls = 'btn') => h('button', { class: cls, type: 'button', onclick: async (e) => { const b = e.currentTarget;
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure?'; return; }
+      await busy(b, async () => { await api(path, { method: 'POST', body }); toast(done); render(); }); } }, label);
+    const rows = d.people.map((p) => h('tr', null,
+      h('td', null, h('div', { class: 'who' }, av(p.name, p.email), h('div', { style: { minWidth: 0 } }, h('b', null, p.name), h('small', null, p.email)))),
+      h('td', null, h('span', { class: `pill ${p.otp ? 'pill--ok' : p.pending ? 'pill--warn' : 'pill--bad'}` }, p.otp ? 'On' : p.pending ? 'Sets up at next sign-in' : 'Off')),
+      h('td', { class: 'hide-sm' }, p.sessions.length ? `${p.sessions.length} active · last ${when(Math.max(...p.sessions.map((x) => x.last)))}` : 'Not signed in'),
+      h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } },
+        p.otp ? act('Reset 2-step', '/security/reset2fa', { email: p.email }, `${p.email} sets up 2-step sign-in again next time`) : '', ' ',
+        act('Sign out everywhere', '/security/signout', { email: p.email }, `${p.email} is signed out of every device`, 'btn btn--danger'))));
+    const failed = d.failed.map((f) => h('tr', null, h('td', null, f.email || '-'), h('td', null, f.ip || '-'), h('td', { class: 'hide-sm' }, f.error === 'invalid_user_credentials' ? 'Wrong password' : f.error === 'user_temporarily_disabled' ? 'Locked for a few minutes' : f.error || ''), h('td', null, when(f.time))));
+    return [
+      h('div', { class: 'head' }, h('h1', null, 'Security')),
+      h('article', { class: 'panel', style: { padding: '16px' } },
+        h('label', { style: { display: 'flex', gap: '12px', alignItems: 'flex-start', cursor: 'pointer' } }, sw,
+          h('div', null, h('b', null, 'Require 2-step sign-in for everyone'),
+            h('p', { class: 'dim small', style: { margin: '4px 0 0' } }, `People confirm each sign-in with a code from an authenticator app on their phone, so a stolen password alone is not enough. ${on} of ${d.people.length} already use it.`)))),
+      h('article', { class: 'panel' }, h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Person'), h('th', null, '2-step sign-in'), h('th', { class: 'hide-sm' }, 'Devices'), h('th', null, ''))), h('tbody', null, rows))),
+      h('div', { class: 'head', style: { marginTop: '18px' } }, h('h2', { style: { margin: 0, fontSize: '18px' } }, 'Failed sign-ins')),
+      h('article', { class: 'panel' }, failed.length ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Account'), h('th', null, 'IP address'), h('th', { class: 'hide-sm' }, 'Reason'), h('th', null, 'When'))), h('tbody', null, failed))
+        : h('div', { class: 'empty' }, 'No failed sign-ins recently.')),
+      h('p', { class: 'dim small' }, 'After 5 wrong passwords an account is locked for a few minutes, growing up to 15. People get an email when their account signs in from a new device.')];
+  };
+
   // ---------- shared inboxes and team calendars ----------
   V.team = async () => {
     const [t, users, o] = await Promise.all([api('/team'), api('/users'), api('/overview')]);

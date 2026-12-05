@@ -325,3 +325,10 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .mtabs { justify-content: space-between; } .mtab { flex: 1 1 auto; justify-content: center; }
 .mtab:not(.on) svg { display: none; }
 @media (max-width: 760px) { .mtab { padding: 10px 6px 9px; font-size: 13px; } }
+
+/* safety banners in the reading view */
+.sbanner{display:flex;gap:10px;align-items:flex-start;margin:10px 0 0;padding:10px 12px;border-radius:12px;background:#fff7e6;color:#7a4b00;font-size:13px;line-height:1.45;border:1px solid #f5d9a6}
+.sbanner svg{width:18px;height:18px;flex:none;margin-top:1px;fill:none;stroke:currentColor;stroke-width:1.8}
+.sbanner--bad{background:#fdecec;color:#9b1c1c;border-color:#f5b5b5}
+:root[data-theme="dark"] .sbanner{background:#3a2c10;color:#ffd998;border-color:#5c4719}
+:root[data-theme="dark"] .sbanner--bad{background:#3d1717;color:#ffb4b4;border-color:#6b2626}

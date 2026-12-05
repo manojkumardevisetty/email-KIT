@@ -157,6 +157,43 @@
   }
 
   // ---------- reading ----------
+  // ---------- safety: spam, blocked senders, outside and look-alike senders ----------
+  const myDomain = () => String(S.acc.email || '').split('@')[1]?.toLowerCase() || '';
+  let people = null; // company directory + own contacts, loaded once
+  async function loadPeople() { if (people) return people; try { const p = await api('/api/w/people'); people = { company: p.company || [], contacts: p.contacts || [] }; } catch { people = { company: [], contacts: [] }; } return people; }
+  loadPeople();
+  const norm = (v) => String(v || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
+  function senderWarning(m) {
+    const email = String(m.from?.email || '').toLowerCase(), dom = email.split('@')[1] || '', mine = myDomain();
+    if (!dom || !mine || dom === mine || S.box.role === 'sent' || S.box.role === 'drafts') return null;
+    const ppl = people || { company: [], contacts: [] };
+    const known = ppl.contacts.some((c) => (c.emails || []).map((x) => x.toLowerCase()).includes(email));
+    const name = norm(m.from?.name);
+    const twin = name.length > 3 && ppl.company.find((c) => norm(c.name) === name);
+    const lookalike = (() => { const a = dom.split('.')[0], b = mine.split('.')[0]; if (a === b) return true; if (Math.abs(a.length - b.length) > 2) return false;
+      let d = 0; for (let i = 0, j = 0; i < a.length || j < b.length; i++, j++) { if (a[i] !== b[j]) { d++; if (a[i + 1] === b[j]) j--; else if (a[i] === b[j + 1]) i--; } } return d > 0 && d <= 2; })();
+    const box = (cls, title, text) => el('div', 'sbanner ' + cls, ico('shield'), el('div', null, el('b', null, title), ' ', text));
+    if (twin) return box('sbanner--bad', 'Careful: this is not your colleague.', `It uses the name ${m.from.name} but comes from ${email}, outside your company. Do not pay, share codes or open files until you confirm with ${twin.name} another way.`);
+    if (lookalike) return box('sbanner--bad', 'Careful: look-alike address.', `${dom} looks like your company domain ${mine} but is a different one. This is a common scam.`);
+    if (known) return null;
+    return box('', 'Outside your company.', `First time from ${email}? Be careful with links, attachments and payment requests.`);
+  }
+  async function reportSpam(m, block) {
+    const junk = S.acc.boxes.find((b) => b.role === 'junk');
+    try {
+      if (junk) await api(`/api/w/mail/message/${m.id}/move`, { method: 'POST', body: { box: junk.id } });
+      if (block && m.from?.email) await api('/api/w/mail/sort/learn', { method: 'POST', body: { sender: m.from.email, tab: 'junk' } });
+      afterRemove(m); toast(block ? `Blocked ${m.from.email}: future emails go to Junk` : 'Reported as spam and moved to Junk');
+    } catch (e) { toast(e.message); }
+  }
+  async function notSpam(m) {
+    const inbox = S.acc.boxes.find((b) => b.role === 'inbox');
+    try {
+      await api(`/api/w/mail/message/${m.id}/move`, { method: 'POST', body: { box: inbox.id } });
+      if (m.from?.email) await api('/api/w/mail/sort/learn', { method: 'POST', body: { sender: m.from.email, tab: 'primary' } });
+      afterRemove(m); toast('Moved to Inbox. Emails from this sender will not go to Junk.');
+    } catch (e) { toast(e.message); }
+  }
   async function openMsg(id) {
     S.sel = id; renderList(); wrap.classList.add('reading');
     history.replaceState(null, '', `/mail?box=${S.box.id}&m=${id}`);
@@ -176,12 +213,16 @@
       inSnoozed() ? btn('btn', 'inbox', 'Unsnooze', () => unsnooze(m)) : btn('iconbtn', 'clock', null, () => snoozeDialog(m), 'Snooze (B)'),
       btn('iconbtn', 'mail', null, async () => { if (li) li.unread = true; await api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: false } }).catch(() => {}); renderList(); toast('Marked unread'); }, 'Mark unread'),
       btn('iconbtn', 'folder', null, () => moveDialog(m), 'Move to folder'),
+      ...(S.box.role === 'junk'
+        ? [btn('btn', 'inbox', 'Not spam', () => notSpam(m))]
+        : [btn('iconbtn', 'junk', null, () => reportSpam(m, false), 'Report spam'), btn('iconbtn', 'lock', null, () => reportSpam(m, true), 'Block sender')]),
       btn('iconbtn', 'trash', null, () => del(m), 'Delete (#)'));
     readTags = el('div', 'readtags');
     const head = el('div', 'read__h', readTags, el('h1', null, m.subject)); drawReadTags();
     const to = [...m.to, ...m.cc].map((t) => t.name).join(', ');
     head.append(el('div', 'from', av(m.from.name, m.from.email), el('div', 'grow', el('b', null, m.from.name, ' ', el('small', null, `<${m.from.email}>`)), el('small', null, to ? `To ${to}` : '')),
       el('small', 'dim', new Date(m.date).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))));
+    const warn = senderWarning(m); if (warn) head.append(warn);
     const body = el('div', 'read__b');
     const ai = el('div', 'ai', el('div', 'ai__h', ico('spark'), 'Assistant'), el('div', 'skel'));
     body.append(ai);

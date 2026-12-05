@@ -124,6 +124,13 @@
       pick('calendar', '.ics,text/calendar', 'Upload calendar (.ics)', 'Google: calendar.google.com → Settings → Import & export → Export (unzip it). Outlook: File → Save Calendar, or Outlook on the web → Calendar → Share/Publish → ICS link, then download it.'),
       pick('contacts', '.vcf,text/vcard', 'Upload contacts (.vcf)', 'Google: contacts.google.com → Export → vCard. Outlook: People → Manage → Export contacts, then save as vCard. iPhone/Mac: Contacts → File → Export vCard.')));
   })();
+  (async () => { // 2-step sign-in
+    let st; try { st = await api('/api/w/security'); } catch { return; }
+    const go = el('a', 'btn' + (st.otp ? '' : ' btn--pri'), ico('lock'), st.otp ? 'Manage 2-step sign-in' : 'Turn on 2-step sign-in'); go.href = st.setupUrl; go.target = '_blank'; go.rel = 'noopener';
+    box.firstChild.prepend(card('lock', '2-step sign-in',
+      el('div', st.otp ? 'small' : 'small warn', st.otp ? 'On: each sign-in is confirmed with a code from your authenticator app.' : st.required ? 'Your company requires it: you set it up at your next sign-in.' : 'Off. Add a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password) so a stolen password alone cannot open your account.'),
+      el('div', 'row', go)));
+  })();
   (async () => { // Inbox tabs: Primary / Promotions / Social / Updates
     let st; try { st = await api('/api/w/mail/sort'); } catch { return; }
     const cb = el('input'); cb.type = 'checkbox'; cb.checked = st.on;
