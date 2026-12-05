@@ -445,8 +445,13 @@
   try { S.me = await GH.ready; } catch { return; }
   try { S.acc = await api('/api/w/mail/boxes'); } catch (e) { listCol.append(el('div', 'empty', e.message)); return; }
   if (!S.acc.connected) {
-    wrap.replaceChildren(el('div', 'panel col', el('div', 'empty-big', el('div', null, ico('mail'), el('b', null, 'Connect your mailbox once'),
-      el('div', null, 'Open the classic Mail view, add your work email and password, then come back here.'), (() => { const a = el('a', 'btn btn--pri', 'Open classic Mail'); a.href = S.me.links.classicMail; a.style.marginTop = '10px'; return a; })()))));
+    // a new company: the server connects every mailbox by itself within a minute or two; check again until it is there
+    wrap.replaceChildren(el('div', 'panel col', el('div', 'empty-big', el('div', null, ico('mail'), el('b', null, 'Setting up your mailbox'),
+      el('div', null, 'We are connecting your mailbox. This takes a minute or two; this page opens your inbox by itself.'),
+      (() => { const a = el('a', 'dim', 'Still waiting after 5 minutes? Open classic Mail'); a.href = S.me.links.classicMail; a.style.cssText = 'display:block;margin-top:12px;font-size:13px'; return a; })()))));
+    const t0 = Date.now();
+    const poll = setInterval(async () => { try { const a = await api('/api/w/mail/boxes'); if (a.connected) { clearInterval(poll); location.reload(); } } catch {}
+      if (Date.now() - t0 > 15 * 60000) clearInterval(poll); }, 15000);
     return;
   }
   const params = new URLSearchParams(location.search);

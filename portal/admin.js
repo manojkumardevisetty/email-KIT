@@ -502,7 +502,8 @@ export async function dkimFor(d) {
   return wanted;
 }
 export async function dns({ b }) {
-  return Promise.all(b.domains.map(async (d) => { const c = await DNS.checkDomain(d, await dkimFor(d)); return { ...c, plan: DNS.plan(c), text: DNS.instructions(c, b.name) }; }));
+  return Promise.all(b.domains.map(async (d) => { const c = await DNS.checkDomain(d, await dkimFor(d));
+    return { ...c, plan: DNS.plan(c), text: DNS.instructions(c, b.name), verified: await proven(b, d) }; }));
 }
 /** Email the full setup instructions for one domain to the person who manages it (sent from the admin's own mailbox). */
 export async function sendDnsInstructions(ctx, token, body, send) {
@@ -576,6 +577,7 @@ export async function saveCompany(ctx, body) {
   if (Array.isArray(body.admins)) b.admins = body.admins.map((a) => clean(a, 254).toLowerCase()).filter((a) => a.includes('@'));
   if (Brands.DOMAIN.test(domain) && !b.domains.includes(domain)) b.domains.push(domain);
   await Brands.save(b);
+  await writeFile('/data/mail-sso.now', String(Date.now())).catch(() => {});
   await audit(b, ctx.who, 'company settings saved by GlobalHostia');
   return b;
 }

@@ -391,11 +391,12 @@
         h('label', { class: 'field' }, h('span', null, 'Email of the person who manages your domain'), to)), [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), go2]);
     };
     return [h('div', { class: 'head' }, h('h1', null, 'Connect your domain'), h('button', { class: 'btn', type: 'button', onclick: render }, 'Check again')),
-      h('p', { class: 'dim', style: { margin: 0 } }, 'Your domain can stay where it is (GoDaddy, Cloudflare, Namecheap…). Add these records there to receive and send email with Workspace. Follow the steps in order and no email is lost.'),
+      h('p', { class: 'dim', style: { margin: 0 } }, 'Your domain can stay where it is (GoDaddy, Cloudflare, Namecheap…). Add these records there to receive and send email with Workspace. Follow the steps in order and no email is lost. Once the MX record points to us, the domain shows as verified.'),
+      h('p', { class: 'dim', style: { margin: 0 } }, 'Domain registered or hosted at GlobalHostia? Open globalhostia.com → Account → Domains → your domain → DNS → Quick setups → GlobalHostia Workspace, and every record is added in one click.'),
       ...list.map((d) => {
         const need = d.records.filter((r) => r.required && !r.ok).length;
         return h('article', { class: 'panel' },
-          h('div', { class: 'ph' }, h('h2', null, d.domain), h('span', { class: `pill ${d.live ? 'pill--ok' : d.ready ? 'pill--warn' : 'pill--bad'}` }, d.live ? 'Email is live' : d.ready ? 'Ready to switch MX' : `${need} to add`),
+          h('div', { class: 'ph' }, h('h2', null, d.domain), h('span', { class: `pill ${d.verified ? 'pill--ok' : 'pill--warn'}`, title: d.verified ? 'Your mail records point to GlobalHostia, so this domain is confirmed as yours.' : 'Add the MX record below at your DNS provider: that confirms the domain is yours.' }, d.verified ? 'Domain verified' : 'Not verified yet'), h('span', { class: `pill ${d.live ? 'pill--ok' : d.ready ? 'pill--warn' : 'pill--bad'}` }, d.live ? 'Email is live' : d.ready ? 'Ready to switch MX' : `${need} to add`),
             h('button', { class: 'btn', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(d.text); toast('All steps copied'); } catch { toast('Copy is not allowed in this browser'); } } }, 'Copy all steps'),
             h('button', { class: 'btn', type: 'button', onclick: () => send(d) }, 'Email these steps')),
           h('div', { class: 'dsum' },

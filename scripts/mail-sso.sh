@@ -18,9 +18,15 @@
 #
 # Idempotent. Run after setup.sh / branding.sh, and again when a company adds a mail domain. Root crontab:
 #   */5 * * * * /opt/gh-workspace/scripts/mail-sso.sh --quiet >> /var/log/gh-mail-sso.log 2>&1
+#   * * * * *   /opt/gh-workspace/scripts/mail-sso.sh --quiet --if-asked >> /var/log/gh-mail-sso.log 2>&1   (new companies within a minute)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-QUIET=0; [ "${1:-}" = "--quiet" ] && QUIET=1
+QUIET=0; ASKED=0
+for a in "$@"; do case "$a" in --quiet) QUIET=1 ;; --if-asked) ASKED=1 ;; esac; done
+# --if-asked (cron every minute): run only when the portal asked, i.e. a company or domain was just added
+if [ "$ASKED" = 1 ]; then
+  docker compose exec -T portal sh -c 'test -f /data/mail-sso.now && rm -f /data/mail-sso.now' 2>/dev/null || exit 0
+fi
 say() { [ "$QUIET" = 1 ] || echo "mail-sso: $*"; }
 set -a; . ./.env; set +a
 command -v jq >/dev/null || { echo "mail-sso: needs jq (apt install jq)"; exit 1; }
