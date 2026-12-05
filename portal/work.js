@@ -515,7 +515,10 @@ export async function react(t, token, id, emoji, on) {
 export async function openRoom(t, body) {
   const ids = [...new Set((body.users || []).map((u) => clean(u, 200)).filter(Boolean))].slice(0, 50);
   if (!ids.length) throw bad('Pick at least one person');
-  if (ids.length === 1 && !body.name) return { token: (await ocs(t, '/v4/room', json('POST', { roomType: 1, invite: ids[0] }))).token };
+  if (ids.length === 1 && !body.name) {
+    try { return { token: (await ocs(t, '/v4/room', json('POST', { roomType: 1, invite: ids[0] }))).token }; }
+    catch (e) { if (/404/.test(String(e?.message))) throw bad('This person has not signed in to the workspace yet. Ask them to sign in once, then try again.'); throw e; }
+  }
   const r = await ocs(t, '/v4/room', json('POST', { roomType: 2, roomName: clean(body.name, 200) || 'Group chat' }));
   for (const u of ids) await nc(t, `${TALK}/v4/room/${r.token}/participants?format=json`, json('POST', { newParticipant: u, source: 'users' })).catch(() => {});
   return { token: r.token };
