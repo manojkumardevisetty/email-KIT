@@ -403,7 +403,11 @@ app.get('/api/w/mail/message/:id/view', async (req, res) => {           // the e
     res.set({ 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN',
       'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src ${imgs}; frame-ancestors 'self'; base-uri 'none'; form-action 'none'` })
       .type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank">${css}${html}`);
-  } catch (e) { res.status(e.status || 502).type('text').send('Could not load this email.'); }
+  } catch (e) {   // e.g. the email was moved or deleted on the server since the list was loaded: say so instead of a blank frame
+    const dark = req.query.dark === '1', big = req.query.m === '1';
+    res.status(e.status === 400 ? 400 : 404).set({ 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'" }).type('html')
+      .send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html{font:${big ? 16 : 14}px/1.5 Inter,system-ui,sans-serif;color:${dark ? '#bbb' : '#555'};background:${dark ? '#121212' : '#fff'}}body{margin:0;padding:28px 16px;text-align:center}</style><p><b>This email could not be opened.</b></p><p>It may have been moved to another folder or deleted. Go back and refresh the list.</p>`);
+  }
 });
 app.get('/api/w/mail/message/:id/attachment/:aid', async (req, res) => {
   try { const r = await W.attachment(req.s.tokens.access_token, req.params.id, req.params.aid);

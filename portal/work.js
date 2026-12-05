@@ -64,8 +64,13 @@ export async function messages(t, box, { cursor, q, limit = 40 } = {}) {
   const p = new URLSearchParams({ mailboxId: box, limit: String(Math.min(60, limit)) });
   if (/^\d+$/.test(String(cursor || ''))) p.set('cursor', cursor);
   if (q) p.set('filter', clean(q, 120));
-  // pull new mail from the server into the workspace's cache first (first time: init), or the list stays stale / 400 for unsynced folders
-  if (!cursor) await nc(t, `/apps/mail/api/mailboxes/${box}/sync`, json('POST', { ids: [], init: true, sortOrder: 'newest', query: q ? clean(q, 120) : null }), ).catch(() => {});
+  // bring the workspace's cache up to date first. A normal (partial) sync also drops mail that was deleted or moved on the
+  // server (sorter, phone, other apps); init:true only adds new mail, so it is used just for a folder never synced (409).
+  if (!cursor) {
+    const sync = (init) => nc(t, `/apps/mail/api/mailboxes/${box}/sync`, json('POST', { ids: [], init, sortOrder: 'newest', query: q ? clean(q, 120) : null }));
+    const r = await sync(false).catch(() => null);
+    if (!r || !r.ok) await sync(true).catch(() => {});
+  }
   const d = await j(await nc(t, `/apps/mail/api/messages?${p}`));
   const arr = Array.isArray(d) ? d : (d?.messages || []);
   return { messages: arr.map(slim), next: arr.length ? arr[arr.length - 1].dateInt : null };
