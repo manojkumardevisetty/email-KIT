@@ -423,7 +423,7 @@ app.get('/api/w/mail/message/:id/view', async (req, res) => {           // the e
       if (!/^https:\/\//i.test(real)) return tag;
       return tag.replace(/\bsrc="[^"]*"/i, `src="${real.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).replace(/display:\s*none;?/i, '');
     });
-    const html = m.html ? markLinks(unblock(m.html), { dark }).html : `<pre style="font:inherit">${m.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`;   // suspicious links marked
+    const html = m.html ? markLinks(unblock(m.html), { dark }).html : `<pre style="font:inherit;white-space:pre-wrap;word-break:break-word">${m.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\bhttps?:\/\/[^\s<>"']+/g, (u) => `<a href="${u.replace(/"/g, '&quot;')}" target="_blank" rel="noopener noreferrer">${u}</a>`)}</pre>`;   // suspicious links marked
     res.set({ 'Cache-Control': 'no-store', 'X-Frame-Options': 'SAMEORIGIN',
       'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src ${imgs}; frame-ancestors 'self'; base-uri 'none'; form-action 'none'` })
       .type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank">${css}${html}`);

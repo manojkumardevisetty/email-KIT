@@ -87,7 +87,10 @@ export async function message(t, id) {
     try { html = await (await nc(t, `/apps/mail/api/messages/${id}/html?plain=true`, { headers: { Accept: 'text/html' } })).text(); } catch {}
     html = html.replace(/<script[\s\S]*?<\/script>/gi, '');
   }
-  const text = m.hasHtmlBody ? strip(html || m.body) : String(m.body || '');
+  // plain-text mail: Nextcloud Mail hands back the text with links already turned into <a> tags; keep only the words
+  const plain = (b) => String(b || '').replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, '$1').replace(/<br\s*\/?>/gi, '\n')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  const text = m.hasHtmlBody ? strip(html || m.body) : plain(m.body);
   return { ...slim(m), cc: who(m.cc), bcc: who(m.bcc), replyTo: who(m.replyTo), messageId: m.messageId || '', mailboxId: m.mailboxId,
     html, text: text.slice(0, 200_000), attachments: (m.attachments || []).map((a) => ({ id: a.id, name: a.fileName || 'attachment', size: a.size || 0, mime: a.mime || '' })) };
 }
