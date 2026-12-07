@@ -536,6 +536,11 @@ export async function rooms(t) {
     at: (r.lastActivity || 0) * 1000, favorite: !!r.isFavorite,
     call: r.hasCall ? (r.callStartTime || r.lastActivity || 0) * 1000 : 0, inCall: (r.participantFlags || 0) > 0 })).sort((a, b) => (b.favorite - a.favorite) || b.at - a.at);
 }
+/** People in one conversation (Nextcloud user ids, lower case). */
+export async function participants(t, token) {
+  tok(token); const d = (await ocs(t, `/v4/room/${token}/participants`)) || [];
+  return d.filter((p) => p.actorType === 'users').map((p) => String(p.actorId).toLowerCase());
+}
 export async function chat(t, token, after) {
   tok(token);
   if (after) {

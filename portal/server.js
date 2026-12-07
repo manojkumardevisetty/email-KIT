@@ -622,6 +622,12 @@ app.get('/api/w/chat', W_((t) => W.rooms(t)));
 app.get('/api/w/chat/:token', W_((t, r) => W.chat(t, r.params.token, r.query.after)));
 app.post('/api/w/chat/:token', jsonBody, W_((t, r) => W.post(t, r.params.token, r.body?.text, r.body?.replyTo)));
 app.post('/api/w/chat/:token/file', jsonBody, W_((t, r) => W.chatFile(t, r.params.token, r.body?.path, r.body?.caption)));
+// "Video call" in a chat: post the link and ring the others' phones. Only links to our own meeting server.
+app.post('/api/w/chat/:token/call', jsonBody, W_(async (t, r) => {
+  const link = String(r.body?.link || ''); if (!new RegExp(`^${MEET_ORIGIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/[a-z0-9-]{6,40}$`).test(link)) { const e = new Error('Bad meeting link'); e.status = 400; throw e; }
+  await W.post(t, r.params.token, `Join my video call: ${link}`);
+  return Push.ring(t, r.params.token, link, r.s.user);
+}));
 app.post('/api/w/chat/:token/react', jsonBody, W_((t, r) => W.react(t, r.params.token, r.body?.id, r.body?.emoji, r.body?.on)));
 app.post('/api/w/chat-new', jsonBody, W_((t, r) => W.openRoom(t, r.body || {})));
 // people

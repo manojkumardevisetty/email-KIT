@@ -66,6 +66,15 @@ export async function tick(oidc) {
     }
   } finally { running = false; }
 }
+/** Video call started from a chat in the app or web: ring everyone else in that chat on their phones (app closed too). */
+export async function ring(t, token, link, by) {
+  const people = new Set(await W.participants(t, token)); const me = [by.id, by.email].map((x) => String(x || '').toLowerCase());
+  const to = (await Mobile.pushDevices()).filter((d) => d.push.chat !== false && [d.user?.id, d.user?.email].some((x) => x && people.has(String(x).toLowerCase())) && ![d.user?.id, d.user?.email].some((x) => x && me.includes(String(x).toLowerCase())));
+  if (!to.length) return { rang: 0 };
+  await send(to.map((d) => ({ to: d.push.token, title: `${by.name || by.email} is calling`, body: 'Tap to join the video call.', sound: 'default', priority: 'high', channelId: 'reminders',
+    interruptionLevel: 'time-sensitive', subtitle: d.user.email, data: { account: d.user.email, kind: 'meet', url: `/meet/room?url=${encodeURIComponent(link)}` } })));
+  return { rang: to.length };
+}
 /** "Send a test notification" from the app: straight to this phone, with the push service's answer. */
 export async function test(rec) {
   if (!rec?.push?.token) return { ok: false, error: 'Notifications are off for this phone. Turn them on in Settings, then try again.' };

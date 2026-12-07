@@ -2,6 +2,7 @@
 // Pages put their content in <main id="page"> and use window.GH once GH.ready resolves. Built with DOM calls only.
 (() => {
   const P = {
+    copy: 'M9 9h10v12H9zM5 15V3h10',
     home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
     mail: 'M3 7l8.1 5.6a1.6 1.6 0 0 0 1.8 0L21 7M5.5 4.5h13a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3z',
     chat: 'M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z',

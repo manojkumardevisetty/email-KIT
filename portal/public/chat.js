@@ -35,11 +35,13 @@
       try { const m = await api(`/api/w/chat/${r.token}`, { method: 'POST', body: { text } }); add([m]); } catch (e) { toast(e.message); ta.value = text; } }, 'Send');
     ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send.click(); } };
     ta.oninput = () => { ta.style.height = ''; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; };
-    const meet = btn('btn', 'meet', 'Meet now', async () => {
+    // Video call: posts the link in the chat and rings the others' phones
+    const meet = btn('btn', 'meet', 'Video call', async () => {
       const a = 'abcdefghijkmnopqrstuvwxyz23456789', c = [...crypto.getRandomValues(new Uint8Array(10))].map((x) => a[x % a.length]).join('');
       const link = `${S.me.links.meet.replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}`;
-      try { const m = await api(`/api/w/chat/${r.token}`, { method: 'POST', body: { text: `Join me in a meeting: ${link}` } }); add([m]); } catch {}
-      window.open(link, '_blank', 'noopener'); });
+      const w = window.open(link, '_blank', 'noopener');
+      try { const x = await api(`/api/w/chat/${r.token}/call`, { method: 'POST', body: { link } }); if (x.rang) toast(`Ringing ${x.rang} ${x.rang === 1 ? 'phone' : 'phones'}`); }
+      catch (e) { toast(e.message); } if (!w) location.href = link; });
     view.replaceChildren(el('div', 'toolbar', btn('iconbtn back-m', 'back', null, () => { wrap.classList.remove('reading'); S.cur = null; renderRooms(); }, 'Back'),
       av(r.name, r.other || r.token, 28), el('h2', null, r.name), meet), bubbles, el('div', 'composer2', ta, send));
     bubbles.replaceChildren(el('div', 'skel'), el('div', 'skel'));
@@ -47,6 +49,10 @@
     ta.focus(); poll(r);
   }
   const linkify = (text) => { const out = el('span'); let i = 0; for (const m of text.matchAll(/https?:\/\/[^\s<>"]+/g)) { out.append(text.slice(i, m.index)); const a = el('a', null, m[0]); a.href = m[0]; a.target = '_blank'; a.rel = 'noopener'; out.append(a); i = m.index + m[0].length; } out.append(text.slice(i)); return out; };
+  const copy = async (text) => {
+    try { await navigator.clipboard.writeText(text); toast('Copied'); }
+    catch { const t = el('textarea'); t.value = text; document.body.append(t); t.select(); try { document.execCommand('copy'); toast('Copied'); } catch { toast('Could not copy'); } t.remove(); }
+  };
   function add(ms) {
     const mineId = S.me.user.id;
     for (const m of ms) {
@@ -56,6 +62,7 @@
       if (m.system) { bubbles.append(el('div', 'sysmsg', m.text)); continue; }
       const mine = m.whoId === mineId, first = !prev || prev.whoId !== m.whoId || prev.system || m.at - prev.at > 5 * 60e3;
       const b = el('div', 'bub' + (mine ? ' mine' : ''), first && !mine ? el('b', null, m.who) : '', m.file ? el('span', null, ico('files'), ` ${m.file.name}`) : linkify(m.text), el('time', null, hm(m.at)));
+      if (!m.file && m.text) { const cp = btn('iconbtn bcopy', 'copy', null, () => copy(m.text), 'Copy message'); b.append(cp); }
       bubbles.append(el('div', 'brow' + (mine ? ' mine' : '') + (first ? ' first' : ''), !mine ? (first ? av(m.who, m.whoId, 28) : el('span', 'avsp')) : '', b));
     }
     bubbles.scrollTop = bubbles.scrollHeight;
