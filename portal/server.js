@@ -627,6 +627,12 @@ app.post('/api/w/files/unshare', jsonBody, W_((t, r) => W.unshare(t, r.body?.id)
 // chat
 app.get('/api/w/chat', W_((t) => W.rooms(t)));
 app.get('/api/w/chat/:token/seen', W_((t, r) => W.seen(t, r.params.token)));
+// QR code (PNG) for links people share in the app, e.g. "scan to get the Workspace app" when inviting a colleague
+app.get('/api/w/qr', async (req, res) => {
+  const text = String(req.query.text || '').slice(0, 500); if (!/^https:\/\//.test(text)) return res.status(400).json({ error: 'Bad link' });
+  try { const { default: QR } = await import('qrcode'); res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=86400' }).send(await QR.toBuffer(text, { width: 480, margin: 1, errorCorrectionLevel: 'M' })); }
+  catch { res.status(500).end(); }
+});
 app.get('/api/w/search', W_((t, r) => W.everything(t, String(r.query.q || ''))));
 app.get('/api/w/chat/:token', W_((t, r) => W.chat(t, r.params.token, r.query.after)));
 app.post('/api/w/chat/:token', jsonBody, W_((t, r) => W.post(t, r.params.token, r.body?.text, r.body?.replyTo)));
