@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Security settings for sign-in (Keycloak realm "workspace") and mail (Stalwart). Idempotent: bash scripts/security.sh
-#   Sign-in: lock an account for 1 minute after 5 wrong passwords, growing up to 15 minutes; passwords of 10+ characters
+#   Sign-in: passkeys (flow browser-passkey); lock an account for 1 minute after 5 wrong passwords, growing up to 15 minutes; passwords of 10+ characters
 #            that are not the username or email; 2-step sign-in with any authenticator app (TOTP, 6 digits, 30 s);
 #            sign-in and failed sign-in events kept 90 days (the admin console's Security page lists failed sign-ins);
 #            the portal's service account may read those events.
@@ -8,6 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
+command -v jq >/dev/null || { echo "security: needs jq (apt install jq)"; exit 1; }
 K() { docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh "$@"; }
 K config credentials --server http://localhost:8080 --realm master --user "$KEYCLOAK_ADMIN" --password "$KEYCLOAK_ADMIN_PASSWORD" >/dev/null
 
@@ -16,11 +17,44 @@ K update realms/workspace \
   -s waitIncrementSeconds=60 -s maxFailureWaitSeconds=900 -s maxDeltaTimeSeconds=43200 -s quickLoginCheckMilliSeconds=1000 -s minimumQuickLoginWaitSeconds=60 \
   -s 'passwordPolicy="length(10) and notUsername and notEmail"' \
   -s otpPolicyType=totp -s otpPolicyAlgorithm=HmacSHA1 -s otpPolicyDigits=6 -s otpPolicyPeriod=30 -s otpPolicyLookAheadWindow=1 \
-  -s eventsEnabled=true -s eventsExpiration=7776000 -s 'enabledEventTypes=["LOGIN","LOGIN_ERROR","LOGOUT","UPDATE_TOTP","REMOVE_TOTP","UPDATE_PASSWORD"]'
+  -s eventsEnabled=true -s eventsExpiration=7776000 -s 'enabledEventTypes=["LOGIN","LOGIN_ERROR","LOGOUT","UPDATE_TOTP","REMOVE_TOTP","UPDATE_PASSWORD","UPDATE_CREDENTIAL","REMOVE_CREDENTIAL"]'
 echo "security: sign-in lockout, password policy, 2-step sign-in policy and sign-in events set"
 
 # the required action people see when 2-step sign-in is required
 K update authentication/required-actions/CONFIGURE_TOTP -r workspace -s enabled=true >/dev/null && echo "security: 2-step setup action enabled"
+
+# ---------- passkeys (Face ID / fingerprint / Windows Hello instead of a password) ----------
+# Flow "browser-passkey": email first, then the person's passkey if they have one, else password (+ their 2-step code).
+# People add a passkey in Account -> Signing in (or the Settings link in the app). Roll back: K update realms/workspace -s browserFlow=browser
+BASE_HOST="${DOMAIN:-${BASE_DOMAIN:-globalhostia.com}}"
+K update realms/workspace -s "webAuthnPolicyPasswordlessRpEntityName=GlobalHostia Workspace" -s "webAuthnPolicyPasswordlessRpId=${BASE_HOST}" \
+  -s webAuthnPolicyPasswordlessUserVerificationRequirement=required -s webAuthnPolicyPasswordlessRequireResidentKey=Yes \
+  -s 'webAuthnPolicyPasswordlessSignatureAlgorithms=["ES256","RS256"]' >/dev/null
+K update authentication/required-actions/webauthn-register-passwordless -r workspace -s enabled=true >/dev/null 2>&1 \
+  || K create authentication/register-required-action -r workspace -s providerId=webauthn-register-passwordless -s name="Passkey" >/dev/null
+if ! K get authentication/flows -r workspace --fields alias --format csv --noquotes | grep -qx browser-passkey; then
+  F=authentication/flows
+  K create $F -r workspace -s alias=browser-passkey -s providerId=basic-flow -s topLevel=true -s builtIn=false -s "description=Email, then passkey or password (+2-step)" >/dev/null
+  K create $F/browser-passkey/executions/execution -r workspace -s provider=auth-cookie >/dev/null
+  K create $F/browser-passkey/executions/flow -r workspace -s alias=bp-forms -s type=basic-flow -s provider=registration-page-form >/dev/null
+  K create $F/bp-forms/executions/execution -r workspace -s provider=auth-username-form >/dev/null
+  K create $F/bp-forms/executions/flow -r workspace -s alias=bp-how -s type=basic-flow -s provider=registration-page-form >/dev/null
+  K create $F/bp-how/executions/execution -r workspace -s provider=webauthn-authenticator-passwordless >/dev/null
+  K create $F/bp-how/executions/flow -r workspace -s alias=bp-password -s type=basic-flow -s provider=registration-page-form >/dev/null
+  K create $F/bp-password/executions/execution -r workspace -s provider=auth-password-form >/dev/null
+  K create $F/bp-password/executions/flow -r workspace -s alias=bp-otp -s type=basic-flow -s provider=registration-page-form >/dev/null
+  K create $F/bp-otp/executions/execution -r workspace -s provider=conditional-user-configured >/dev/null
+  K create $F/bp-otp/executions/execution -r workspace -s provider=auth-otp-form >/dev/null
+  # requirements: cookie | forms (alternatives); inside forms: email, then passkey | password(+2-step when set up)
+  setreq() { local id; id=$(K get "$F/$1/executions" -r workspace | jq -r --arg n "$2" '.[] | select(.displayName==$n or .alias==$n or .providerId==$n) | .id' | head -1)
+    [ -n "$id" ] && K update "$F/$1/executions" -r workspace -b "{\"id\":\"$id\",\"requirement\":\"$3\"}" >/dev/null; }
+  setreq browser-passkey auth-cookie ALTERNATIVE; setreq browser-passkey bp-forms ALTERNATIVE
+  setreq bp-forms auth-username-form REQUIRED; setreq bp-forms bp-how REQUIRED
+  setreq bp-how webauthn-authenticator-passwordless ALTERNATIVE; setreq bp-how bp-password ALTERNATIVE
+  setreq bp-password auth-password-form REQUIRED; setreq bp-password bp-otp CONDITIONAL
+  setreq bp-otp conditional-user-configured REQUIRED; setreq bp-otp auth-otp-form REQUIRED
+fi
+K update realms/workspace -s browserFlow=browser-passkey >/dev/null && echo "security: passkeys on (sign-in flow browser-passkey)"
 
 # portal service account: read events (Security page) besides managing users
 SA=$(K get clients -r workspace -q clientId=workspace-admin-api --fields id --format csv --noquotes | head -1)

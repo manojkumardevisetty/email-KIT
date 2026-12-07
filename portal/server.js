@@ -134,7 +134,8 @@ app.get('/auth/callback', async (req, res) => {
     if (!p) return res.redirect('/auth/login');
     const tokens = await c.callback(`${p.base}/auth/callback`, params, { state: params.state, nonce: p.nonce, code_verifier: p.verifier });
     const cl = tokens.claims();
-    Signin.seen(String(cl.email || ''), req, { accountUrl: LINKS.account });   // new device: email the person (background)
+    Brands.byEmail(String(cl.email || '').toLowerCase()).catch(() => null).then((b) =>   // new device: email the person (background)
+      Signin.seen(String(cl.email || ''), req, { accountUrl: LINKS.account, base: APP_URL, company: b?.name || '' }));
     if (p.mobile) {                                   // mobile app: keep the sign-in for this device, hand the app a one-time code
       const user = { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || '', first: cl.given_name || (cl.name || '').split(' ')[0] || '', email: String(cl.email || '').toLowerCase() };
       if (!user.email || !tokens.refresh_token) return res.status(400).send('This sign-in cannot be used in the app. Ask your company admin.');
@@ -267,12 +268,32 @@ app.get('/auth/logout', async (req, res) => {
   catch { res.redirect('/'); }
 });
 
+// "This wasn't me" from a new-sign-in email (no session needed: the link is signed). GET shows a button, POST acts,
+// so mail scanners that open links do not sign anyone out.
+const notMePage = (title, body, form = '') => `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<body style="font:16px/1.5 system-ui,sans-serif;max-width:520px;margin:12vh auto;padding:0 20px;color:#171a26"><h1 style="font-size:22px">${title}</h1><p>${body}</p>${form}</body>`;
+app.get('/signin/not-me', (req, res) => {
+  const { e, x, s } = req.query; const ok = Signin.notMeOk(String(e || ''), x, s);
+  if (!ok) return res.status(400).send(notMePage('This link has expired', 'Change your password in Settings and tell your company admin.'));
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  res.send(notMePage('Secure your account', `Sign <b>${esc(e)}</b> out of every phone and computer now, and choose a new password at your next sign-in?`,
+    `<form method="post"><input type="hidden" name="e" value="${esc(e)}"><input type="hidden" name="x" value="${esc(x)}"><input type="hidden" name="s" value="${esc(s)}"><button style="font:600 16px system-ui;padding:12px 18px;border:0;border-radius:10px;background:#5b34d0;color:#fff;cursor:pointer">Sign out everywhere</button></form>`));
+});
+app.post('/signin/not-me', express.urlencoded({ extended: false, limit: '4kb' }), async (req, res) => {
+  const { e, x, s } = req.body || {};
+  if (!Signin.notMeOk(String(e || ''), x, s)) return res.status(400).send(notMePage('This link has expired', 'Change your password in Settings and tell your company admin.'));
+  try { await Admin.notMe(String(e).toLowerCase()); res.send(notMePage('Done: your account is signed out everywhere', 'Sign in again with your email. You will be asked to choose a new password. Then turn on 2-step sign-in or a passkey in Settings, and tell your company admin.')); }
+  catch (err) { console.warn('not-me', err.message); res.status(502).send(notMePage('That did not work', 'Ask your company admin to sign you out of every device (Company admin → Security).')); }
+});
+
 app.get('/brand/:slug/logo', async (req, res) => {
   const f = await Brands.logoFile(await Brands.get(req.params.slug));
   if (!f) return res.status(404).end();
   res.set({ 'Cache-Control': 'public, max-age=86400', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" }).type(f.type).sendFile(f.path);
 });
 app.get('/brand/for', async (req, res) => {             // ?domain=acme.ae or ?host=workspace.acme.ae
+  // the sign-in pages (id.<base>) show the company's logo and name: allow that origin to read this public answer
+  if (req.get('origin') === `https://id.${BASE}`) res.set({ 'Access-Control-Allow-Origin': `https://id.${BASE}`, Vary: 'Origin' });
   const b = req.query.domain ? await Brands.byDomain(req.query.domain) : await Brands.byHost(req.query.host || req.hostname);
   res.set('Cache-Control', 'public, max-age=300').json(Brands.publicView(b, APP_URL) || {});
 });
@@ -501,6 +522,10 @@ app.post('/api/w/mail/settings', jsonBody, async (req, res) => {
   const brand = await Brands.byEmail(req.s.user.email);
   const pr = await Prefs.get(req.s.user.email);
   res.json({ ...Prefs.resolve(pr, brand, req.s.user), timezone: pr.timezone || '', hour12: pr.hour12 === true, companyTz: W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai' });
+});
+app.get('/api/w/security', async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json({ ...(await Admin.mySecurity(req.s.user.email)), account: LINKS.account, signingIn: `${LINKS.account}account-security/signing-in` }); }
+  catch (e) { res.status(502).json({ error: 'Could not read your sign-in settings' }); }
 });
 app.post('/api/w/mail/labels', jsonBody, W_((t, r) => W.createLabel(t, r.body?.name, r.body?.color)));
 app.post('/api/w/mail/message/:id/label', jsonBody, W_((t, r) => W.setLabel(t, r.params.id, r.body?.label, r.body?.on !== false)));

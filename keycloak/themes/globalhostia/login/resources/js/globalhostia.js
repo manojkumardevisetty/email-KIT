@@ -37,6 +37,31 @@ document.addEventListener('DOMContentLoaded', function () {
   side.appendChild(brand); side.appendChild(story); side.appendChild(app);
   page.insertBefore(side, page.firstChild);
 
+  // the company's own logo, name and colour once we know who is signing in (password, 2-step and 2-step set-up pages):
+  // the person sees whose workspace they are securing; remembered on this browser for the first step next time
+  var who0 = document.getElementById('kc-attempted-username'), user = document.getElementById('username');
+  var dom = ((who0 && who0.textContent) || '').trim().toLowerCase().split('@')[1] || '';
+  try { if (dom) localStorage.setItem('gh-domain', dom); else dom = localStorage.getItem('gh-domain') || ''; } catch (e) {}
+  function companyLook(d) {
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)) return;
+    var api = location.protocol + '//' + location.host.replace(/^id\./, 'app.') + '/brand/for?domain=' + encodeURIComponent(d);
+    fetch(api, { credentials: 'omit' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
+      if (!b || !b.name) return;
+      brand.replaceChildren(mark, document.createTextNode(b.name + ' '), el('span', 'dim', 'Workspace'));
+      if (b.logo) { img.src = b.logo; mark.classList.add('has-logo'); }
+      if (/^#[0-9a-f]{6}$/i.test(b.color || '')) { document.documentElement.style.setProperty('--violet', b.color); document.documentElement.style.setProperty('--violet-2', b.color); }
+      // 2-step set-up: say whose account the authenticator entry is for, with the company logo above the QR code
+      var qr = document.getElementById('kc-totp-secret-qr-code');
+      if (qr && !document.querySelector('.gh-totp-co')) {
+        var co = el('div', 'gh-totp-co'), lg = el('span', 'gh-mark' + (b.logo ? ' has-logo' : '')), li = el('img'); li.src = b.logo || logo; li.alt = ''; lg.appendChild(li);
+        co.appendChild(lg); co.appendChild(el('span', null, 'Protecting your ' + b.name + ' Workspace account'));
+        qr.parentNode.insertBefore(co, qr);
+      }
+    }).catch(function () {});
+  }
+  companyLook(dom);
+  if (user) user.addEventListener('change', function () { var d = (user.value || '').trim().toLowerCase().split('@')[1]; if (d) companyLook(d); });
+
   // signed-in-as row on the password step: avatar, name, "Change" back to the first step
   var row = document.getElementById('kc-username'), nm = document.getElementById('kc-attempted-username'), back = document.getElementById('reset-login');
   if (row && nm && !row.querySelector('.gh-who')) {

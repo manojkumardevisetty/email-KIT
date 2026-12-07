@@ -3,7 +3,7 @@
  * /data/signins/<sha1(email)>.json; a sign-in from a device not seen before sends an email to the person with the time,
  * device and IP, and what to do if it was not them. The very first sign-in only records the device.
  */
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 
 const env = process.env;
@@ -27,8 +27,18 @@ async function send(to, subject, text) {
   await tx.sendMail({ from: `GlobalHostia Workspace <${env.NOTIFY_FROM || env.NOTIFY_SMTP_USER}>`, to, subject, text });
 }
 
+// "This wasn't me" link: signed with the portal secret, valid 7 days, only for that address
+const SECRET = env.PORTAL_SESSION_SECRET || '';
+const sig = (email, exp) => createHmac('sha256', SECRET).update(`not-me|${email}|${exp}`).digest('base64url');
+export function notMeLink(base, email) { const exp = Date.now() + 7 * 86_400_000; return `${base}/signin/not-me?e=${encodeURIComponent(email)}&x=${exp}&s=${sig(email, exp)}`; }
+export function notMeOk(email, exp, s) {
+  if (!SECRET || !email || !(Number(exp) > Date.now())) return false;
+  const a = Buffer.from(sig(String(email).toLowerCase(), Number(exp))), b = Buffer.from(String(s || ''));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /** Call after every successful sign-in. Never throws. */
-export async function seen(email, req, { accountUrl = '' } = {}) {
+export async function seen(email, req, { accountUrl = '', base = '', company = '' } = {}) {
   try {
     email = String(email || '').toLowerCase(); if (!email) return;
     const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
@@ -42,14 +52,15 @@ export async function seen(email, req, { accountUrl = '' } = {}) {
       rec.known = rec.known.sort((a, b) => b.last - a.last).slice(0, 30);
       if (!first) {
         const when = new Date().toLocaleString('en-GB', { timeZone: env.TZ || 'Asia/Dubai', dateStyle: 'medium', timeStyle: 'short' });
-        await send(email, 'New sign-in to your GlobalHostia Workspace', [
+        await send(email, `New sign-in to your ${company || 'GlobalHostia'} Workspace`, [
           `Your account ${email} was just used to sign in from a new device.`, '',
           `When: ${when}`, `Device: ${dev}`, `IP address: ${ip || 'unknown'}`, '',
           'If this was you, there is nothing to do.', '',
-          'If it was not you:',
-          `1. Change your password now${accountUrl ? `: ${accountUrl}` : ' (Settings → Account)'}`,
-          '2. Turn on 2-step sign-in in Settings.',
-          '3. Tell your company admin, who can sign you out of every device.', '', 'GlobalHostia Workspace',
+          ...(base ? ['If it was NOT you, open this link: it signs your account out of every device straight away and asks for a new password at your next sign-in:', notMeLink(base, email), ''] : []),
+          'Then:',
+          `1. Choose a new password${accountUrl ? `: ${accountUrl}` : ' (Settings → Account)'}`,
+          '2. Turn on 2-step sign-in or a passkey in Settings.',
+          '3. Tell your company admin.', '', `${company ? `${company} ` : 'GlobalHostia '}Workspace`,
         ].join('\n')).catch((e) => console.warn('signin alert', e?.message || e));
       }
     }

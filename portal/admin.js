@@ -216,6 +216,22 @@ export async function reset2fa(ctx, email) {
   await audit(b, ctx.who, `reset 2-step sign-in for ${email} (sets it up again at next sign-in)`);
   return { ok: true };
 }
+/** The person's own sign-in protection (Settings in the app and on the web). */
+export async function mySecurity(email) {
+  const u = await kcFind(email); if (!u) return { otp: false, passkey: false, required: false };
+  const creds = await kc(`/users/${u.id}/credentials`).catch(() => []);
+  return { otp: creds.some((c) => c.type === 'otp'), passkey: creds.some((c) => /^webauthn/.test(c.type)), required: (u.requiredActions || []).includes('CONFIGURE_TOTP') };
+}
+/** "This wasn't me" from a new-sign-in email: sign the person out everywhere and make them choose a new password. */
+export async function notMe(email) {
+  const u = await kcFind(email); if (!u) return false;
+  await kc(`/users/${u.id}/logout`, { method: 'POST' });
+  const ra = new Set(u.requiredActions || []); ra.add('UPDATE_PASSWORD');
+  await kc(`/users/${u.id}`, { method: 'PUT', body: { requiredActions: [...ra] } });
+  const b = await Brands.byEmail(email).catch(() => null);
+  if (b) await audit(b, email, 'reported a sign-in that was not them: signed out everywhere, new password required');
+  return true;
+}
 export async function signOutEverywhere(ctx, email) {
   const { b } = ctx; domainOf(b, email); const u = await kcFind(email); if (!u) throw new Http(404, 'Not found');
   await kc(`/users/${u.id}/logout`, { method: 'POST' });
