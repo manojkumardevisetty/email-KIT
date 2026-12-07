@@ -155,5 +155,16 @@
     menu.append(mi('out', 'Sign out', '/auth/logout'), el('div', 'menu__f', 'Powered by GlobalHostia'));
     return me;
   });
-  window.GH = { $, el, ico, btn, api, toast, modal, field, input, av, colorFor, initials, hm, when, size, ready, q, search, railLinks };
+  // ---- time zones: wall-clock date and time in a zone <-> a moment (the company's or the person's zone, not the browser's)
+  const zparts = (ms, tz) => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(new Date(ms)).filter((x) => x.type !== 'literal').map((x) => [x.type, x.value]));
+  /** "2026-12-08", "09:00" in zone tz -> epoch ms */
+  const zoned = (date, time, tz) => {
+    const [y, mo, d] = date.split('-').map(Number), [h, mi] = time.split(':').map(Number), want = Date.UTC(y, mo - 1, d, h, mi);
+    let ms = want; for (let i = 0; i < 3; i++) { const p = zparts(ms, tz); ms += want - Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute); }
+    return ms;
+  };
+  /** epoch ms -> { date: "2026-12-08", time: "09:00" } in zone tz */
+  const zlocal = (ms, tz) => { const p = zparts(ms, tz); return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` }; };
+  window.GH = { $, el, ico, btn, api, toast, modal, field, input, av, colorFor, initials, hm, when, size, ready, q, search, railLinks, zoned, zlocal };
 })();

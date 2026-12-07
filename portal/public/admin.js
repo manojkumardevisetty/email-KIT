@@ -376,8 +376,22 @@
           h('div', { class: 'field' }, h('span', null, 'Main colour (buttons and highlights)'), h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center' } }, sw, pick)))),
         h('article', { class: 'panel', style: { padding: '14px' } }, h('div', { class: 'field' }, h('span', null, 'Preview'), pv),
           h('p', { class: 'dim small' }, 'Your logo and colour appear on Home, in meetings and on invitations. "Powered by GlobalHostia" stays small in the account menu.'))),
-      sigCard()];
+      sigCard(), tzCard()];
   };
+  // the company's time zone: the default for everyone (send later, calendar, reminders); each person may pick their own
+  function tzCard() {
+    const m = me.company; let zones = []; try { zones = Intl.supportedValuesOf('timeZone'); } catch {}
+    if (!zones.includes(m.timezone)) zones.unshift(m.timezone);
+    const sel = h('select', null, ...zones.map((z) => h('option', { value: z, selected: z === m.timezone }, z.replace(/_/g, ' '))));
+    const now = h('span', { class: 'dim small' });
+    const show = () => { try { now.textContent = `Time there now: ${new Date().toLocaleString('en-GB', { timeZone: sel.value, weekday: 'short', hour: '2-digit', minute: '2-digit' })}`; } catch {} };
+    sel.onchange = show; show();
+    const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => { await api('/look', { method: 'POST', body: { timezone: sel.value } }); m.timezone = sel.value; toast('Time zone saved. It applies to everyone who has not picked their own.'); }) }, 'Save time zone');
+    return h('article', { class: 'panel', style: { padding: '14px' } }, h('div', { class: 'form' },
+      h('h2', { style: { margin: '0 0 4px', fontSize: '16px' } }, 'Company time zone'),
+      h('p', { class: 'dim small', style: { margin: 0 } }, 'Used for everyone by default: scheduled emails, calendar and reminders. People can still choose their own time zone in their settings.'),
+      h('label', { class: 'field' }, h('span', null, 'Time zone'), sel), now, h('div', null, save)));
+  }
 
   V.dns = async () => {
     const list = await api('/dns');

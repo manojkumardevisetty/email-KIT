@@ -469,7 +469,9 @@ export async function saveLook(ctx, body) {
   if (body.name != null || body.color != null) pro(ctx, 'brand');
   if (body.name != null) { const n = clean(body.name, 60); if (n.length < 2) throw bad('Enter the company name'); b.name = n; }
   if (body.color != null) { if (!Brands.HEX.test(body.color)) throw bad('Pick a colour'); b.color = body.color.toLowerCase(); }
-  await Brands.save(b); await audit(b, ctx.who, 'updated look');
+  // the company's time zone: the default for everyone (calendar, send later, reminders); people may pick their own
+  if (body.timezone != null) { const z = W.validTz(body.timezone); if (!z) throw bad('Pick a time zone from the list'); b.timezone = z; }
+  await Brands.save(b); await audit(b, ctx.who, body.timezone != null ? `set the time zone to ${b.timezone}` : 'updated look');
   return Brands.publicView(b);
 }
 export async function saveSignature(ctx, body) {

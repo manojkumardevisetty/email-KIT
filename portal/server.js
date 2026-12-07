@@ -339,7 +339,11 @@ async function me(req) {
   const brand = (await Brands.byEmail(email)) || (await Brands.byHost(req.hostname));
   const role = SUPERS.includes(email) ? 'super' : (brand?.admins || []).includes(email) ? 'admin' : 'user';
   const plan = Brands.tierOf(brand);
-  return { user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: LINKS, billing: billingOf(brand), assistant: AI.enabled() && plan.features.includes('assistant') };
+  // time zone: the person's own choice, else the company's, else the server default (Asia/Dubai)
+  const companyTz = W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai';
+  const userTz = W.validTz((await Prefs.get(email)).timezone) || null;
+  return { user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: LINKS, billing: billingOf(brand), assistant: AI.enabled() && plan.features.includes('assistant'),
+    tz: userTz || companyTz, companyTz, userTz };
 }
 app.get('/api/me', async (req, res) => res.set('Cache-Control', 'no-store').json(await me(req)));
 // mobile: sign out, signed-in devices, account deletion request (App Store / Google Play requirement)
@@ -483,15 +487,19 @@ app.post('/api/w/mail/ooo', jsonBody, W_((t, r) => W.setOoo(t, r.body || {})));
 app.post('/api/w/mail/message/:id/snooze', jsonBody, W_((t, r) => r.body?.until ? W.snooze(t, r.params.id, r.body.until) : W.unsnooze(t, r.params.id)));
 app.get('/api/w/mail/settings', async (req, res) => {
   const brand = await Brands.byEmail(req.s.user.email);
-  res.set('Cache-Control', 'no-store').json({ ...Prefs.resolve(await Prefs.get(req.s.user.email), brand, req.s.user), companyName: brand?.name || '' });
+  const pr = await Prefs.get(req.s.user.email);
+  res.set('Cache-Control', 'no-store').json({ ...Prefs.resolve(pr, brand, req.s.user), companyName: brand?.name || '', timezone: pr.timezone || '', companyTz: W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai' });
 });
 app.post('/api/w/mail/settings', jsonBody, async (req, res) => {
   const patch = {};
   if (typeof req.body?.signature === 'string') patch.signature = Prefs.clean(req.body.signature);
   if (typeof req.body?.sigOn === 'boolean') patch.sigOn = req.body.sigOn;
+  // personal time zone: '' = follow the company's
+  if (typeof req.body?.timezone === 'string') { const z = req.body.timezone ? W.validTz(req.body.timezone) : ''; if (z === null) return res.status(400).json({ error: 'Pick a time zone from the list' }); patch.timezone = z; }
   await Prefs.set(req.s.user.email, patch);
   const brand = await Brands.byEmail(req.s.user.email);
-  res.json(Prefs.resolve(await Prefs.get(req.s.user.email), brand, req.s.user));
+  const pr = await Prefs.get(req.s.user.email);
+  res.json({ ...Prefs.resolve(pr, brand, req.s.user), timezone: pr.timezone || '', companyTz: W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai' });
 });
 app.post('/api/w/mail/labels', jsonBody, W_((t, r) => W.createLabel(t, r.body?.name, r.body?.color)));
 app.post('/api/w/mail/message/:id/label', jsonBody, W_((t, r) => W.setLabel(t, r.params.id, r.body?.label, r.body?.on !== false)));
@@ -688,7 +696,7 @@ app.get('/api/admin/companies', A((c) => Admin.companies(c), false));
 app.post('/api/admin/companies', A((c, r) => Admin.saveCompany(c, r.body), false));
 app.post('/api/admin/companies/:slug/delete', A((c, r) => Admin.deleteCompany(c, r.params.slug, r.body?.confirm), false));
 app.post('/api/admin/companies/:slug/logo', express.raw({ type: ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'], limit: '600kb' }), A((c, r) => Admin.companyLogo(c, r.params.slug, r.get('content-type'), r.body), false));
-app.get('/api/admin/me', A((c) => ({ super: c.isSuper, company: c.b ? { slug: c.b.slug, name: c.b.name, domains: c.b.domains, plan: c.b.plan, hosts: c.b.hosts || [], color: c.b.color, logo: Brands.publicView(c.b).logo, description: c.b.description || '', sampleDescription: Brands.sampleDescription(c.b.name), signature: c.b.signature || '', sigMode: c.b.sigMode || 'default' } : null }), false));
+app.get('/api/admin/me', A((c) => ({ super: c.isSuper, company: c.b ? { slug: c.b.slug, name: c.b.name, domains: c.b.domains, plan: c.b.plan, hosts: c.b.hosts || [], color: c.b.color, logo: Brands.publicView(c.b).logo, description: c.b.description || '', sampleDescription: Brands.sampleDescription(c.b.name), signature: c.b.signature || '', sigMode: c.b.sigMode || 'default', timezone: W.validTz(c.b.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai' } : null }), false));
 app.get('/admin/reveal/:k', (req, res) => {             // temporary password from an AI admin action, shown once
   const r = Link.takeReveal(req.params.k, String(req.s.user.email || '').toLowerCase());
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

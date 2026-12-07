@@ -392,10 +392,29 @@
     };
     const sb = btn('btn btn--pri', 'send', 'Send', () => send());
     const later = btn('btn', 'clock', 'Send later', () => {
-      const t = new Date(); t.setDate(t.getDate() + 1); t.setHours(8, 0, 0, 0);
-      const when = el('input'); when.type = 'datetime-local'; const pad = (n) => String(n).padStart(2, '0');
-      when.value = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T08:00`;
-      let cl; cl = modal('Send later', el('div', 'form', field('Send at', when, 'Goes out within about 5 minutes of this time.')), [btn('btn', null, 'Cancel', () => cl()), btn('btn btn--pri', 'clock', 'Schedule', () => { cl(); send(new Date(when.value).getTime()); })]);
+      // times are in the person's time zone (their own, else the company's), not the browser's
+      const tz = S.me.tz || 'Asia/Dubai', now = Date.now(), today = GH.zlocal(now, tz);
+      const dayAt = (addDays, hhmm) => { const d = GH.zlocal(now + addDays * 86400000, tz); return GH.zoned(d.date, hhmm, tz); };
+      const dow = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(new Date(now));
+      const toMon = (({ Mon: 7, Tue: 6, Wed: 5, Thu: 4, Fri: 3, Sat: 2, Sun: 1 })[dow]) || 7;
+      const presets = [
+        ['In 1 hour', now + 3600000],
+        ...(+today.time.slice(0, 2) < 17 ? [['This evening, 18:00', GH.zoned(today.date, '18:00', tz)]] : []),
+        ['Tomorrow morning, 08:00', dayAt(1, '08:00')], ['Tomorrow afternoon, 13:00', dayAt(1, '13:00')], ['Monday morning, 08:00', dayAt(toMon, '08:00')],
+      ];
+      const start = GH.zlocal(dayAt(1, '08:00'), tz);
+      const date = el('input'); date.type = 'date'; date.value = start.date; date.min = today.date;
+      const time = el('input'); time.type = 'time'; time.value = start.time; time.step = 300;
+      const fmt = (ms) => new Date(ms).toLocaleString('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const pick = (ms) => { const l = GH.zlocal(ms, tz); date.value = l.date; time.value = l.time; show(); };
+      const info = el('div', 'small dim');
+      const show = () => { const ms = GH.zoned(date.value, time.value, tz); info.textContent = ms > Date.now() + 60000 ? `Sends ${fmt(ms)} (${tz.replace(/_/g, ' ')} time)` : 'Pick a time in the future.'; };
+      date.oninput = show; time.oninput = show; show();
+      const chips = el('div', null, ...presets.map(([l, ms]) => btn('chip', null, l, () => pick(ms))));
+      chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px'; const dt = el('div', null, field('Date', date), field('Time', time)); dt.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px';
+      let cl; cl = modal('Send later', el('div', 'form', chips, dt, info,
+        el('div', 'small dim', 'Change your time zone in Settings.')),
+        [btn('btn', null, 'Cancel', () => cl()), btn('btn btn--pri', 'clock', 'Schedule', () => { const ms = GH.zoned(date.value, time.value, tz); if (!(ms > Date.now() + 60000)) return toast('Pick a time in the future'); cl(); send(ms); })]);
     });
     const foot = el('div', 'composer__f', sb, later, el('span', 'grow'), showCc);
     const parts = [head, ...(fromSel ? [el('div', 'cline', el('label', null, 'From'), fromSel)] : []), el('div', 'cline', el('label', null, 'To'), to), ccLine, bccLine, el('div', 'cline', el('label', null, 'Subject'), subj), bar, ta, chips];

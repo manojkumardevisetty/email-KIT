@@ -41,6 +41,17 @@
     note();
     box.firstChild.append(card('pen', 'Email signature', el('label', 'sharerow', el('div', null, el('b', null, 'Add my signature to emails')), on), ed.el, info, save));
   })();
+  // time zone: the company's by default, or the person's own
+  (async () => {
+    let st; try { st = await api('/api/w/mail/settings'); } catch { return; }
+    let zones = []; try { zones = Intl.supportedValuesOf('timeZone'); } catch {}
+    const sel = el('select');
+    sel.append(new Option(`Company time zone (${(st.companyTz || '').replace(/_/g, ' ')})`, ''), ...zones.map((z) => new Option(z.replace(/_/g, ' '), z)));
+    sel.value = st.timezone || '';
+    const save = btn('btn btn--pri', 'check', 'Save time zone', async () => { save.disabled = true;
+      try { await api('/api/w/mail/settings', { method: 'POST', body: { timezone: sel.value } }); toast('Time zone saved'); } catch (e) { toast(e.message); } save.disabled = false; });
+    box.firstChild.append(card('clock', 'Time zone', el('div', 'small dim', 'Used for scheduled emails, your calendar and reminders. Leave it on your company time zone unless you work somewhere else.'), sel, save));
+  })();
   // out-of-office auto-reply
   (async () => {
     let st; try { st = await api('/api/w/mail/ooo'); } catch { return; }
