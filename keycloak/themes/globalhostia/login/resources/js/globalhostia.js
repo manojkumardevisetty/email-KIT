@@ -82,11 +82,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (page) { title.textContent = page[0]; title.setAttribute('data-sub', page[1]); document.title = page[0]; }
     // plain words for the stock help text
     var swap = [[/Provide a Device Name to help you manage your OTP devices\.?/i, 'Give this phone a name, for example "My iPhone", so you can tell your devices apart.'],
-      [/Install one of the following applications on your mobile:?/i, '1. Install an authenticator app on your phone, for example:'],
-      [/Open the application and scan the barcode:?/i, '2. Open it and scan this code:'],
+      [/Install one of the following applications on your mobile:?/i, 'Install an authenticator app on your phone, for example:'],
+      [/Open the application and scan the barcode:?/i, 'Open it and scan this code:'],
       [/Unable to scan\??/i, 'Can\'t scan it?'],
       [/Open the application and enter the key:?/i, 'Open the app and type this key:'],
-      [/Enter the one-time code provided by the application and click Submit to finish the setup\.?/i, '3. Type the 6-digit code the app shows, then press Submit.'],
+      [/Enter the one-time code provided by the application and click Submit to finish the setup\.?/i, 'Type the 6-digit code the app shows, then press Submit.'],
       [/^\s*Device Name\s*$/i, 'Device name'], [/^\s*One-time code\s*$/i, '6-digit code'], [/^\s*New Password\s*$/i, 'New password'], [/^\s*Confirm password\s*$/i, 'Confirm new password']];
     var walk = document.createTreeWalker(document.getElementById('kc-content') || document.body, NodeFilter.SHOW_TEXT), n;
     while ((n = walk.nextNode())) for (var i = 0; i < swap.length; i++) if (swap[i][0].test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(swap[i][0], swap[i][1]);
