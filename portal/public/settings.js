@@ -15,16 +15,21 @@
     seg.append(b); }
   const base = new URL(me.links.meet || location.origin).hostname.replace(/^meet\./, '');
   const dav = `https://workspace.${base}/remote.php/dav`;
-  const acc = el('a', 'btn btn--pri', ico('lock'), 'Change password'); acc.href = me.links.account; acc.target = '_blank'; acc.rel = 'noopener';
-  const sec = el('a', 'btn', ico('user'), 'Two-step sign-in and passkeys'); sec.href = me.links.account; sec.target = '_blank'; sec.rel = 'noopener';
-  // show whether 2-step sign-in and a passkey are on, and open the right page of the account settings
-  api('/api/w/security').then((x) => { sec.href = x.signingIn || sec.href;
-    sec.replaceChildren(ico('user'), `Two-step sign-in: ${x.otp ? 'on' : 'off'} · Passkey: ${x.passkey ? 'on' : 'off'}`); }).catch(() => {});
+  // password, 2-step sign-in and passkeys are set up on our own sign-in pages, then you come back here
+  const hint = encodeURIComponent(me.user.email || '');
+  const acc = el('a', 'btn btn--pri', ico('lock'), 'Change password'); acc.href = `/auth/action?do=password&hint=${hint}`;
+  const sec = el('a', 'btn', ico('user'), 'Set up 2-step sign-in'); sec.href = `/auth/action?do=otp&hint=${hint}`;
+  const pk = el('a', 'btn', ico('user'), 'Add a passkey'); pk.href = `/auth/action?do=passkey&hint=${hint}`;
+  api('/api/w/security').then((x) => {
+    sec.replaceChildren(ico('user'), x.otp ? '2-step sign-in is on · set up again' : 'Set up 2-step sign-in');
+    pk.replaceChildren(ico('user'), x.passkey ? 'Passkey is on · add another' : 'Add a passkey (Face ID / fingerprint)'); }).catch(() => {});
+  const done = new URLSearchParams(location.search).get('done');
+  if (done) { const ok = new URLSearchParams(location.search).get('status') !== 'cancelled'; setTimeout(() => toast(ok ? ({ otp: '2-step sign-in is set up', passkey: 'Passkey added', password: 'Password changed' })[done] || 'Saved' : 'Nothing was changed'), 300); history.replaceState(null, '', '/settings'); }
   const app = el('a', 'btn', ico('lock'), 'Create an app password'); app.href = `${String(me.links.classicSettings || '').replace(/\/user$/, '')}/user/security`; app.target = '_blank'; app.rel = 'noopener';
   box.append(el('div', 'setg',
     card('user', 'Profile', el('div', 'from', GH.av(me.user.name, me.user.email, 48), el('div', null, el('b', null, me.user.name), el('div', 'small dim', me.user.email), el('div', 'small dim', me.brand?.name ? `${me.brand.name} · ${me.user.role === 'user' ? 'Member' : me.user.role === 'admin' ? 'Company admin' : 'GlobalHostia staff'}` : '')))),
     card('moon', 'Appearance', seg, el('div', 'small dim', 'Dark mode is true black. Your company sets the logo and colour.')),
-    card('lock', 'Password and security', el('div', 'small dim', 'One password for mail, meetings, calendar and files.'), el('div', 'top__r', acc, sec)),
+    card('lock', 'Password and security', el('div', 'small dim', 'One password for mail, meetings, calendar and files.'), el('div', 'top__r', acc, sec, pk)),
     card('mail', 'Mail on your phone or Outlook', el('div', 'small dim', 'Use these settings in iPhone Mail, Android, Outlook or Thunderbird. Sign in with your work email and password.'),
       el('div', 'small', el('b', null, 'Incoming (IMAP)')), copyRow(`mx.${base} · port 993 · SSL`), el('div', 'small', el('b', null, 'Outgoing (SMTP)')), copyRow(`mx.${base} · port 587 · STARTTLS (or 465 · SSL)`), copyRow(me.user.email)),
     card('cal', 'Calendar and contacts on your phone', el('div', 'small dim', 'Add a CalDAV / CardDAV account (iPhone: Settings → Calendar → Accounts; Android: DAVx⁵). Use an app password, not your normal password.'),

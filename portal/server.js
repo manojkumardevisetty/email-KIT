@@ -126,16 +126,41 @@ app.get('/auth/login', async (req, res) => {
       code_challenge: generators.codeChallenge(verifier), code_challenge_method: 'S256' }));
   } catch (e) { console.error('login', e.message); res.status(503).send('Sign-in is not available right now. Try again in a minute.'); }
 });
+// Set up 2-step sign-in, add a passkey or change the password on our own (branded) sign-in pages, not the account
+// console: Keycloak's application-initiated actions (kc_action). The app passes return=<its sign-in redirect> and gets
+// sent back there when done; the web comes back to Settings. If the sign-in has expired, the person signs in first.
+const ACTIONS = { otp: 'CONFIGURE_TOTP', passkey: 'webauthn-register-passwordless', password: 'UPDATE_PASSWORD' };
+app.get('/auth/action', async (req, res) => {
+  const what = String(req.query.do || ''), ret = String(req.query.return || '');
+  if (!ACTIONS[what]) return res.status(400).send('Unknown action');
+  if (ret && !Mobile.redirectAllowed(ret)) return res.status(400).send('This link is not valid. Open the app and try again.');
+  try {
+    const c = await oidc(), state = generators.state(), nonce = generators.nonce(), verifier = generators.codeVerifier(), base = ret ? APP_URL : await baseUrl(req);
+    pending.set(state, { nonce, verifier, base, at: Date.now(), back: '/settings', action: { what, ret } });
+    const hint = String(req.query.hint || '').slice(0, 254);
+    res.redirect(c.authorizationUrl({ scope: 'openid', state, nonce, redirect_uri: `${base}/auth/callback`, kc_action: ACTIONS[what],
+      ...(hint ? { login_hint: hint } : {}), code_challenge: generators.codeChallenge(verifier), code_challenge_method: 'S256' }));
+  } catch (e) { console.error('action', e.message); res.status(503).send('This is not available right now. Try again in a minute.'); }
+});
+const actionDone = (res, p, status) => {
+  const { what, ret } = p.action;
+  if (ret) { const u = new URL(ret); u.searchParams.set('done', what); u.searchParams.set('status', status); return res.redirect(u.toString()); }
+  return res.redirect(`/settings?done=${what}&status=${status}`);
+};
 app.get('/auth/callback', async (req, res) => {
   try {
     const c = await oidc();
     const params = c.callbackParams(req);
     const p = pending.get(params.state); pending.delete(params.state);
     if (!p) return res.redirect('/auth/login');
+    if (p.action) {   // 2-step / passkey / password set-up finished (or cancelled): no new sign-in, just go back
+      const status = /^(success|cancelled|error)$/.test(String(req.query.kc_action_status || '')) ? String(req.query.kc_action_status) : params.error ? 'cancelled' : 'success';
+      return actionDone(res, p, status);
+    }
     const tokens = await c.callback(`${p.base}/auth/callback`, params, { state: params.state, nonce: p.nonce, code_verifier: p.verifier });
     const cl = tokens.claims();
     Brands.byEmail(String(cl.email || '').toLowerCase()).catch(() => null).then((b) =>   // new device: email the person (background)
-      Signin.seen(String(cl.email || ''), req, { accountUrl: LINKS.account, base: APP_URL, company: b?.name || '' }));
+      Signin.seen(String(cl.email || ''), req, { accountUrl: `${APP_URL}/auth/action?do=password`, base: APP_URL, company: b?.name || '' }));
     if (p.mobile) {                                   // mobile app: keep the sign-in for this device, hand the app a one-time code
       const user = { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || '', first: cl.given_name || (cl.name || '').split(' ')[0] || '', email: String(cl.email || '').toLowerCase() };
       if (!user.email || !tokens.refresh_token) return res.status(400).send('This sign-in cannot be used in the app. Ask your company admin.');

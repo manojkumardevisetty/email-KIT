@@ -148,7 +148,7 @@
     }
     meBtn.textContent = initials(me.user.name);
     const mi = (icon, label, href) => { const a = el('a', null, ico(icon), label); a.href = href; a.setAttribute('role', 'menuitem'); return a; };
-    menu.append(el('div', 'menu__h', el('b', null, me.user.name), el('span', null, me.user.email)), mi('user', 'Account and password', me.links.account), mi('gear', 'Settings', me.links.settings));
+    menu.append(el('div', 'menu__h', el('b', null, me.user.name), el('span', null, me.user.email)), mi('user', 'Password and security', me.links.settings), mi('gear', 'Settings', me.links.settings));
     if (me.user.role !== 'user') menu.append(mi('people', 'Company admin', '/admin'));
     const classic = me.links[{ mail: 'classicMail', cal: 'classicCalendar', files: 'classicFiles', people: 'classicContacts', settings: 'classicSettings', chat: 'classicChat' }[app]];
     if (classic) menu.append(mi('next', 'Open the classic view', classic));
