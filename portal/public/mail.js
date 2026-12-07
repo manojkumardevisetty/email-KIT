@@ -5,7 +5,7 @@
   const ROLE_ICON = { inbox: 'inbox', sent: 'send', drafts: 'draft', archive: 'archive', junk: 'junk', trash: 'trash', flagged: 'star', snoozed: 'clock' };
   const ROLE_NAME = { inbox: 'Inbox', sent: 'Sent', drafts: 'Drafts', archive: 'Archive', junk: 'Junk', trash: 'Deleted' };
   let open = null;
-  const S = { me: null, acc: null, box: null, msgs: [], next: null, sel: null, cur: null, filter: 'all', q: '', loading: false, labels: [], label: null };
+  const S = { me: null, acc: null, box: null, msgs: [], next: null, sel: null, cur: null, filter: 'all', q: '', loading: false, labels: [], label: null, picked: new Set() };
 
   // ---------- layout ----------
   const wrap = el('div', 'app3 mail');
@@ -16,7 +16,35 @@
   const listHead = el('div', 'toolbar'); const listTitle = el('h2', null, 'Inbox');
   const chips = el('div', 'seg'); const FIL = [['all', 'All'], ['unread', 'Unread'], ['flagged', 'Starred'], ['att', 'Files']];
   for (const [k, l] of FIL) { const b = btn(k === 'all' ? 'on' : '', null, l, () => { S.filter = k; chips.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); renderList(); }); chips.append(b); }
-  listHead.append(listTitle, chips, btn('iconbtn', 'refresh', null, () => loadList(), 'Refresh'));
+  listHead.append(listTitle, chips, btn('iconbtn', 'check', null, () => readAll(), 'Mark all as read'), btn('iconbtn', 'refresh', null, () => loadList(), 'Refresh'));
+  // several emails at once: tick the avatar (or Ctrl/Cmd-click a row), then act on all of them
+  const bulkBar = el('div', 'toolbar bulkbar'); bulkBar.hidden = true;
+  function renderBulk() {
+    const n = S.picked.size; bulkBar.hidden = !n; if (!n) return;
+    const shownIds = visible().map((m) => m.id), all = shownIds.length && shownIds.every((id) => S.picked.has(id));
+    const arch = S.acc.boxes.find((b) => b.role === 'archive');
+    bulkBar.replaceChildren(btn('iconbtn', 'x', null, () => { S.picked.clear(); renderList(); }, 'Stop selecting'), el('b', null, `${n} selected`),
+      btn('btn', null, all ? 'Clear' : 'Select all', () => { if (all) S.picked.clear(); else shownIds.forEach((id) => S.picked.add(id)); renderList(); }), el('span', 'grow'),
+      btn('btn', 'mail', 'Read', () => bulk('read')), btn('btn', 'mail', 'Unread', () => bulk('unread')),
+      ...(arch && S.box.role !== 'archive' ? [btn('btn', 'archive', 'Archive', () => bulk('move', arch.id))] : []), btn('btn btn--danger', 'trash', 'Delete', () => bulk('delete')));
+  }
+  async function bulk(action, dest) {
+    const ids = [...S.picked]; if (!ids.length) return; const gone = action === 'delete' || action === 'move';
+    const before = S.msgs.slice();
+    if (gone) S.msgs = S.msgs.filter((m) => !S.picked.has(m.id)); else S.msgs.forEach((m) => { if (S.picked.has(m.id)) m.unread = action === 'unread'; });
+    S.picked.clear(); renderList();
+    try {
+      const r = await api('/api/w/mail/bulk', { method: 'POST', body: { ids, action, box: S.box.id, dest } });
+      toast(`${r.done} ${r.done === 1 ? 'email' : 'emails'} ${({ read: 'marked as read', unread: 'marked as unread', delete: 'moved to Deleted', move: 'archived' })[action]}${r.failed.length ? `, ${r.failed.length} could not be changed` : ''}`);
+    } catch (e) { S.msgs = before; renderList(); toast(e.message); }
+    sync();
+  }
+  async function readAll() {
+    if (!S.box?.unread && !S.msgs.some((m) => m.unread)) return toast('Everything here is already read');
+    S.msgs.forEach((m) => { m.unread = false; }); renderList();
+    try { await api(`/api/w/mail/box/${S.box.id}/read-all`, { method: 'POST' }); toast(`All of ${listTitle.textContent} marked as read`); } catch (e) { toast(e.message); }
+    sync();
+  }
   // Gmail-style tabs over the Inbox: the sorter service files new mail into these folders on the mail server
   const TABS = [['primary', 'Primary', 'inbox'], ['promotions', 'Promotions', 'tag'], ['social', 'Social', 'people'], ['updates', 'Updates', 'info']];
   const TAB_RE = /^(promotions|social|updates)$/i;
@@ -34,7 +62,7 @@
       t.addEventListener('drop', (e) => { e.preventDefault(); t.classList.remove('drop'); const m = S.msgs.find((x) => x.id === Number(e.dataTransfer.getData('text/x-gh-mail'))); if (m) moveTo(m, b); });
       return t; }).filter(Boolean));
   }
-  const list = el('div', 'scroll'); listCol.append(listHead, tabsEl, list);
+  const list = el('div', 'scroll'); listCol.append(listHead, bulkBar, tabsEl, list);
   list.onscroll = () => { if (list.scrollTop + list.clientHeight > list.scrollHeight - 200) loadMore(); };
   emptyRead();
 
@@ -118,7 +146,7 @@
   }
   const tagChips = (tags) => { const w = el('span', 'tags'); for (const t of tags || []) { const c = el('span', 'tag', t.name); const col = t.color || S.labels.find((x) => x.label === t.label)?.color || '#64748b'; c.style.setProperty('--c', col); w.append(c); } return w; };
   async function openBox(b) {
-    S.box = b; S.label = null; listTitle.textContent = tabOf(b) ? 'Inbox' : ROLE_NAME[b.role] || b.name; renderSide(); renderTabs();
+    S.box = b; S.label = null; S.picked.clear(); listTitle.textContent = tabOf(b) ? 'Inbox' : ROLE_NAME[b.role] || b.name; renderSide(); renderTabs();
     history.replaceState(null, '', `/mail?box=${b.id}`); await loadList();
   }
   async function loadList() {
@@ -136,8 +164,9 @@
   const dayLabel = (t) => { const d = new Date(t), n = new Date(), y = new Date(Date.now() - 864e5);
     if (d.toDateString() === n.toDateString()) return 'Today'; if (d.toDateString() === y.toDateString()) return 'Yesterday';
     if (n - d < 7 * 864e5) return 'This week'; return d.toLocaleDateString([], { month: 'long', year: n.getFullYear() === d.getFullYear() ? undefined : 'numeric' }); };
+  const visible = () => S.msgs.filter((m) => (S.filter === 'all' || (S.filter === 'unread' ? m.unread : S.filter === 'att' ? m.attachments : m.flagged)) && (!S.label || (m.tags || []).some((t) => t.label === S.label)));
   function renderList() {
-    const ms = S.msgs.filter((m) => (S.filter === 'all' || (S.filter === 'unread' ? m.unread : S.filter === 'att' ? m.attachments : m.flagged)) && (!S.label || (m.tags || []).some((t) => t.label === S.label)));
+    const ms = visible(); renderBulk();
     if (!ms.length) { list.replaceChildren(el('div', 'empty-big', el('div', null, ico(S.q ? 'search' : 'inbox'), el('b', null, S.q ? 'No matches' : 'Nothing here'), el('div', 'small', S.q ? 'Try other words.' : 'You are all caught up.')))); return; }
     const out = []; let last = '';
     const sent = S.box.role === 'sent' || S.box.role === 'drafts';
@@ -147,8 +176,12 @@
       const st = btn('starbtn' + (m.flagged ? ' on' : ''), 'star', null, (e) => { e.stopPropagation(); star(m); }, m.flagged ? 'Remove star' : 'Star');
       const meta = el('span', 'meta'); if (m.attachments) meta.append(ico('clip')); meta.append(when(m.date), st);
       const sub = el('span', 'sub'); if (m.tags?.length) sub.append(tagChips(m.tags)); sub.append(m.subject);
-      const r = el('div', 'mrow' + (m.unread ? ' unread' : '') + (S.sel === m.id ? ' on' : '') + (m.flagged ? ' starred' : ''), av(m.from.name, m.from.email), el('span', 'who', who), meta, sub, el('span', 'pre', m.preview));
-      r.tabIndex = 0; r.onclick = () => openMsg(m.id); r.onkeydown = (e) => { if (e.key === 'Enter') openMsg(m.id); if (e.key === 's') star(m); }; r.dataset.id = m.id;
+      const picked = S.picked.has(m.id);
+      const pick = el('span', 'pick' + (picked ? ' on' : ''), picked ? ico('check') : av(m.from.name, m.from.email));
+      pick.title = picked ? 'Unselect' : 'Select'; pick.setAttribute('role', 'checkbox'); pick.setAttribute('aria-checked', String(picked));
+      pick.onclick = (e) => { e.stopPropagation(); if (picked) S.picked.delete(m.id); else S.picked.add(m.id); renderList(); };
+      const r = el('div', 'mrow' + (m.unread ? ' unread' : '') + (S.sel === m.id ? ' on' : '') + (picked ? ' picked' : '') + (m.flagged ? ' starred' : ''), pick, el('span', 'who', who), meta, sub, el('span', 'pre', m.preview));
+      r.tabIndex = 0; r.onclick = (e) => { if (e.ctrlKey || e.metaKey || S.picked.size) { pick.onclick(e); return; } openMsg(m.id); }; r.onkeydown = (e) => { if (e.key === 'Enter') openMsg(m.id); if (e.key === 's') star(m); }; r.dataset.id = m.id;
       r.draggable = true; r.ondragstart = (e) => { e.dataTransfer.setData('text/x-gh-mail', String(m.id)); e.dataTransfer.effectAllowed = 'move'; r.classList.add('dragging'); }; r.ondragend = () => r.classList.remove('dragging');
       out.push(r);
     }

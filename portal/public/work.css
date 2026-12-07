@@ -332,3 +332,11 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .sbanner--bad{background:#fdecec;color:#9b1c1c;border-color:#f5b5b5}
 :root[data-theme="dark"] .sbanner{background:#3a2c10;color:#ffd998;border-color:#5c4719}
 :root[data-theme="dark"] .sbanner--bad{background:#3d1717;color:#ffb4b4;border-color:#6b2626}
+
+/* selecting several emails */
+.mrow .pick{grid-row:1/4;cursor:pointer;display:grid;place-items:center;width:30px;height:30px;border-radius:50%}
+.mrow .pick.on{background:var(--violet);color:#fff}.mrow .pick.on svg{width:16px;height:16px;stroke:#fff}
+.mrow.picked{background:var(--soft)}
+.bulkbar{gap:8px;flex-wrap:wrap;background:var(--soft);border-bottom:1px solid var(--line2)}
+.btn--danger{color:#c62828!important}
+.mrow .pick .av{grid-row:auto}
