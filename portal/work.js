@@ -533,7 +533,8 @@ export async function rooms(t) {
   const d = (await ocs(t, '/v4/room')) || [];
   return d.filter((r) => r.type !== 4 && r.type !== 6).map((r) => ({ token: r.token, name: r.displayName || r.name, type: r.type === 1 ? 'person' : 'group', other: r.type === 1 ? r.name : '',
     unread: r.unreadMessages || 0, mention: !!r.unreadMention, last: r.lastMessage ? { who: r.lastMessage.actorDisplayName, text: msgText(r.lastMessage).slice(0, 120), at: (r.lastMessage.timestamp || 0) * 1000 } : null,
-    at: (r.lastActivity || 0) * 1000, favorite: !!r.isFavorite })).sort((a, b) => (b.favorite - a.favorite) || b.at - a.at);
+    at: (r.lastActivity || 0) * 1000, favorite: !!r.isFavorite,
+    call: r.hasCall ? (r.callStartTime || r.lastActivity || 0) * 1000 : 0, inCall: (r.participantFlags || 0) > 0 })).sort((a, b) => (b.favorite - a.favorite) || b.at - a.at);
 }
 export async function chat(t, token, after) {
   tok(token);

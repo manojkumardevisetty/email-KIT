@@ -25,7 +25,7 @@ export async function send(messages) {
 
 /** What is new for one device since last time (pure: easy to test). */
 export function diff(seen, { mail, rooms }, prefs) {
-  const next = { mail: seen.mail || 0, chat: { ...(seen.chat || {}) } }, notes = [];
+  const next = { mail: seen.mail || 0, chat: { ...(seen.chat || {}) }, call: { ...(seen.call || {}) } }, notes = [];
   const first = !seen.mail && !seen.chat;
   if (mail?.connected && prefs.mail) {
     const fresh = (mail.messages || []).filter((m) => m.unread && m.id > (seen.mail || 0));
@@ -37,6 +37,8 @@ export function diff(seen, { mail, rooms }, prefs) {
       const at = r.last?.at || 0;
       if (!first && r.unread > 0 && at > (seen.chat?.[r.token] || 0)) notes.push({ kind: 'chat', token: r.token, title: prefs.preview ? r.name : 'New chat message', body: prefs.preview ? clip(`${r.type === 'group' && r.last?.who ? `${r.last.who}: ` : ''}${r.last?.text || ''}`, 140) : 'Open Workspace to read it.' });
       if (at) next.chat[r.token] = Math.max(at, seen.chat?.[r.token] || 0);
+      // a call started in a chat the person is not already in: ring the phone (once per call)
+      if (r.call && !r.inCall) { if (!first && r.call > (seen.call?.[r.token] || 0)) notes.push({ kind: 'call', token: r.token, title: prefs.preview ? `${r.name} is calling` : 'Incoming call', body: 'Tap to open the chat and join the call.' }); next.call[r.token] = r.call; }
     }
   }
   return { next, notes: notes.slice(0, 5) };
@@ -55,7 +57,7 @@ export async function tick(oidc) {
         const { next, notes } = diff(d.push.seen || {}, { mail, rooms }, d.push);
         if (notes.length) {
           const res = await send(notes.map((n) => ({ to: d.push.token, title: n.title, body: n.body, sound: 'default', priority: 'high',
-            channelId: n.kind === 'mail' ? 'mail' : 'chat', ...(n.badge != null ? { badge: n.badge } : {}),
+            channelId: n.kind === 'mail' ? 'mail' : n.kind === 'call' ? 'reminders' : 'chat', ...(n.kind === 'call' ? { interruptionLevel: 'time-sensitive' } : {}), ...(n.badge != null ? { badge: n.badge } : {}),
             subtitle: d.user.email, data: { account: d.user.email, ...(n.kind === 'mail' ? { url: `/message/${n.id}` } : { url: `/chat/${n.token}` }) } })));
           if (res.some((x) => x?.details?.error === 'DeviceNotRegistered')) { await Mobile.setPushOff(d.id); continue; }
         }
@@ -67,7 +69,7 @@ export async function tick(oidc) {
 /** "Send a test notification" from the app: straight to this phone, with the push service's answer. */
 export async function test(rec) {
   if (!rec?.push?.token) return { ok: false, error: 'Notifications are off for this phone. Turn them on in Settings, then try again.' };
-  const [r] = await send([{ to: rec.push.token, title: 'Notifications work', body: 'You will get new email and chat messages here.', sound: 'default', priority: 'high', channelId: 'mail', data: { url: '/' } }]);
+  const [r] = await send([{ to: rec.push.token, title: 'Notifications work', body: 'You will get new email, chat messages and calls here.', sound: 'default', priority: 'high', channelId: 'mail', data: { url: '/' } }]);
   return r?.status === 'ok' ? { ok: true } : { ok: false, error: r?.message || 'The push service did not answer', code: r?.details?.error || '' };
 }
 export function start(oidc) {
