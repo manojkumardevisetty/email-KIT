@@ -108,7 +108,9 @@ export async function flag(t, id, flags) {
   return { ok: true };
 }
 const boxOf = async (t, id) => { const m = await j(await nc(t, `/apps/mail/api/messages/${id}`, { timeout: 8000 })); return m?.mailboxId ?? m?.data?.mailboxId ?? null; };
-const statsNow = (t, mb) => (mb ? nc(t, `/apps/mail/api/mailboxes/${enc(mb)}/stats`, { timeout: 8000 }).catch(() => {}) : null);
+// Mail's GET .../stats only returns the saved numbers; POST .../sync (changes only) ends with syncStats, which reads the
+// folder's live STATUS from the mail server and saves it
+const statsNow = (t, mb) => (mb ? nc(t, `/apps/mail/api/mailboxes/${enc(mb)}/sync`, { ...json('POST', {}), timeout: 15000 }).catch(() => {}) : null);
 async function recount(t, id) { await statsNow(t, await boxOf(t, id)); }
 // ---------- folders ----------
 const FOLDER = /^[^\u0000-\u001f\\*%"]{1,80}$/;
