@@ -109,8 +109,15 @@ export async function flag(t, id, flags) {
 }
 const boxOf = async (t, id) => { const m = await j(await nc(t, `/apps/mail/api/messages/${id}`, { timeout: 8000 })); return m?.mailboxId ?? m?.data?.mailboxId ?? null; };
 // Mail's GET .../stats only returns the saved numbers; POST .../sync (changes only) ends with syncStats, which reads the
-// folder's live STATUS from the mail server and saves it
-const statsNow = (t, mb) => (mb ? nc(t, `/apps/mail/api/mailboxes/${enc(mb)}/sync`, { ...json('POST', {}), timeout: 15000 }).catch(() => {}) : null);
+// folder's live STATUS from the mail server and saves it. A folder Mail has never opened answers 428 (not cached) and
+// skips the recount: then a first (init) sync, as when the folder is opened.
+async function statsNow(t, mb) {
+  if (!mb) return;
+  const sync = (init) => nc(t, `/apps/mail/api/mailboxes/${enc(mb)}/sync`, { ...json('POST', { ids: [], init, sortOrder: 'newest' }), timeout: 15000 });
+  try { await sync(false); } catch (e) { if (/-> 428$/.test(String(e?.message))) await sync(true).catch(() => {}); }
+}
+// deleted mail goes to the account's Deleted folder: its unread number changes too
+const trashOf = async (t) => (await account(t).catch(() => null))?.trashMailboxId ?? null;
 async function recount(t, id) { await statsNow(t, await boxOf(t, id)); }
 // ---------- folders ----------
 const FOLDER = /^[^\u0000-\u001f\\*%"]{1,80}$/;
@@ -235,7 +242,7 @@ export async function remove(t, id) {
   if (!/^\d+$/.test(String(id))) throw bad('Bad message');
   const from = await boxOf(t, id).catch(() => null);
   await nc(t, `/apps/mail/api/messages/${id}`, { method: 'DELETE' });
-  await statsNow(t, from);
+  await Promise.all([statsNow(t, from), trashOf(t).then((tr) => (tr && tr !== from ? statsNow(t, tr) : null))]);
   return { ok: true };
 }
 /** Several emails at once: read, unread, star, unstar, delete, archive or move (dest = folder id). Folder counts recounted once. */
@@ -251,7 +258,8 @@ export async function bulk(t, body) {
     : nc(t, `/apps/mail/api/messages/${id}/move`, json('POST', { destFolderId: dest }));
   let done = 0; const failed = [];
   for (let i = 0; i < ids.length; i += 6) await Promise.all(ids.slice(i, i + 6).map((id) => one(id).then(() => { done++; }, () => failed.push(id))));
-  await Promise.all([statsNow(t, box || null), action === 'move' ? statsNow(t, dest) : null]);
+  await Promise.all([statsNow(t, box || null), action === 'move' ? statsNow(t, dest) : null,
+    action === 'delete' ? trashOf(t).then((tr) => (tr && tr !== box ? statsNow(t, tr) : null)) : null]);
   return { ok: true, done, failed };
 }
 /** Mark every email in a folder as read. */
