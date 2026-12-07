@@ -401,7 +401,7 @@
       const presets = [
         ['In 1 hour', now + 3600000],
         ...(+today.time.slice(0, 2) < 17 ? [[`This evening, ${hm(18, 0)}`, GH.zoned(today.date, '18:00', tz)]] : []),
-        [`Tomorrow morning, ${hm(8, 0)}`, dayAt(1, '08:00')], [`Tomorrow afternoon, ${hm(13, 0)}`, dayAt(1, '13:00')], [`Monday morning, ${hm(8, 0)}`, dayAt(toMon, '08:00')],
+        [`Tomorrow, ${hm(8, 0)}`, dayAt(1, '08:00')], [`Tomorrow, ${hm(13, 0)}`, dayAt(1, '13:00')], [`Monday, ${hm(8, 0)}`, dayAt(toMon, '08:00')],
       ];
       const start = GH.zlocal(dayAt(1, '08:00'), tz);
       const date = el('input'); date.type = 'date'; date.value = start.date; date.min = today.date;
