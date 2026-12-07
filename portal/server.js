@@ -282,7 +282,7 @@ app.get('/signin/not-me', (req, res) => {
 app.post('/signin/not-me', express.urlencoded({ extended: false, limit: '4kb' }), async (req, res) => {
   const { e, x, s } = req.body || {};
   if (!Signin.notMeOk(String(e || ''), x, s)) return res.status(400).send(notMePage('This link has expired', 'Change your password in Settings and tell your company admin.'));
-  try { await Admin.notMe(String(e).toLowerCase()); res.send(notMePage('Done: your account is signed out everywhere', 'Sign in again with your email. You will be asked to choose a new password. Then turn on 2-step sign-in or a passkey in Settings, and tell your company admin.')); }
+  try { await Admin.notMe(String(e).toLowerCase()); await endPortalSessions(e); res.send(notMePage('Done: your account is signed out everywhere', 'Sign in again with your email. You will be asked to choose a new password. Then turn on 2-step sign-in or a passkey in Settings, and tell your company admin.')); }
   catch (err) { console.warn('not-me', err.message); res.status(502).send(notMePage('That did not work', 'Ask your company admin to sign you out of every device (Company admin → Security).')); }
 });
 
@@ -694,11 +694,17 @@ app.post('/api/admin/quarantine/release', A((c, r) => Admin.releaseJunk(c, Strin
 app.get('/api/admin/security', A((c) => Admin.security(c)));
 app.post('/api/admin/security/require2fa', A((c, r) => Admin.setRequire2fa(c, !!r.body?.on)));
 app.post('/api/admin/security/reset2fa', A((c, r) => Admin.reset2fa(c, String(r.body?.email || '').toLowerCase())));
+// ends what the portal itself holds for a person: web sign-ins, the AI connector link, signed-in phones (Keycloak's own
+// sessions are ended by the caller); used by the admin's "Sign out everywhere" and by "This wasn't me"
+async function endPortalSessions(email) {
+  email = String(email || '').toLowerCase();
+  for (const [sid, v] of sessions) if (String(v.user?.email || '').toLowerCase() === email) sessions.delete(sid);   // web
+  await Link.dropLink(email).catch(() => {});                                                                        // AI connector
+  for (const d of await Mobile.devicesOf(email).catch(() => [])) await Mobile.removeDevice(email, d.id, oidc).catch(() => {});   // phones
+}
 app.post('/api/admin/security/signout', A(async (c, r) => {
   const out = await Admin.signOutEverywhere(c, String(r.body?.email || '').toLowerCase());
-  for (const [sid, v] of sessions) if (String(v.user?.email || '').toLowerCase() === out.email) sessions.delete(sid);   // web
-  await Link.dropLink(out.email).catch(() => {});                                                                        // AI connector
-  for (const d of await Mobile.devicesOf(out.email).catch(() => [])) await Mobile.removeDevice(out.email, d.id, oidc).catch(() => {});   // phones
+  await endPortalSessions(out.email);
   return { ok: true };
 }));
 app.get('/api/w/security', W_(async (t, r) => ({ ...(await Admin.myOtp(String(r.s.user.email || '').toLowerCase())), setupUrl: `${LINKS.account}#/account-security/signing-in`, passwordUrl: `${LINKS.account}#/account-security/signing-in` })));
