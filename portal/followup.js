@@ -49,7 +49,7 @@ async function due(oidc) {
           // nothing reached them: keep it and try again in an hour (3 tries), so a mail outage never loses a reminder
           if (!pushed && !mailed) {
             const tries = (f.tries || 0) + 1;
-            console.warn('followup not delivered', email, `try ${tries}`, mailed === false && !process.env.NOTIFY_SMTP_USER ? '(NOTIFY_SMTP not set)' : '');
+            console.warn('followup not delivered', email, tries < 3 ? `try ${tries}, again in 1 h` : `try ${tries}, giving up: reminder dropped`, mailed === false && !process.env.NOTIFY_SMTP_USER ? '(NOTIFY_SMTP not set)' : '');
             if (tries < 3) retry.push({ ...f, tries, due: now + 3600e3 });
           }
         }
