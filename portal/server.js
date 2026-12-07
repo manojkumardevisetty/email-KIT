@@ -1,6 +1,7 @@
 // GlobalHostia Workspace home (app.BASE_DOMAIN): signs people in through the GlobalHostia sign-in (OIDC),
 // then shows one home page with their mail, today's meetings, files, storage and a short briefing.
 // Data is read live from the workspace app with the user's own token; nothing is stored here except the login session (memory).
+import * as AssistCache from './assistcache.js';
 import express from 'express';
 import { Issuer, generators } from 'openid-client';
 import { createHmac, randomBytes, timingSafeEqual, createHash, createCipheriv, createDecipheriv } from 'node:crypto';
@@ -512,14 +513,12 @@ app.get('/api/w/mail/message/:id/attachment/:aid', async (req, res) => {
     Readable.fromWeb(r.body).pipe(res);
   } catch (e) { res.status(e.status || 502).send('Could not download.'); }
 });
-// summaries are kept per person and message (an email never changes), so opening it again is instant and costs no AI call
-const assistCache = new Map();
-app.get('/api/w/mail/message/:id/assist', W_(async (t, r) => {
+app.get('/api/w/mail/message/:id/assist', W_(async (t, r) => {   // kept per person and message (assistcache.js)
   const rulesOnly = !(await planOf(r)).features.includes('assistant');
-  const who = String(r.s.user?.email || '').toLowerCase(), k = who && `${who}|${r.params.id}|${rulesOnly ? 'r' : 'a'}`, hit = k && assistCache.get(k);
-  if (hit && hit.at > Date.now() - 7 * 864e5) return hit.v;
+  const who = String(r.s.user?.email || '').toLowerCase(), k = who && `${who}|${r.params.id}|${rulesOnly ? 'r' : 'a'}`, hit = k && AssistCache.get(k);
+  if (hit) return hit;
   const v = await AI.summarizeMail(await W.message(t, r.params.id), rulesOnly);
-  if (k && (v.ai || rulesOnly)) { assistCache.set(k, { at: Date.now(), v }); if (assistCache.size > 2000) assistCache.delete(assistCache.keys().next().value); }
+  if (k && (v.ai || rulesOnly)) AssistCache.set(k, v);
   return v;
 }));
 app.post('/api/w/mail/bulk', jsonBody, W_((t, r) => W.bulk(t, r.body || {})));

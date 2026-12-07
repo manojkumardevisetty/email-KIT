@@ -3,6 +3,7 @@
 // Talks to: sign-in (Keycloak admin API, service account), mail server (Stalwart management API), DNS.
 import { randomBytes, createHmac, createPublicKey } from 'node:crypto';
 import * as Prefs from './prefs.js';
+import * as AssistCache from './assistcache.js';
 import { resolveMx, resolveTxt, resolveCname, resolve4 } from 'node:dns/promises';
 import { writeFile, readFile, mkdir, appendFile, rename } from 'node:fs/promises';
 import * as Ops from './mailops.js';
@@ -442,6 +443,7 @@ export async function removeUser(ctx, email) {
   try { await removeNextcloudUser(email); } catch (e) { console.warn('remove nextcloud user', email, e.message); ncNote = ' (files account not removed: ' + e.message + ')'; }
   ctx.b.admins = ctx.b.admins.filter((a) => a !== email); await Brands.save(ctx.b);
   await Prefs.remove(email);   // their signature, templates and follow-ups go too
+  AssistCache.forget(email);   // and their saved email summaries
   await audit(ctx.b, ctx.who, `deleted ${email}${ncNote}`);
   return { ok: true, ...(ncNote ? { warning: 'The mailbox and sign-in were removed, but the files account could not be removed. GlobalHostia support has been notified in the logs.' } : {}) };
 }
