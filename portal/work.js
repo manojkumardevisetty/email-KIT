@@ -567,6 +567,9 @@ export async function chat(t, token, after) {
       return (d || []).map(msgView); } catch { return []; }           // 304 = nothing new
   }
   const d = (await ocs(t, `/v1/chat/${token}?lookIntoFuture=0&limit=80&setReadMarker=1`)) || [];
+  // Talk only moves the read marker on the "wait for new messages" call, not on a history load: opening a chat marks it read here
+  const last = Math.max(0, ...d.map((m) => Number(m.id) || 0));
+  if (last) await ocs(t, `/v1/chat/${token}/read`, json('POST', { lastReadMessage: last })).catch(() => {});
   return d.map(msgView).reverse();
 }
 export async function post(t, token, text, replyTo) {
