@@ -16,6 +16,8 @@ export async function send(messages) {
     const j = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok) console.warn('[push] Expo push service', r ? r.status : 'unreachable', JSON.stringify(j.errors || j).slice(0, 400));
     for (const x of j.data || []) if (x?.status === 'error') console.warn('[push] not delivered:', x.details?.error || '', String(x.message || '').slice(0, 300));
+    const ok = (j.data || []).filter((x) => x?.status === 'ok');
+    if (ok.length) console.log('[push] sent', ok.length, 'ticket', ok.map((x) => x.id).join(','));
     out.push(...(j.data || []));
   }
   return out;
