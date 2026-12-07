@@ -80,8 +80,11 @@ const strip = (html) => String(html || '').replace(/<(script|style|head)[\s\S]*?
   .replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
 export async function message(t, id) {
   if (!/^\d+$/.test(String(id))) throw bad('Bad message');
-  const m = await j(await nc(t, `/apps/mail/api/messages/${id}/body`));
-  if (!m) throw new Http(404, 'Message not found');
+  const gone = () => new Http(404, 'Email not found. It may have been moved or deleted.');
+  // an id that is not theirs (403) or no longer exists (404) is "not found", not a workspace outage
+  const res = await nc(t, `/apps/mail/api/messages/${id}/body`).catch((e) => { if (/-> (403|404)$/.test(e.message)) throw gone(); throw e; });
+  const m = await j(res);
+  if (!m) throw gone();
   let html = '';
   if (m.hasHtmlBody) {
     try { html = await (await nc(t, `/apps/mail/api/messages/${id}/html?plain=true`, { headers: { Accept: 'text/html' } })).text(); } catch {}
