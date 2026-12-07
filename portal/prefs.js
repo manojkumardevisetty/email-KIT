@@ -1,6 +1,6 @@
 // Per-person mail settings kept by the portal: email signature (and later: undo-send delay, snoozes).
 // One small JSON file per person in /data/prefs, named by a hash of the email address.
-import { mkdir, readFile, writeFile, readdir, rename } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, readdir, rename, unlink } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { sanitize, toText } from './richtext.js';
 
@@ -17,6 +17,8 @@ export async function set(email, patch) {
   await writeFile(`${file(email)}.tmp`, JSON.stringify(next), { mode: 0o600 }); await rename(`${file(email)}.tmp`, file(email));
   return next;
 }
+/** Delete everything kept for a person (signature, templates, follow-ups) — when their account is deleted. */
+export async function remove(email) { await unlink(file(email)).catch(() => {}); }
 /** All people with saved prefs (for background jobs such as snooze). */
 export async function all() {
   let names = []; try { names = await readdir(DIR); } catch { return []; }

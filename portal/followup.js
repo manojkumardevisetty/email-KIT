@@ -35,21 +35,28 @@ async function due(oidc) {
   const now = Date.now();
   for (const p of await Prefs.all()) {
     const email = String(p.email || '').toLowerCase(); const ready = (p.followups || []).filter((f) => f.due <= now); if (!email || !ready.length) continue;
+    const retry = [];
     for (const f of ready) {
       try {
         const r = await replied(oidc, email, f);
         if (r !== true) {
           const who = f.to.join(', '), subj = f.subject || '(no subject)';
           const devs = (await Mobile.pushDevices()).filter((d) => String(d.user?.email || '').toLowerCase() === email && d.push.mail !== false);
-          if (devs.length) await push(devs.map((d) => ({ to: d.push.token, title: 'No reply yet', body: `${subj} — to ${who}`, sound: 'default', channelId: 'mail',
-            data: { account: email, url: `/compose?to=${encodeURIComponent(f.to[0])}&subject=${encodeURIComponent(/^re:/i.test(subj) ? subj : `Re: ${subj}`)}` } })));
-          await Ops.sendMail(email, `Follow up: ${subj}`, `You asked to be reminded if ${who} had not replied to "${subj}".\n\nIf they already replied, you can ignore this.`,
-            `<p>You asked to be reminded if <b>${esc(who)}</b> had not replied to “${esc(subj)}”.</p><p style="color:#666">If they already replied, you can ignore this.</p>`).catch(() => {});
+          const pushed = devs.length ? (await push(devs.map((d) => ({ to: d.push.token, title: 'No reply yet', body: `${subj} — to ${who}`, sound: 'default', channelId: 'mail',
+            data: { account: email, url: `/compose?to=${encodeURIComponent(f.to[0])}&subject=${encodeURIComponent(/^re:/i.test(subj) ? subj : `Re: ${subj}`)}` } }))).catch(() => [])).length > 0 : false;
+          const mailed = await Ops.sendMail(email, `Follow up: ${subj}`, `You asked to be reminded if ${who} had not replied to "${subj}".\n\nIf they already replied, you can ignore this.`,
+            `<p>You asked to be reminded if <b>${esc(who)}</b> had not replied to “${esc(subj)}”.</p><p style="color:#666">If they already replied, you can ignore this.</p>`).catch((e) => { console.warn('followup mail', email, e.message); return false; });
+          // nothing reached them: keep it and try again in an hour (3 tries), so a mail outage never loses a reminder
+          if (!pushed && !mailed) {
+            const tries = (f.tries || 0) + 1;
+            console.warn('followup not delivered', email, `try ${tries}`, mailed === false && !process.env.NOTIFY_SMTP_USER ? '(NOTIFY_SMTP not set)' : '');
+            if (tries < 3) retry.push({ ...f, tries, due: now + 3600e3 });
+          }
         }
       } catch (e) { console.warn('followup', e.message); }
     }
     const left = ((await Prefs.get(email)).followups || []).filter((f) => f.due > now);
-    await Prefs.set(email, { followups: left });
+    await Prefs.set(email, { followups: [...left, ...retry] });
   }
 }
 let running = false;
