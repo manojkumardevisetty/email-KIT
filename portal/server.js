@@ -16,6 +16,7 @@ import * as Link from './link.js';
 import * as Mobile from './mobile.js';
 import * as Legal from './legal.js';
 import * as Push from './push.js';
+import * as Followup from './followup.js';
 import * as RecShare from './recshare.js';
 import * as Prefs from './prefs.js';
 import * as Importer from './importer.js';
@@ -571,7 +572,21 @@ app.get('/api/w/security', async (req, res) => {
 app.post('/api/w/mail/labels', jsonBody, W_((t, r) => W.createLabel(t, r.body?.name, r.body?.color)));
 app.post('/api/w/mail/message/:id/label', jsonBody, W_((t, r) => W.setLabel(t, r.params.id, r.body?.label, r.body?.on !== false)));
 app.delete('/api/w/mail/message/:id', W_((t, r) => W.remove(t, r.params.id)));
-app.post('/api/w/mail/send', jsonBody, W_((t, r) => W.send(t, r.body || {})));
+app.post('/api/w/mail/send', jsonBody, W_(async (t, r) => {
+  const out = await W.send(t, r.body || {});
+  // "Remind me if no reply in N days" (optional): only after the email really went out
+  if (r.body?.followUpDays) await Followup.add(r.s.user.email, { to: [].concat(r.body.to || []), subject: r.body.subject, days: r.body.followUpDays }).catch(() => {});
+  return out;
+}));
+// saved replies (templates) and follow-up reminders, per person
+app.get('/api/w/mail/templates', async (req, res) => res.json((await Prefs.get(req.s.user.email)).templates || []));
+app.put('/api/w/mail/templates', jsonBody, async (req, res) => {
+  const list = (Array.isArray(req.body?.templates) ? req.body.templates : []).slice(0, 40).map((x) => ({ id: String(x.id || Math.random().toString(36).slice(2, 10)).slice(0, 20),
+    name: String(x.name || '').trim().slice(0, 80), subject: String(x.subject || '').replace(/[\r\n]/g, ' ').slice(0, 300), body: String(x.body || '').slice(0, 20000) })).filter((x) => x.name && x.body);
+  await Prefs.set(req.s.user.email, { templates: list }); res.json(list);
+});
+app.get('/api/w/mail/followups', async (req, res) => res.json(await Followup.list(req.s.user.email)));
+app.delete('/api/w/mail/followups/:id', async (req, res) => { await Followup.remove(req.s.user.email, String(req.params.id)); res.json({ ok: true }); });
 app.post('/api/w/mail/attach', express.raw({ type: () => true, limit: '25mb' }), W_((t, r) => {
   if (!Buffer.isBuffer(r.body) || !r.body.length) throw Object.assign(new Error('Empty file'), { status: 400 });
   return W.attach(t, r.query.name, r.body, r.get('content-type'));
@@ -827,3 +842,4 @@ process.on('unhandledRejection', (e) => console.error('[unhandled]', e?.stack ||
 const stop = () => { console.log('Shutting down'); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 10_000).unref(); };
 process.once('SIGTERM', stop); process.once('SIGINT', stop);
 Push.start(oidc);
+Followup.start(oidc);
