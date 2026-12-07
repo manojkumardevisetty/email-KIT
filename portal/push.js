@@ -48,9 +48,14 @@ let running = false;
 export async function tick(oidc) {
   if (running) return; running = true;
   try {
-    for (const d of await Mobile.pushDevices()) {
+    // several phones at once (not one by one), so a big company still gets alerts within the minute
+    const queue = await Mobile.pushDevices(), workers = Math.min(8, queue.length);
+    await Promise.all(Array.from({ length: workers }, async () => { for (let d; (d = queue.shift());) await one(d, oidc); }));
+  } finally { running = false; }
+}
+async function one(d, oidc) {
       try {
-        const t = await Mobile.accessFor(d, oidc); if (!t) continue;
+        const t = await Mobile.accessFor(d, oidc); if (!t) return;
         const [mail, rooms] = await Promise.all([
           d.push.mail ? NC.mail(t, 10, { sync: true }).catch(() => null) : null,
           d.push.chat ? W.rooms(t).catch(() => null) : null]);
@@ -59,12 +64,11 @@ export async function tick(oidc) {
           const res = await send(notes.map((n) => ({ to: d.push.token, title: n.title, body: n.body, sound: 'default', priority: 'high',
             channelId: n.kind === 'mail' ? 'mail' : n.kind === 'call' ? 'reminders' : 'chat', ...(n.kind === 'call' ? { interruptionLevel: 'time-sensitive' } : {}), ...(n.badge != null ? { badge: n.badge } : {}),
             subtitle: d.user.email, data: { account: d.user.email, ...(n.kind === 'mail' ? { url: `/message/${n.id}` } : { url: `/chat/${n.token}` }) } })));
-          if (res.some((x) => x?.details?.error === 'DeviceNotRegistered')) { await Mobile.setPushOff(d.id); continue; }
+          if (!res.length) return;   // push service unreachable: keep them as new and try again next minute
+          if (res.some((x) => x?.details?.error === 'DeviceNotRegistered')) { await Mobile.setPushOff(d.id); return; }
         }
         await Mobile.saveSeen(d.id, next);
       } catch (e) { console.warn('push', e.message); }
-    }
-  } finally { running = false; }
 }
 /** Video call started from a chat in the app or web: ring everyone else in that chat on their phones (app closed too). */
 export async function ring(t, token, link, by) {

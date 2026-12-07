@@ -171,9 +171,9 @@ export async function start(ctx, { files = false } = {}, { users, companyInfo, n
   running.set(b.slug, job);
   (async () => {
     const tmp = `${dir(b.slug)}/${id}.tmp`; await mkdir(tmp, { recursive: true, mode: 0o700 });
-    const { default: archiver } = await import('archiver');
+    const { ZipArchive } = await import('archiver');
     const out = createWriteStream(`${dir(b.slug)}/${id}.part`, { mode: 0o600 }),   // the whole company's mail: owner only
-      zip = archiver('zip', { zip64: true, zlib: { level: 6 } });
+      zip = new ZipArchive({ zip64: true, zlib: { level: 6 } });
     zip.pipe(out);
     let db = null;
     try {

@@ -6,7 +6,9 @@
 // 3. The app calls the same /api/me and /api/w/* routes as the web app with "Authorization: Bearer ghm_…".
 //    Sign-out (or "remove device") deletes the record and revokes the refresh token at the sign-in service.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, writeFile, unlink, readdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, unlink, readdir, rename } from 'node:fs/promises';
+// write next to the file, then rename: a crash mid-write never leaves a half-written (unreadable) device record
+const saveFile = async (f, data, opt) => { const tmp = `${f}.${process.pid}.${Date.now()}.tmp`; await writeFile(tmp, data, opt); await rename(tmp, f); };
 
 const env = process.env;
 const DIR = env.MOBILE_DIR || '/data/mobile';
@@ -30,7 +32,7 @@ export async function begin(tokens, user, { challenge, device }) {
   if (!tokens.refresh_token) throw new Error('no refresh token');
   const id = randomBytes(15).toString('base64url'), secret = randomBytes(32).toString('base64url');
   await mkdir(DIR, { recursive: true, mode: 0o700 });
-  await writeFile(fileOf(id), JSON.stringify({ id, user, hash: sha(secret).toString('base64url'), refresh: seal(tokens.refresh_token), device: String(device || 'Phone').slice(0, 60), created: Date.now(), seen: Date.now() }), { mode: 0o600 });
+  await saveFile(fileOf(id), JSON.stringify({ id, user, hash: sha(secret).toString('base64url'), refresh: seal(tokens.refresh_token), device: String(device || 'Phone').slice(0, 60), created: Date.now(), seen: Date.now() }), { mode: 0o600 });
   const code = randomBytes(24).toString('base64url');
   codes.set(code, { token: `ghm_${id}.${secret}`, user, challenge, at: Date.now() });
   return code;
@@ -66,7 +68,7 @@ export async function session(bearer, oidc) {
     throw e; // sign-in service unreachable: try again later, keep the device
   }
   const next = { ...rec, refresh: t.refresh_token ? seal(t.refresh_token) : rec.refresh, seen: Date.now() };
-  await writeFile(fileOf(rec.id), JSON.stringify(next), { mode: 0o600 }).catch(() => {});
+  await saveFile(fileOf(rec.id), JSON.stringify(next), { mode: 0o600 }).catch(() => {});
   cache.set(rec.id, { rec: next, access: t.access_token, exp: (t.expires_at || 0) * 1000 });
   return { tokens: { access_token: t.access_token }, user: rec.user, mobile: rec.id };
 }
@@ -114,7 +116,7 @@ export async function setPush(bearer, prefs) {
   const push = token && /^(Expo|Exponent)PushToken\[[\w-]{10,80}\]$/.test(token)
     ? { token, mail: prefs.mail !== false, chat: prefs.chat !== false, preview: prefs.preview !== false, seen: rec.push?.seen || {} } : null;
   const next = { ...rec, push };
-  await writeFile(fileOf(rec.id), JSON.stringify(next), { mode: 0o600 });
+  await saveFile(fileOf(rec.id), JSON.stringify(next), { mode: 0o600 });
   const c = cache.get(rec.id); if (c) c.rec = next;
   return true;
 }
@@ -135,18 +137,18 @@ export async function accessFor(rec, oidc) {
   catch (e) { if (/invalid_grant|expired|revoked|not active|disabled/i.test(e.message || '')) await drop(rec.id); return null; }
   const fresh = (await load(rec.id)) || rec;
   const next = { ...fresh, refresh: t.refresh_token ? seal(t.refresh_token) : fresh.refresh };
-  await writeFile(fileOf(rec.id), JSON.stringify(next), { mode: 0o600 }).catch(() => {});
+  await saveFile(fileOf(rec.id), JSON.stringify(next), { mode: 0o600 }).catch(() => {});
   cache.set(rec.id, { rec: next, access: t.access_token, exp: (t.expires_at || 0) * 1000 });
   return t.access_token;
 }
 export async function saveSeen(id, seen) {
   const r = await load(id); if (!r?.push) return;
   r.push.seen = seen;
-  await writeFile(fileOf(id), JSON.stringify(r), { mode: 0o600 }).catch(() => {});
+  await saveFile(fileOf(id), JSON.stringify(r), { mode: 0o600 }).catch(() => {});
   const c = cache.get(id); if (c) c.rec = r;
 }
 export async function setPushOff(id) {
   const r = await load(id); if (!r) return;
-  r.push = null; await writeFile(fileOf(id), JSON.stringify(r), { mode: 0o600 }).catch(() => {});
+  r.push = null; await saveFile(fileOf(id), JSON.stringify(r), { mode: 0o600 }).catch(() => {});
   const c = cache.get(id); if (c) c.rec = r;
 }

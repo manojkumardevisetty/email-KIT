@@ -3,7 +3,7 @@
 // Talks to: sign-in (Keycloak admin API, service account), mail server (Stalwart management API), DNS.
 import { randomBytes, createHmac, createPublicKey } from 'node:crypto';
 import { resolveMx, resolveTxt, resolveCname, resolve4 } from 'node:dns/promises';
-import { writeFile, readFile, mkdir, appendFile } from 'node:fs/promises';
+import { writeFile, readFile, mkdir, appendFile, rename } from 'node:fs/promises';
 import * as Ops from './mailops.js';
 import * as Backup from './backup.js';
 import * as Brands from './brands.js';
@@ -46,14 +46,14 @@ async function kcToken() {
   if (kcTok.exp > Date.now() + 15_000) return kcTok.v;
   const r = await fetch(`${KC}/realms/${REALM}/protocol/openid-connect/token`, { method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'workspace-admin-api', client_secret: env.PORTAL_ADMIN_SECRET || '' }) });
+    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'workspace-admin-api', client_secret: env.PORTAL_ADMIN_SECRET || '' }), signal: AbortSignal.timeout(10_000) });
   if (!r.ok) throw new Http(503, 'Sign-in admin is not set up (run scripts/portal.sh)');
   const j = await r.json(); kcTok = { v: j.access_token, exp: Date.now() + j.expires_in * 1000 };
   return kcTok.v;
 }
 async function kc(path, { method = 'GET', body } = {}) {
   const r = await fetch(`${KC}/admin/realms/${REALM}${path}`, { method, headers: { Authorization: `Bearer ${await kcToken()}`, 'content-type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined });
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15_000) });
   if (r.status === 409) throw bad('That user already exists');
   if (!r.ok) throw new Http(502, `Sign-in service: ${r.status}`);
   return r.status === 204 || r.status === 201 ? { location: r.headers.get('location') } : r.json();
@@ -64,7 +64,7 @@ const kcFind = async (email) => (await kc(`/users?email=${encodeURIComponent(ema
 async function jmap(method, args) {
   if (!env.STALWART_ADMIN_PASSWORD) throw new Http(503, 'Mail admin is not set up (STALWART_ADMIN_PASSWORD in .env)');
   const r = await fetch(`${ST}/jmap/`, { method: 'POST', headers: { Authorization: ST_AUTH, 'content-type': 'application/json' },
-    body: JSON.stringify({ using: ['urn:ietf:params:jmap:core'], methodCalls: [[method, args, '0']] }) });
+    body: JSON.stringify({ using: ['urn:ietf:params:jmap:core'], methodCalls: [[method, args, '0']] }), signal: AbortSignal.timeout(20_000) });
   if (!r.ok) throw new Http(502, `Mail server: ${r.status}`);
   const [name, res] = (await r.json()).methodResponses?.[0] || [];
   if (name === 'error') throw new Http(400, `Mail server: ${res?.description || res?.type || 'error'}`);
@@ -119,7 +119,7 @@ async function dav(path, method, body, headers = {}) {
 }
 const META = '/data/team';
 const metaLoad = async (slug) => { try { return JSON.parse(await readFile(`${META}/${slug}.json`, 'utf8')); } catch { return { inboxes: {}, calendars: {} }; } };
-const metaSave = async (slug, m) => { await mkdir(META, { recursive: true }); await writeFile(`${META}/${slug}.json`, JSON.stringify(m)); };
+const metaSave = async (slug, m) => { await mkdir(META, { recursive: true }); const f = `${META}/${slug}.json`; await writeFile(`${f}.tmp`, JSON.stringify(m)); await rename(`${f}.tmp`, f); };
 const memberList = (b, arr) => { const ms = [...new Set((arr || []).map((m) => clean(m, 254).toLowerCase()).filter(Boolean))]; for (const m of ms) domainOf(b, m); return ms; };
 const xesc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 

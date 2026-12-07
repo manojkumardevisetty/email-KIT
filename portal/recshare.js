@@ -1,7 +1,7 @@
 // Public share links for meeting recordings. Anyone who received a recording can create a link; whoever has the link
 // can watch and download it without signing in. A link stops working when it is turned off or when the recording
 // is deleted (30 days after the meeting). One link per recording, stored as /data/recshares/<token>.json.
-import { mkdir, readFile, writeFile, unlink, readdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, unlink, readdir, rename } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 
 const DIR = process.env.RECSHARE_DIR || '/data/recshares';
@@ -19,7 +19,7 @@ export async function create(file, by) {
   const have = await forFile(file); if (have) return have;
   await mkdir(DIR, { recursive: true, mode: 0o700 });
   const s = { token: randomBytes(24).toString('base64url'), file, by: String(by || '').toLowerCase(), created: Date.now() };
-  await writeFile(`${DIR}/${s.token}.json`, JSON.stringify(s), { mode: 0o600 });
+  await writeFile(`${DIR}/${s.token}.json.tmp`, JSON.stringify(s), { mode: 0o600 }); await rename(`${DIR}/${s.token}.json.tmp`, `${DIR}/${s.token}.json`);
   return s;
 }
 export async function remove(file) { const s = await forFile(file); if (s) await unlink(`${DIR}/${s.token}.json`).catch(() => {}); return { ok: true }; }

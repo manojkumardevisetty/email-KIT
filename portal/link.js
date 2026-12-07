@@ -6,7 +6,8 @@
 //    Both server-to-server calls carry WORKSPACE_LINK_SECRET. Every tool runs with the person's own token, so Nextcloud
 //    and the company plan decide what they may see; a disabled user or a revoked sign-in stops working at once.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, unlink, rename } from 'node:fs/promises';
+const atomic = async (f, data) => { await writeFile(`${f}.tmp`, data, { mode: 0o600 }); await rename(`${f}.tmp`, f); };
 import * as W from './work.js';
 import * as NC from './nextcloud.js';
 import * as AI from './ai.js';
@@ -34,7 +35,7 @@ export function secretOk(req) {
 // ---------- link records ----------
 export async function saveLink(tokens, user) {
   await mkdir(DIR, { recursive: true });
-  await writeFile(fileOf(user.email), JSON.stringify({ email: user.email.toLowerCase(), id: user.id, name: user.name, refresh: seal(tokens.refresh_token), at: Date.now() }), { mode: 0o600 });
+  await atomic(fileOf(user.email), JSON.stringify({ email: user.email.toLowerCase(), id: user.id, name: user.name, refresh: seal(tokens.refresh_token), at: Date.now() }), { mode: 0o600 });
 }
 async function loadLink(email) { try { return JSON.parse(await readFile(fileOf(email), 'utf8')); } catch { return null; } }
 export async function dropLink(email) { await unlink(fileOf(email)).catch(() => {}); cache.delete(String(email).toLowerCase()); }
@@ -55,7 +56,7 @@ async function tokenFor(email, oidc) {
   let t;
   try { t = await (await oidc()).refresh(open(l.refresh)); }
   catch { await dropLink(k); throw new Http(401, 'The workspace sign-in has ended (password change, suspension or sign-out). Connect again with the work email.', 'auth'); }
-  if (t.refresh_token) await writeFile(fileOf(k), JSON.stringify({ ...l, refresh: seal(t.refresh_token), at: Date.now() }), { mode: 0o600 }).catch(() => {});
+  if (t.refresh_token) await atomic(fileOf(k), JSON.stringify({ ...l, refresh: seal(t.refresh_token), at: Date.now() }), { mode: 0o600 }).catch(() => {});
   const v = { token: t.access_token, exp: (t.expires_at || 0) * 1000, user: { id: l.id, email: l.email, name: l.name } };
   cache.set(k, v); return v;
 }

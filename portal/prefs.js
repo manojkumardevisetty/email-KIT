@@ -1,6 +1,6 @@
 // Per-person mail settings kept by the portal: email signature (and later: undo-send delay, snoozes).
 // One small JSON file per person in /data/prefs, named by a hash of the email address.
-import { mkdir, readFile, writeFile, readdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, readdir, rename } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { sanitize, toText } from './richtext.js';
 
@@ -14,7 +14,7 @@ export async function get(email) {
 export async function set(email, patch) {
   await mkdir(DIR, { recursive: true, mode: 0o700 });
   const cur = await get(email); const next = { ...cur, ...patch, email: String(email).toLowerCase(), updated: Date.now() };
-  await writeFile(file(email), JSON.stringify(next), { mode: 0o600 });
+  await writeFile(`${file(email)}.tmp`, JSON.stringify(next), { mode: 0o600 }); await rename(`${file(email)}.tmp`, file(email));
   return next;
 }
 /** All people with saved prefs (for background jobs such as snooze). */

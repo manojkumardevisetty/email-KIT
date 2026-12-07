@@ -419,6 +419,13 @@ app.post('/api/m/delete-request', express.json({ limit: '8kb' }), async (req, re
 
 // ---------- mail, calendar, files, recordings ----------
 app.use('/api/w', (req, res, next) => (req.method !== 'GET' && req.method !== 'HEAD' && req.get('x-gh') !== '1') ? res.status(403).json({ error: 'Bad request' }) : next());
+// Fair use: at most 240 changes a minute per person (sending, moving, deleting…), so a stuck script or a stolen session can't flood the mail server.
+const writeHits = new Map(); setInterval(() => writeHits.clear(), 60e3).unref();
+app.use('/api/w', (req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  const k = String(req.s?.user?.email || req.ip); const n = (writeHits.get(k) || 0) + 1; writeHits.set(k, n);
+  return n > 240 ? res.status(429).set('Retry-After', '60').json({ error: 'Too many changes at once. Wait a minute and try again.' }) : next();
+});
 const W_ = (fn) => async (req, res) => {
   try { res.set('Cache-Control', 'no-store').json(await fn(req.s.tokens.access_token, req)); }
   catch (e) { if (!e.status) console.warn('work', req.method, req.path, e.message);
@@ -623,7 +630,12 @@ app.get('/api/w/chat/:token', W_((t, r) => W.chat(t, r.params.token, r.query.aft
 app.post('/api/w/chat/:token', jsonBody, W_((t, r) => W.post(t, r.params.token, r.body?.text, r.body?.replyTo)));
 app.post('/api/w/chat/:token/file', jsonBody, W_((t, r) => W.chatFile(t, r.params.token, r.body?.path, r.body?.caption)));
 // "Video call" in a chat: post the link and ring the others' phones. Only links to our own meeting server.
+const rings = new Map(); setInterval(() => { const cut = Date.now() - 3600e3; for (const [k, v] of rings) { const x = v.filter((t) => t > cut); if (x.length) rings.set(k, x); else rings.delete(k); } }, 600e3).unref();
 app.post('/api/w/chat/:token/call', jsonBody, W_(async (t, r) => {
+  // no ringing storms: one ring per chat every 20 s, 20 an hour per person
+  const who = String(r.s.user.email), hist = rings.get(who) || [], now = Date.now();
+  if (hist.filter((x) => x > now - 3600e3).length >= 20 || (rings.get(`${who}:${r.params.token}`) || [0])[0] > now - 20e3) { const e = new Error('You just rang. Wait a few seconds.'); e.status = 429; throw e; }
+  rings.set(who, [...hist, now]); rings.set(`${who}:${r.params.token}`, [now]);
   const link = String(r.body?.link || ''); if (!new RegExp(`^${MEET_ORIGIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/[a-z0-9-]{6,40}$`).test(link)) { const e = new Error('Bad meeting link'); e.status = 400; throw e; }
   await W.post(t, r.params.token, `Join my video call: ${link}`);
   return Push.ring(t, r.params.token, link, r.s.user);
@@ -799,5 +811,11 @@ setInterval(async () => {
   await writeFile(stamp, day).catch(() => {});
   Admin.junkDigest(APP_URL).catch((e) => console.warn('junk digest', e?.message || e));
 }, 10 * 60_000).unref();
-app.listen(Number(env.PORT || 3000), () => { console.log(`Workspace home on ${APP_URL}`); Billing.startLoop(); });
+const server = app.listen(Number(env.PORT || 3000), () => { console.log(`Workspace home on ${APP_URL}`); Billing.startLoop(); });
+server.requestTimeout = 300_000; server.headersTimeout = 65_000; server.keepAliveTimeout = 61_000;   // slow uploads still fit; idle sockets close after the proxy's
+// a stray failed promise is logged, never takes everyone's session down
+process.on('unhandledRejection', (e) => console.error('[unhandled]', e?.stack || e));
+// deploys: finish requests in flight (up to 10 s), then exit
+const stop = () => { console.log('Shutting down'); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 10_000).unref(); };
+process.once('SIGTERM', stop); process.once('SIGINT', stop);
 Push.start(oidc);

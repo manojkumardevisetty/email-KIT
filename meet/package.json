@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": { "start": "node server.js" },
   "dependencies": {
-    "express": "4.21.1",
+    "express": "4.22.3",
     "livekit-server-sdk": "2.7.2"
   }
 }

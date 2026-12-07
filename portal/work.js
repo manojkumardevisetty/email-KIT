@@ -648,7 +648,7 @@ async function sendAsShared(t, from, m) {
   if (!MASTER.pass) throw new Http(503, 'Sending from a shared inbox is not set up (STALWART_MASTER_PASSWORD)');
   const me = tokenEmail(t); if (!me) throw new Http(401, 'Sign in again');
   const { default: nodemailer } = await import('nodemailer');
-  const { default: MailComposer } = await import('nodemailer/lib/mail-composer/index.js');
+  const { default: MailComposer } = await import('nodemailer/lib/mail-composer');
   const list = (a) => a.map((x) => (typeof x === 'string' ? x : x.label && x.label !== x.email ? { name: x.label, address: x.email } : x.email));
   const msg = { from, to: list(m.to), cc: list(m.cc), bcc: list(m.bcc), subject: m.subject, text: m.text, html: m.html, headers: { 'X-GH-Sent-By': me } };
   if (m.inReplyTo) { msg.inReplyTo = m.inReplyTo; msg.references = m.inReplyTo; }

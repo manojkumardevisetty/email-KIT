@@ -1,7 +1,7 @@
 // "Bring your old email": copy a person's mail from Gmail, Yahoo, Zoho, GoDaddy, iCloud or any IMAP mailbox into
 // their Workspace mailbox. The portal checks the old login, then leaves a job for the importer service (imapsync).
 // The old password is encrypted in the job file, only the importer can read it, and the file is wiped when the job ends.
-import { mkdir, readFile, writeFile, readdir, unlink } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, readdir, unlink, rename } from 'node:fs/promises';
 import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 import tls from 'node:tls';
 import { lookup } from 'node:dns/promises';
@@ -75,7 +75,7 @@ export async function start(user, body) {
   await mkdir(DIR, { recursive: true, mode: 0o700 });
   const job = { id: idOf(user.email), owner: String(user.email).toLowerCase(), provider: body.provider, source, host, port, pass: enc(pass), exclude: p.exclude || [], created: Date.now() };
   await unlink(`${DIR}/${job.id}.status.json`).catch(() => {}); await unlink(`${DIR}/${job.id}.cancel`).catch(() => {});
-  await writeFile(`${DIR}/${job.id}.json`, JSON.stringify(job), { mode: 0o600 });
+  await writeFile(`${DIR}/${job.id}.json.tmp`, JSON.stringify(job), { mode: 0o600 }); await rename(`${DIR}/${job.id}.json.tmp`, `${DIR}/${job.id}.json`);
   return status(user.email);
 }
 export async function cancel(email) {
