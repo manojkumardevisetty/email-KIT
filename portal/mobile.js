@@ -101,11 +101,15 @@ export async function removeDevice(email, id, oidc) {
 
 // ---------- push notifications (Expo push service: APNs on iPhone/iPad, FCM on Android) ----------
 /** Save this device's push token and what it wants to hear about. */
-export async function setPush(bearer, prefs) {
-  const p = parse(bearer); if (!p) return false;
-  const rec = await load(p.id); if (!rec) return false;
+/** The device record for an app token (checked), or null. */
+export async function deviceOf(bearer) {
+  const p = parse(bearer); if (!p) return null;
+  const rec = await load(p.id); if (!rec) return null;
   const a = Buffer.from(rec.hash), b = Buffer.from(sha(p.secret).toString('base64url'));
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+  return a.length === b.length && timingSafeEqual(a, b) ? rec : null;
+}
+export async function setPush(bearer, prefs) {
+  const rec = await deviceOf(bearer); if (!rec) return false;
   const token = String(prefs.token || '');
   const push = token && /^(Expo|Exponent)PushToken\[[\w-]{10,80}\]$/.test(token)
     ? { token, mail: prefs.mail !== false, chat: prefs.chat !== false, preview: prefs.preview !== false, seen: rec.push?.seen || {} } : null;

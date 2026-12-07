@@ -133,7 +133,12 @@ export async function agenda(token, uid, from, to) {
 }
 
 // ---------- mail (through the workspace Mail app) ----------
-export async function mail(token, limit = 8) {
+/** Ask Mail to fetch new mail for a folder now (it otherwise waits for its background sync). Never throws. */
+export async function syncBox(token, id) {
+  const go = (init) => nc(token, `/apps/mail/api/mailboxes/${enc(id)}/sync`, { method: 'POST', body: JSON.stringify({ ids: [], init, sortOrder: 'newest' }), headers: { 'Content-Type': 'application/json' }, timeout: 15000 });
+  try { await go(false); } catch (e) { if (/-> 428$/.test(String(e?.message))) await go(true).catch(() => {}); }
+}
+export async function mail(token, limit = 8, { sync = false } = {}) {
   const accounts = await (await nc(token, '/apps/mail/api/accounts')).json();
   if (!Array.isArray(accounts) || !accounts.length) return { connected: false, unread: 0, messages: [] };
   const acc = accounts[0];
@@ -141,6 +146,7 @@ export async function mail(token, limit = 8) {
   const list = boxes?.mailboxes || boxes || [];
   const inbox = list.find((b) => (b.specialRole === 'inbox') || /^inbox$/i.test(b.name || b.displayName || '')) || list[0];
   if (!inbox) return { connected: true, unread: 0, messages: [], email: acc.emailAddress };
+  if (sync) await syncBox(token, inbox.databaseId ?? inbox.id);   // push poller: see mail that arrived since Mail's last sync
   const msgs = await (await nc(token, `/apps/mail/api/messages?mailboxId=${enc(inbox.databaseId ?? inbox.id)}&limit=${limit}`)).json();
   const arr = Array.isArray(msgs) ? msgs : (msgs?.messages || []);
   return {

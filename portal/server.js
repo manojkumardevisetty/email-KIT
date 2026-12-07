@@ -397,6 +397,11 @@ app.get('/api/me', async (req, res) => res.set('Cache-Control', 'no-store').json
 // mobile: sign out, signed-in devices, account deletion request (App Store / Google Play requirement)
 app.use('/api/m', (req, res, next) => (req.method !== 'GET' && req.get('x-gh') !== '1') ? res.status(403).json({ error: 'Bad request' }) : next());
 app.post('/api/m/push', express.json({ limit: '4kb' }), async (req, res) => res.json({ ok: await Mobile.setPush(String(req.get('authorization') || '').replace(/^Bearer\s+/i, ''), req.body || {}) }));
+app.post('/api/m/push/test', async (req, res) => {
+  const rec = await Mobile.deviceOf(String(req.get('authorization') || '').replace(/^Bearer\s+/i, ''));
+  if (!rec) return res.status(401).json({ error: 'Sign in again' });
+  res.json(await Push.test(rec));
+});
 app.post('/api/m/signout', async (req, res) => { await Mobile.signOut(String(req.get('authorization') || '').replace(/^Bearer\s+/i, ''), oidc); res.json({ ok: true }); });
 app.get('/api/m/devices', async (req, res) => res.set('Cache-Control', 'no-store').json({ devices: (await Mobile.devicesOf(req.s.user.email)).map((d) => ({ ...d, current: d.id === req.s.mobile })) }));
 app.post('/api/m/devices/:id/remove', async (req, res) => res.json({ ok: await Mobile.removeDevice(req.s.user.email, req.params.id, oidc) }));

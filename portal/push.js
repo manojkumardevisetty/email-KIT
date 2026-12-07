@@ -14,6 +14,8 @@ export async function send(messages) {
   for (let i = 0; i < messages.length; i += 90) {
     const r = await fetch(EXPO, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(messages.slice(i, i + 90)), signal: AbortSignal.timeout(15_000) }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok) console.warn('[push] Expo push service', r ? r.status : 'unreachable', JSON.stringify(j.errors || j).slice(0, 400));
+    for (const x of j.data || []) if (x?.status === 'error') console.warn('[push] not delivered:', x.details?.error || '', String(x.message || '').slice(0, 300));
     out.push(...(j.data || []));
   }
   return out;
@@ -46,7 +48,7 @@ export async function tick(oidc) {
       try {
         const t = await Mobile.accessFor(d, oidc); if (!t) continue;
         const [mail, rooms] = await Promise.all([
-          d.push.mail ? NC.mail(t, 10).catch(() => null) : null,
+          d.push.mail ? NC.mail(t, 10, { sync: true }).catch(() => null) : null,
           d.push.chat ? W.rooms(t).catch(() => null) : null]);
         const { next, notes } = diff(d.push.seen || {}, { mail, rooms }, d.push);
         if (notes.length) {
@@ -59,6 +61,12 @@ export async function tick(oidc) {
       } catch (e) { console.warn('push', e.message); }
     }
   } finally { running = false; }
+}
+/** "Send a test notification" from the app: straight to this phone, with the push service's answer. */
+export async function test(rec) {
+  if (!rec?.push?.token) return { ok: false, error: 'Notifications are off for this phone. Turn them on in Settings, then try again.' };
+  const [r] = await send([{ to: rec.push.token, title: 'Notifications work', body: 'You will get new email and chat messages here.', sound: 'default', priority: 'high', channelId: 'mail', data: { url: '/' } }]);
+  return r?.status === 'ok' ? { ok: true } : { ok: false, error: r?.message || 'The push service did not answer', code: r?.details?.error || '' };
 }
 export function start(oidc) {
   if (process.env.MOBILE_PUSH === '0') return;
