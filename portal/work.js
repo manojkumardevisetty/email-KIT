@@ -238,6 +238,37 @@ export async function remove(t, id) {
   await statsNow(t, from);
   return { ok: true };
 }
+/** Several emails at once: read, unread, star, unstar, delete, archive or move (dest = folder id). Folder counts recounted once. */
+export async function bulk(t, body) {
+  const ids = [...new Set([].concat(body.ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500);
+  const action = String(body.action || ''), dest = Number(body.dest) || 0, box = Number(body.box) || 0;
+  if (!ids.length) throw bad('Pick at least one email');
+  if (!['read', 'unread', 'star', 'unstar', 'delete', 'move'].includes(action)) throw bad('Unknown action');
+  if (action === 'move' && !dest) throw bad('Pick a folder');
+  const one = (id) => action === 'read' || action === 'unread' ? nc(t, `/apps/mail/api/messages/${id}/flags`, json('PUT', { flags: { seen: action === 'read' } }))
+    : action === 'star' || action === 'unstar' ? nc(t, `/apps/mail/api/messages/${id}/flags`, json('PUT', { flags: { flagged: action === 'star' } }))
+    : action === 'delete' ? nc(t, `/apps/mail/api/messages/${id}`, { method: 'DELETE' })
+    : nc(t, `/apps/mail/api/messages/${id}/move`, json('POST', { destFolderId: dest }));
+  let done = 0; const failed = [];
+  for (let i = 0; i < ids.length; i += 6) await Promise.all(ids.slice(i, i + 6).map((id) => one(id).then(() => { done++; }, () => failed.push(id))));
+  await Promise.all([statsNow(t, box || null), action === 'move' ? statsNow(t, dest) : null]);
+  return { ok: true, done, failed };
+}
+/** Mark every email in a folder as read. */
+export async function readAll(t, box) {
+  if (!/^\d+$/.test(String(box))) throw bad('Bad folder');
+  try { await nc(t, `/apps/mail/api/mailboxes/${box}/read`, { method: 'POST' }); }
+  catch {   // older Mail: mark the unread ones one by one (newest 500)
+    const ids = []; let cursor = null;
+    for (let page = 0; page < 10 && ids.length < 500; page++) {
+      const r = await messages(t, box, { cursor, limit: 50 }); ids.push(...r.messages.filter((m) => m.unread).map((m) => m.id));
+      if (!r.next || !r.messages.length) break; cursor = r.next;
+    }
+    if (ids.length) await bulk(t, { ids, action: 'read', box });
+  }
+  await statsNow(t, box);
+  return { ok: true };
+}
 const addrs = (v) => String(v || '').split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean).map((s) => {
   const m = /^(.*?)<([^>]+)>$/.exec(s); const email = (m ? m[2] : s).trim(), label = (m ? m[1] : '').replace(/"/g, '').trim() || email;
   if (!EMAIL.test(email)) throw bad(`"${s.slice(0, 60)}" is not an email address`);

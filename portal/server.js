@@ -475,6 +475,8 @@ app.get('/api/w/mail/message/:id/attachment/:aid', async (req, res) => {
   } catch (e) { res.status(e.status || 502).send('Could not download.'); }
 });
 app.get('/api/w/mail/message/:id/assist', W_(async (t, r) => AI.summarizeMail(await W.message(t, r.params.id), !(await planOf(r)).features.includes('assistant'))));
+app.post('/api/w/mail/bulk', jsonBody, W_((t, r) => W.bulk(t, r.body || {})));
+app.post('/api/w/mail/box/:id/read-all', W_((t, r) => W.readAll(t, r.params.id)));
 app.post('/api/w/mail/message/:id/flags', jsonBody, W_((t, r) => W.flag(t, r.params.id, r.body || {})));
 app.post('/api/w/mail/message/:id/move', jsonBody, W_((t, r) => W.move(t, r.params.id, r.body?.box)));
 app.post('/api/w/mail/folders', jsonBody, W_((t, r) => W.createBox(t, r.body?.name, r.body?.parent)));
