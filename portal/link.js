@@ -12,6 +12,7 @@ import * as NC from './nextcloud.js';
 import * as AI from './ai.js';
 import * as Brands from './brands.js';
 import * as Admin from './admin.js';
+import * as Prefs from './prefs.js';
 
 const env = process.env;
 const DIR = '/data/links';
@@ -64,12 +65,30 @@ const S = (v, n = 500) => String(v ?? '').slice(0, n);
 const N = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const need = (plan, f, what) => { if (!plan.features.includes(f)) throw new Http(403, `${what} is not part of this company's ${plan.name} plan.`, 'plan'); };
 const ts = (t) => (t ? new Date(t).toISOString() : null);
+// the person's time zone (their own, else the company's): a time the AI gives without an offset is read in it
+const tzOf = async (user, brand) => W.validTz((await Prefs.get(user.email).catch(() => ({}))).timezone) || W.validTz(brand?.timezone) || W.validTz(process.env.WORKSPACE_TIMEZONE) || 'Asia/Dubai';
+function zoneParts(ms, tz) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(new Date(ms)).filter((x) => x.type !== 'literal').map((x) => [x.type, +x.value]));
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second);
+}
+/** "2026-12-10T10:00" (no offset) = 10:00 in tz; "…+04:00" or "…Z" as given */
+export function at(s, tz) {
+  const v = String(s || '').trim(); if (!v) return NaN;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(v);
+  if (!m) return Date.parse(v);
+  const want = Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)); let ms = want;
+  for (let i = 0; i < 3; i++) ms += want - zoneParts(ms, tz);
+  return ms;
+}
 async function inbox(t) { const b = await W.boxes(t); if (!b.connected) throw new Http(409, 'This person has not added their mailbox in the workspace yet. They open Mail once in the workspace.', 'unavailable'); return b; }
 const boxId = (b, name) => { const n = String(name || 'inbox').toLowerCase(); const x = b.boxes.find((m) => m.role === n || m.name.toLowerCase() === n) || (n === 'inbox' ? b.boxes[0] : null); if (!x) throw bad(`No folder "${name}". Folders: ${b.boxes.map((m) => m.role || m.name).join(', ')}`); return x; };
 
 const TOOLS = {
   async whoami({ user, brand, plan }) {
-    return { email: user.email, name: user.name, company: brand?.name || null, plan: plan.name, apps: plan.apps, admin: !!brand && (brand.admins || []).includes(user.email) };
+    const tz = await tzOf(user, brand), pr = await Prefs.get(user.email).catch(() => ({}));
+    return { email: user.email, name: user.name, company: brand?.name || null, plan: plan.name, apps: plan.apps, admin: !!brand && (brand.admins || []).includes(user.email),
+      time_zone: tz, time_format: pr.hour12 ? '12-hour' : '24-hour', local_time_now: new Date().toLocaleString('en-GB', { timeZone: tz, dateStyle: 'full', timeStyle: 'short', hour12: !!pr.hour12 }) };
   },
   async mail_list({ t }, a) {
     const b = await inbox(t), box = boxId(b, a.folder);
@@ -83,9 +102,11 @@ const TOOLS = {
     const s = plan.features.includes('assistant') ? await AI.summarizeMail(m).catch(() => null) : null;
     return { id: m.id, from: m.from, to: m.to, cc: m.cc, subject: m.subject, date: ts(m.date), text: m.text.slice(0, 20000), attachments: m.attachments.map((x) => ({ name: x.name, size: x.size })), message_id: m.messageId, summary: s && s.points?.length ? s : undefined };
   },
-  async mail_send({ t }, a) {
-    const r = await W.send(t, { to: [].concat(a.to || []).join(','), cc: [].concat(a.cc || []).join(','), bcc: '', subject: S(a.subject, 300), text: S(a.body, 100000), inReplyTo: a.reply_to_message_id ? S(a.reply_to_message_id, 500) : undefined, sendAt: a.send_at ? Date.parse(a.send_at) : undefined });
-    return { sent: !r.scheduled, scheduled: r.scheduled };
+  async mail_send({ t, user, brand }, a) {
+    const tz = await tzOf(user, brand), sendAt = a.send_at ? at(a.send_at, tz) : undefined;
+    if (a.send_at && !(sendAt > Date.now() + 60_000)) throw bad('send_at must be a future date-time, e.g. 2026-12-10T09:00 (in the person\'s time zone) or with an offset.');
+    const r = await W.send(t, { to: [].concat(a.to || []).join(','), cc: [].concat(a.cc || []).join(','), bcc: '', subject: S(a.subject, 300), text: S(a.body, 100000), inReplyTo: a.reply_to_message_id ? S(a.reply_to_message_id, 500) : undefined, sendAt });
+    return { sent: !r.scheduled, scheduled: r.scheduled, ...(r.scheduled ? { send_at: ts(sendAt), time_zone: tz, note: 'Goes out within about 5 minutes of this time.' } : {}) };
   },
   async mail_trash({ t }, a) { await W.remove(t, N(a.id, 0)); return { moved_to_trash: true }; },
   async calendar_events({ t, user }, a) {
@@ -94,14 +115,14 @@ const TOOLS = {
     const ev = await NC.agenda(t, user.id, from, to);
     return { from: ts(from), to: ts(to), events: ev.map((e) => ({ title: e.title, start: ts(e.start), end: ts(e.end), all_day: e.allDay, location: e.location, meeting_link: e.meet || null, calendar: e.calendar, organizer: e.organizer, attendees: e.attendees, description: e.description?.slice(0, 500) })) };
   },
-  async calendar_create({ t, user, plan, links }, a) {
-    const start = Date.parse(a.start), end = a.end ? Date.parse(a.end) : start + 3600_000;
+  async calendar_create({ t, user, brand, plan, links }, a) {
+    const tz = await tzOf(user, brand), start = at(a.start, tz), end = a.end ? at(a.end, tz) : start + 3600_000;
     if (!(start > 0)) throw bad('start must be an ISO date-time, e.g. 2026-12-10T10:00:00+04:00');
     let meet = '';
     if (a.online !== false && plan.features.includes('meet')) { const c = randomBytes(10).toString('hex').replace(/[^a-z0-9]/g, ''); meet = `${links.meet.replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}`; }
     const r = await W.createEvent(t, user, { title: S(a.title, 200), start, end, allDay: !!a.all_day, attendees: [].concat(a.attendees || []).join(','), location: S(a.location, 300) || meet,
-      description: [S(a.description, 5000), meet ? `Join online: ${meet}` : ''].filter(Boolean).join('\n\n'), alarm: N(a.reminder_minutes, 10) });
-    return { created: true, invited: r.invited, meeting_link: meet || null };
+      description: [S(a.description, 5000), meet ? `Join online: ${meet}` : ''].filter(Boolean).join('\n\n'), alarm: N(a.reminder_minutes, 10), tz });
+    return { created: true, invited: r.invited, meeting_link: meet || null, start: ts(start), time_zone: tz };
   },
   async files_list({ t, user, plan }, a) { need(plan, 'files', 'Files'); const r = await W.list(t, user.id, S(a.path || '/', 1000)); return { path: r.path, items: r.items.map((x) => ({ name: x.name, path: x.path, folder: x.dir, size: x.size, modified: ts(x.modified), shared: x.shared })) }; },
   async files_search({ t, user, plan }, a) { need(plan, 'files', 'Files'); const r = await W.search(t, user.id, S(a.query, 80)); return { items: r.items.map((x) => ({ name: x.name, path: x.path, folder: x.dir, size: x.size, modified: ts(x.modified) })) }; },
