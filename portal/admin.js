@@ -464,9 +464,9 @@ export async function removeList(ctx, email) {
 // ---------- look ----------
 export async function saveLook(ctx, body) {
   const b = ctx.b;
-  // the description is for every plan; name, colours and logo are part of Pro
+  // description, logo and colour are for every plan; changing the workspace name (white-label) is part of Pro
   if (body.description != null) b.description = clean(body.description, 300);
-  if (body.name != null || body.color != null) pro(ctx, 'brand');
+  if (body.name != null && clean(body.name, 60) !== b.name) pro(ctx, 'brand');
   if (body.name != null) { const n = clean(body.name, 60); if (n.length < 2) throw bad('Enter the company name'); b.name = n; }
   if (body.color != null) { if (!Brands.HEX.test(body.color)) throw bad('Pick a colour'); b.color = body.color.toLowerCase(); }
   // the company's time zone: the default for everyone (calendar, send later, reminders); people may pick their own
@@ -482,7 +482,6 @@ export async function saveSignature(ctx, body) {
   return { ok: true, html: b.signature, mode: b.sigMode };
 }
 export async function saveLogo(ctx, type, buf) {
-  pro(ctx, 'brand');
   try { await Brands.saveLogo(ctx.b, type, buf); } catch (e) { throw bad(e.message); }
   await audit(ctx.b, ctx.who, 'uploaded logo');
   return Brands.publicView(ctx.b);

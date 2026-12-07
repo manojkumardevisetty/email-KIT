@@ -73,9 +73,9 @@ export async function logoFile(b) {
 // what browsers and the Meet app may see (no admins, no plan)
 // sample company description (shown until the company writes its own; used on meeting link previews and invitations)
 export const sampleDescription = (name) => `${name} uses GlobalHostia Workspace for business email, video meetings, team chat and file sharing.`;
-// the logo shows on every plan once it is set (by the company admin on Pro, or by GlobalHostia for any company); colours stay a Pro feature
+// the company's logo and colour show on every plan; renaming the workspace is the Pro part (admin.saveLook)
 export const publicView = (b, base = '') => b ? { slug: b.slug, name: b.name, tier: tierOf(b).tier, description: b.description || sampleDescription(b.name),
-  logo: b.logo ? `${base}/brand/${b.slug}/logo?v=${b.updated}` : null, color: can(b, 'brand') ? b.color : null } : null;
+  logo: b.logo ? `${base}/brand/${b.slug}/logo?v=${b.updated}` : null, color: b.color || null } : null;
 
 /** Forget a company: its settings file and logo (mail, users and the domain are removed by admin.deleteCompany first). */
 export async function remove(slug) {

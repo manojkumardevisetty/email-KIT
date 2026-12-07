@@ -365,12 +365,15 @@
       const f = file.files[0]; if (!f) return;
       try { const r = await api('/logo', { method: 'POST', raw: f, type: f.type }); m.logo = r.logo; logoBox.replaceChildren(h('img', { src: r.logo, alt: 'Current logo' })); paint(); toast('Logo saved'); } catch (e) { toast(e.message); }
     };
-    const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => { await api('/look', { method: 'POST', body: { name: name.value, color, description: desc.value } }); m.name = name.value; m.color = color; m.description = desc.value; toast('Saved. Everyone sees it on their next page load.'); }) }, 'Save');
+    // logo and colour on every plan; renaming the workspace is Pro
+    const canName = me.super || m.plan?.tier === 'pro';
+    if (!canName) { name.disabled = true; name.title = 'Part of the Pro plan'; }
+    const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => { await api('/look', { method: 'POST', body: { ...(canName ? { name: name.value } : {}), color, description: desc.value } }); if (canName) m.name = name.value; m.color = color; m.description = desc.value; toast('Saved. Everyone sees it on their next page load.'); }) }, 'Save');
     paint();
     return [h('div', { class: 'head' }, h('h1', null, 'Logo and colours'), save),
       h('section', { class: 'grid2' },
         h('article', { class: 'panel', style: { padding: '14px' } }, h('div', { class: 'form' },
-          h('label', { class: 'field' }, h('span', null, 'Company name (shown as "Name Workspace")'), name),
+          h('label', { class: 'field' }, h('span', null, 'Company name (shown as "Name Workspace")'), name, canName ? null : h('small', { class: 'dim' }, 'Changing the name is part of the Pro plan.')),
           h('label', { class: 'field' }, h('span', null, 'Company description (shown on meeting links and invitations; a sample is filled in, change it or keep it)'), desc),
           h('div', { class: 'field' }, h('span', null, 'Logo (PNG, JPG, WebP or SVG, under 512 KB; wide logos work best)'), logoBox, h('div', null, h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Upload logo'), file)),
           h('div', { class: 'field' }, h('span', null, 'Main colour (buttons and highlights)'), h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center' } }, sw, pick)))),
@@ -555,7 +558,7 @@
   const TIER_NAME = { mail: 'Mail', business: 'Business', pro: 'Pro' };
   const PITCH = {
     business: { head: 'Bring the whole team together', points: ['Team chat with channels and direct messages', 'Video meetings with a waiting room, screen sharing and the phone app', 'Files and secure sharing links', '30 GB for every person (3x Mail)'] },
-    pro: { head: 'Your own branded workspace, with meeting notes written for you', points: ['Meeting recordings with a transcript, summary and action items in everyone\'s inbox', 'Writing and summary assistant in mail and chat', 'Your logo and colours everywhere, on your own web address', '100 GB for every person'] },
+    pro: { head: 'Your own branded workspace, with meeting notes written for you', points: ['Meeting recordings with a transcript, summary and action items in everyone\'s inbox', 'Writing and summary assistant in mail and chat', 'Your company name on the workspace, on your own web address', '100 GB for every person'] },
   };
   const money = (cur, n) => `${cur} ${Number(n || 0).toFixed(2)}`;
   const fmtDate = (d) => { const t = Date.parse(d); return Number.isFinite(t) ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : d; };
