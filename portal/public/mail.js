@@ -211,7 +211,7 @@
     const starB = btn('iconbtn starbtn' + (m.flagged ? ' on' : ''), 'star', null, () => star(m), m.flagged ? 'Remove star (S)' : 'Star (S)'); readStar = starB;
     tb.append(starB, btn('iconbtn', 'tag', null, () => labelMenu(m), 'Labels (L)'),
       inSnoozed() ? btn('btn', 'inbox', 'Unsnooze', () => unsnooze(m)) : btn('iconbtn', 'clock', null, () => snoozeDialog(m), 'Snooze (B)'),
-      btn('iconbtn', 'mail', null, async () => { if (li) li.unread = true; await api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: false } }).catch(() => {}); renderList(); toast('Marked unread'); }, 'Mark unread'),
+      btn('iconbtn', 'mail', null, async () => { if (li && !li.unread) { li.unread = true; S.box.unread++; renderSide(); } await api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: false } }).catch(() => {}); renderList(); toast('Marked unread'); }, 'Mark unread'),
       btn('iconbtn', 'folder', null, () => moveDialog(m), 'Move to folder'),
       ...(S.box.role === 'junk'
         ? [btn('btn', 'inbox', 'Not spam', () => notSpam(m))]
@@ -455,10 +455,22 @@
     else if (S.cur && e.key === 'v') moveDialog(S.cur);
     else if (S.cur && e.key === 'b' && !inSnoozed()) snoozeDialog(S.cur);
   });
-  addEventListener('gh:newmail', async () => { if (S.q || S.box?.role !== 'inbox') return; try { const d = await api(`/api/w/mail/messages?box=${S.box.id}`);
-    const fresh = d.messages.filter((m) => !S.msgs.some((x) => x.id === m.id)); if (fresh.length) { S.msgs.unshift(...fresh); renderList(); } } catch {} });
-  setInterval(async () => { if (document.hidden || S.q) return; try { const d = await api(`/api/w/mail/messages?box=${S.box.id}`);
-    const fresh = d.messages.filter((m) => !S.msgs.some((x) => x.id === m.id)); if (fresh.length) { S.msgs.unshift(...fresh); renderList(); } } catch {} }, 60000);
+  // keep the list and the folder counts in step with the server (new mail, and mail read, unread or starred on the phone)
+  async function sync() {
+    if (S.q || !S.box) return;
+    try {
+      const [d, a] = await Promise.all([api(`/api/w/mail/messages?box=${S.box.id}`), api('/api/w/mail/boxes')]);
+      let changed = false;
+      const fresh = d.messages.filter((m) => !S.msgs.some((x) => x.id === m.id)); if (fresh.length) { S.msgs.unshift(...fresh); changed = true; }
+      for (const m of d.messages) { const x = S.msgs.find((y) => y.id === m.id); if (x && (x.unread !== m.unread || x.flagged !== m.flagged)) { x.unread = m.unread; x.flagged = m.flagged; changed = true; } }
+      let side = false;
+      if (a.connected) for (const b of a.boxes) { const x = S.acc.boxes.find((y) => y.id === b.id); if (x && x.unread !== b.unread) { x.unread = b.unread; side = true; } }
+      if (changed) renderList(); if (side) renderSide();
+    } catch {}
+  }
+  addEventListener('gh:newmail', sync);
+  setInterval(() => { if (!document.hidden) sync(); }, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
   // ---------- start (after everything above is defined) ----------
   await (async () => {
   // ---------- start ----------
