@@ -138,7 +138,8 @@ Never send campaigns from the business-mail IP. When the second IP is ready:
 
 Everything users see is GlobalHostia: the workspace (`scripts/branding.sh`, `branding/`), the sign-in page
 (`keycloak/themes/globalhostia`) and Meet (`meet/public`). Replace `branding/logo.svg` (and add `branding/background.jpg`)
-and run `bash scripts/branding.sh`.
+and run `bash scripts/branding.sh`. After changing the sign-in theme, run `bash scripts/keycloak-theme.sh`: it clears
+Keycloak's gzip copies of the theme files (they survive restarts) and restarts Keycloak.
 
 ## Licences
 

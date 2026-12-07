@@ -295,7 +295,9 @@ app.get('/brand/for', async (req, res) => {             // ?domain=acme.ae or ?h
   // the sign-in pages (id.<base>) show the company's logo and name: allow that origin to read this public answer
   if (req.get('origin') === `https://id.${BASE}`) res.set({ 'Access-Control-Allow-Origin': `https://id.${BASE}`, Vary: 'Origin' });
   const b = req.query.domain ? await Brands.byDomain(req.query.domain) : await Brands.byHost(req.query.host || req.hostname);
-  res.set('Cache-Control', 'public, max-age=300').json(Brands.publicView(b, APP_URL) || {});
+  // public: name, logo, colour and description only (the plan stays private)
+  const { tier, ...pub } = Brands.publicView(b, APP_URL) || {};
+  res.set('Cache-Control', 'public, max-age=300').json(pub);
 });
 
 // Meet asks for a host ticket with credentials: answer with CORS even when not signed in (401), so the browser stays quiet
