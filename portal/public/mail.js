@@ -394,18 +394,19 @@
     const later = btn('btn', 'clock', 'Send later', () => {
       // times are in the person's time zone (their own, else the company's), not the browser's
       const tz = S.me.tz || 'Asia/Dubai', now = Date.now(), today = GH.zlocal(now, tz);
+      const hm = (h, m) => (S.me.hour12 ? `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` : `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
       const dayAt = (addDays, hhmm) => { const d = GH.zlocal(now + addDays * 86400000, tz); return GH.zoned(d.date, hhmm, tz); };
       const dow = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(new Date(now));
       const toMon = (({ Mon: 7, Tue: 6, Wed: 5, Thu: 4, Fri: 3, Sat: 2, Sun: 1 })[dow]) || 7;
       const presets = [
         ['In 1 hour', now + 3600000],
-        ...(+today.time.slice(0, 2) < 17 ? [['This evening, 18:00', GH.zoned(today.date, '18:00', tz)]] : []),
-        ['Tomorrow morning, 08:00', dayAt(1, '08:00')], ['Tomorrow afternoon, 13:00', dayAt(1, '13:00')], ['Monday morning, 08:00', dayAt(toMon, '08:00')],
+        ...(+today.time.slice(0, 2) < 17 ? [[`This evening, ${hm(18, 0)}`, GH.zoned(today.date, '18:00', tz)]] : []),
+        [`Tomorrow morning, ${hm(8, 0)}`, dayAt(1, '08:00')], [`Tomorrow afternoon, ${hm(13, 0)}`, dayAt(1, '13:00')], [`Monday morning, ${hm(8, 0)}`, dayAt(toMon, '08:00')],
       ];
       const start = GH.zlocal(dayAt(1, '08:00'), tz);
       const date = el('input'); date.type = 'date'; date.value = start.date; date.min = today.date;
       const time = el('input'); time.type = 'time'; time.value = start.time; time.step = 300;
-      const fmt = (ms) => new Date(ms).toLocaleString('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const fmt = (ms) => new Date(ms).toLocaleString('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: S.me.hour12 ? 'numeric' : '2-digit', minute: '2-digit', hour12: !!S.me.hour12 }).replace(/\b(am|pm)\b/, (x) => x.toUpperCase());
       const pick = (ms) => { const l = GH.zlocal(ms, tz); date.value = l.date; time.value = l.time; show(); };
       const info = el('div', 'small dim');
       const show = () => { const ms = GH.zoned(date.value, time.value, tz); info.textContent = ms > Date.now() + 60000 ? `Sends ${fmt(ms)} (${tz.replace(/_/g, ' ')} time)` : 'Pick a time in the future.'; };

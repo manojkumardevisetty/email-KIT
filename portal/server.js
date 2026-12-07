@@ -341,9 +341,9 @@ async function me(req) {
   const plan = Brands.tierOf(brand);
   // time zone: the person's own choice, else the company's, else the server default (Asia/Dubai)
   const companyTz = W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai';
-  const userTz = W.validTz((await Prefs.get(email)).timezone) || null;
+  const pr = await Prefs.get(email), userTz = W.validTz(pr.timezone) || null;
   return { user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: LINKS, billing: billingOf(brand), assistant: AI.enabled() && plan.features.includes('assistant'),
-    tz: userTz || companyTz, companyTz, userTz };
+    tz: userTz || companyTz, companyTz, userTz, hour12: pr.hour12 === true };
 }
 app.get('/api/me', async (req, res) => res.set('Cache-Control', 'no-store').json(await me(req)));
 // mobile: sign out, signed-in devices, account deletion request (App Store / Google Play requirement)
@@ -488,18 +488,19 @@ app.post('/api/w/mail/message/:id/snooze', jsonBody, W_((t, r) => r.body?.until 
 app.get('/api/w/mail/settings', async (req, res) => {
   const brand = await Brands.byEmail(req.s.user.email);
   const pr = await Prefs.get(req.s.user.email);
-  res.set('Cache-Control', 'no-store').json({ ...Prefs.resolve(pr, brand, req.s.user), companyName: brand?.name || '', timezone: pr.timezone || '', companyTz: W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai' });
+  res.set('Cache-Control', 'no-store').json({ ...Prefs.resolve(pr, brand, req.s.user), companyName: brand?.name || '', timezone: pr.timezone || '', hour12: pr.hour12 === true, companyTz: W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai' });
 });
 app.post('/api/w/mail/settings', jsonBody, async (req, res) => {
   const patch = {};
   if (typeof req.body?.signature === 'string') patch.signature = Prefs.clean(req.body.signature);
   if (typeof req.body?.sigOn === 'boolean') patch.sigOn = req.body.sigOn;
+  if (typeof req.body?.hour12 === 'boolean') patch.hour12 = req.body.hour12; // time format: 12-hour (AM/PM) or 24-hour
   // personal time zone: '' = follow the company's
   if (typeof req.body?.timezone === 'string') { const z = req.body.timezone ? W.validTz(req.body.timezone) : ''; if (z === null) return res.status(400).json({ error: 'Pick a time zone from the list' }); patch.timezone = z; }
   await Prefs.set(req.s.user.email, patch);
   const brand = await Brands.byEmail(req.s.user.email);
   const pr = await Prefs.get(req.s.user.email);
-  res.json({ ...Prefs.resolve(pr, brand, req.s.user), timezone: pr.timezone || '', companyTz: W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai' });
+  res.json({ ...Prefs.resolve(pr, brand, req.s.user), timezone: pr.timezone || '', hour12: pr.hour12 === true, companyTz: W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai' });
 });
 app.post('/api/w/mail/labels', jsonBody, W_((t, r) => W.createLabel(t, r.body?.name, r.body?.color)));
 app.post('/api/w/mail/message/:id/label', jsonBody, W_((t, r) => W.setLabel(t, r.params.id, r.body?.label, r.body?.on !== false)));

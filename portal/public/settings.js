@@ -48,9 +48,11 @@
     const sel = el('select');
     sel.append(new Option(`Company time zone (${(st.companyTz || '').replace(/_/g, ' ')})`, ''), ...zones.map((z) => new Option(z.replace(/_/g, ' '), z)));
     sel.value = st.timezone || '';
-    const save = btn('btn btn--pri', 'check', 'Save time zone', async () => { save.disabled = true;
-      try { await api('/api/w/mail/settings', { method: 'POST', body: { timezone: sel.value } }); toast('Time zone saved'); } catch (e) { toast(e.message); } save.disabled = false; });
-    box.firstChild.append(card('clock', 'Time zone', el('div', 'small dim', 'Used for scheduled emails, your calendar and reminders. Leave it on your company time zone unless you work somewhere else.'), sel, save));
+    const fmt = el('select'); fmt.append(new Option('24-hour (14:30)', '24'), new Option('12-hour (2:30 PM)', '12')); fmt.value = st.hour12 ? '12' : '24';
+    const save = btn('btn btn--pri', 'check', 'Save', async () => { save.disabled = true;
+      try { await api('/api/w/mail/settings', { method: 'POST', body: { timezone: sel.value, hour12: fmt.value === '12' } }); toast('Saved'); } catch (e) { toast(e.message); } save.disabled = false; });
+    box.firstChild.append(card('clock', 'Time zone and time format', el('div', 'small dim', 'Used for scheduled emails, your calendar and reminders. Leave it on your company time zone unless you work somewhere else.'), sel,
+      el('div', 'small', el('b', null, 'Show times as')), fmt, save));
   })();
   // out-of-office auto-reply
   (async () => {
