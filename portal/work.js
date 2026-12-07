@@ -536,6 +536,25 @@ export async function rooms(t) {
     at: (r.lastActivity || 0) * 1000, favorite: !!r.isFavorite,
     call: r.hasCall ? (r.callStartTime || r.lastActivity || 0) * 1000 : 0, inCall: (r.participantFlags || 0) > 0 })).sort((a, b) => (b.favorite - a.favorite) || b.at - a.at);
 }
+/** Read receipts: the newest message everyone in the conversation has read (Talk's lastCommonReadMessage). */
+export async function seen(t, token) { tok(token); const r = (await ocs(t, `/v4/room/${token}`)) || {}; return { read: Number(r.lastCommonReadMessage || 0) }; }
+
+/** One search box for everything: mail, chat messages, files and contacts (Nextcloud unified search, in parallel). */
+export async function everything(t, q) {
+  q = clean(q, 100).trim(); if (q.length < 2) return { mail: [], chat: [], files: [], people: [] };
+  const run = async (provider) => {
+    try { const r = await nc(t, `/ocs/v2.php/search/providers/${provider}/search?term=${encodeURIComponent(q)}&limit=8&format=json`, { timeout: 8000 });
+      return (await r.json())?.ocs?.data?.entries || []; } catch { return []; }
+  };
+  const [mail, chat, files, people] = await Promise.all(['mail', 'talk-message', 'files', 'contacts'].map(run));
+  const num = (s, re) => { const m = String(s || '').match(re); return m ? Number(m[1]) : 0; };
+  return {
+    mail: mail.map((e) => ({ id: num(e.resourceUrl, /thread\/(\d+)/) || num(e.resourceUrl, /\/(\d+)(?:[?#].*)?$/), title: e.title || '', sub: e.subline || '' })).filter((x) => x.id),
+    chat: chat.map((e) => ({ token: String(e.resourceUrl || '').match(/\/call\/([a-z0-9]+)/i)?.[1] || '', title: e.title || '', sub: e.subline || '' })).filter((x) => x.token),
+    files: files.map((e) => ({ path: String(e.attributes?.path || '').replace(/^\/+/, '/'), title: e.title || '', sub: e.subline || '', dir: e.attributes?.type === 'folder' || /folder/.test(e.icon || '') })).filter((x) => x.path),
+    people: people.map((e) => ({ title: e.title || '', sub: e.subline || '', email: (String(e.subline || '').match(/[^\s<>]+@[^\s<>]+/) || [''])[0] })),
+  };
+}
 /** People in one conversation (Nextcloud user ids, lower case). */
 export async function participants(t, token) {
   tok(token); const d = (await ocs(t, `/v4/room/${token}/participants`)) || [];

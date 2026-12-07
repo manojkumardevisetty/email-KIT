@@ -626,6 +626,8 @@ app.post('/api/w/files/share', jsonBody, W_((t, r) => W.share(t, r.body || {})))
 app.post('/api/w/files/unshare', jsonBody, W_((t, r) => W.unshare(t, r.body?.id)));
 // chat
 app.get('/api/w/chat', W_((t) => W.rooms(t)));
+app.get('/api/w/chat/:token/seen', W_((t, r) => W.seen(t, r.params.token)));
+app.get('/api/w/search', W_((t, r) => W.everything(t, String(r.query.q || ''))));
 app.get('/api/w/chat/:token', W_((t, r) => W.chat(t, r.params.token, r.query.after)));
 app.post('/api/w/chat/:token', jsonBody, W_((t, r) => W.post(t, r.params.token, r.body?.text, r.body?.replyTo)));
 app.post('/api/w/chat/:token/file', jsonBody, W_((t, r) => W.chatFile(t, r.params.token, r.body?.path, r.body?.caption)));
