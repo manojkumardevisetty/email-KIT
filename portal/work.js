@@ -102,8 +102,14 @@ export async function flag(t, id, flags) {
   if (!/^\d+$/.test(String(id))) throw bad('Bad message');
   const f = {}; for (const k of ['seen', 'flagged', 'important']) if (k in flags) f[k] = !!flags[k];
   await nc(t, `/apps/mail/api/messages/${id}/flags`, json('PUT', { flags: f }));
+  // read / unread: Mail updates the message but keeps the folder's unread number until its next sync; ask it to
+  // recount the folder now, so every screen (phone badge, folder list) shows the right number straight away
+  if ('seen' in f) await recount(t, id).catch(() => {});
   return { ok: true };
 }
+const boxOf = async (t, id) => { const m = await j(await nc(t, `/apps/mail/api/messages/${id}`, { timeout: 8000 })); return m?.mailboxId ?? m?.data?.mailboxId ?? null; };
+const statsNow = (t, mb) => (mb ? nc(t, `/apps/mail/api/mailboxes/${enc(mb)}/stats`, { timeout: 8000 }).catch(() => {}) : null);
+async function recount(t, id) { await statsNow(t, await boxOf(t, id)); }
 // ---------- folders ----------
 const FOLDER = /^[^\u0000-\u001f\\*%"]{1,80}$/;
 export async function createBox(t, name, parent) {
@@ -218,12 +224,16 @@ export async function unsnooze(t, id) {
 
 export async function move(t, id, dest) {
   if (!/^\d+$/.test(String(id)) || !/^\d+$/.test(String(dest))) throw bad('Bad folder');
+  const from = await boxOf(t, id).catch(() => null);
   await nc(t, `/apps/mail/api/messages/${id}/move`, json('POST', { destFolderId: Number(dest) }));
+  await Promise.all([statsNow(t, from), statsNow(t, dest)]);   // both folders' unread numbers right away
   return { ok: true };
 }
 export async function remove(t, id) {
   if (!/^\d+$/.test(String(id))) throw bad('Bad message');
+  const from = await boxOf(t, id).catch(() => null);
   await nc(t, `/apps/mail/api/messages/${id}`, { method: 'DELETE' });
+  await statsNow(t, from);
   return { ok: true };
 }
 const addrs = (v) => String(v || '').split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean).map((s) => {
