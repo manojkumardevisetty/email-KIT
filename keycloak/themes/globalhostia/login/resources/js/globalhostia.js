@@ -69,4 +69,30 @@ document.addEventListener('DOMContentLoaded', function () {
     var t = el('span', 'gh-whot'); t.appendChild(el('small', null, 'Signing in as')); row.insertBefore(t, nm); t.appendChild(nm); row.insertBefore(who, t);
     if (back) { var s2 = svg('M15 18l-6-6 6-6'); back.insertBefore(s2, back.firstChild); back.appendChild(document.createTextNode('Change')); back.title = 'Use another account'; }
   }
+
+  // set-up pages (2-step sign-in, passkey, password): our own headings and plain help text, not the stock wording
+  (function () {
+    var title = document.getElementById('kc-page-title'); if (!title) return;
+    var isOtp = !!document.getElementById('kc-totp-secret-qr-code') || !!document.getElementById('kc-totp-settings-form');
+    var isPasskey = !!document.getElementById('registerWebAuthn') || /passkey|webauthn/i.test(title.textContent || '');
+    var isPassword = !!document.getElementById('kc-passwd-update-form');
+    var page = isOtp ? ['Set up 2-step sign-in', 'Scan the code with an authenticator app (Google or Microsoft Authenticator), then type the 6-digit code it shows.']
+      : isPasskey ? ['Add a passkey', 'Sign in with Face ID, a fingerprint or your device PIN instead of a password.']
+      : isPassword ? ['Change password', 'Choose a new password for your workspace account.'] : null;
+    if (page) { title.textContent = page[0]; title.setAttribute('data-sub', page[1]); document.title = page[0]; }
+    // plain words for the stock help text
+    var swap = [[/Provide a Device Name to help you manage your OTP devices\.?/i, 'Give this phone a name, for example "My iPhone", so you can tell your devices apart.'],
+      [/^\s*Device Name\s*$/i, 'Device name'], [/^\s*One-time code\s*$/i, '6-digit code'], [/^\s*New Password\s*$/i, 'New password'], [/^\s*Confirm password\s*$/i, 'Confirm new password']];
+    var walk = document.createTreeWalker(document.getElementById('kc-content') || document.body, NodeFilter.SHOW_TEXT), n;
+    while ((n = walk.nextNode())) for (var i = 0; i < swap.length; i++) if (swap[i][0].test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(swap[i][0], swap[i][1]);
+    // adding 2-step or a passkey should not sign the person out of their phone app; changing the password still does
+    var lo = document.getElementById('logout-sessions'); if (lo && (isOtp || isPasskey)) lo.checked = false;
+    // show/hide on every password field (the stock page only has it on one)
+    [].forEach.call(document.querySelectorAll('input[type=password]'), function (inp) {
+      if (inp.parentNode.querySelector('.gh-eye') || (inp.parentNode.querySelector('button') && /password/i.test(inp.parentNode.querySelector('button').getAttribute('aria-label') || ''))) return;
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'gh-eye'; b.setAttribute('aria-label', 'Show password'); b.textContent = 'Show';
+      b.onclick = function () { var show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.textContent = show ? 'Hide' : 'Show'; b.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); };
+      inp.parentNode.style.position = 'relative'; inp.parentNode.appendChild(b);
+    });
+  })();
 });
