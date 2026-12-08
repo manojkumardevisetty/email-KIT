@@ -329,7 +329,7 @@ app.get('/brand/for', async (req, res) => {             // ?domain=acme.ae or ?h
 });
 
 // Meet asks for a host ticket with credentials: answer with CORS even when not signed in (401), so the browser stays quiet
-app.use('/api/w/meet/ticket', (req, res, next) => { const o = `https://meet.${BASE}`; if (req.get('origin') === o) res.set({ 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin' }); next(); });
+app.use(['/api/w/meet/ticket', '/api/w/meet/home'], (req, res, next) => { const o = `https://meet.${BASE}`; if (req.get('origin') === o) res.set({ 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin' }); next(); });
 // everything below needs a session
 app.use(async (req, res, next) => {
   if (req.path === '/healthz' || req.path.startsWith('/assets/') || /\.(css|js|svg|png|ico|webmanifest)$/.test(req.path)) return next();
@@ -454,6 +454,17 @@ app.get('/api/w/meet/ticket', meetCors, async (req, res) => {
   if (!MEET_SECRET) return res.status(503).json({ error: 'Meetings are not set up yet.' });
   if (!(await planOf(req)).features.includes('meet')) return res.status(403).json({ error: 'Meetings are part of the Business and Pro plans.' });
   res.set('Cache-Control', 'no-store').json({ ticket: meetTicket(room) });
+});
+// the Meet website's home for a signed-in person: their name, the week's online meetings and their own link
+app.get('/api/w/meet/home', meetCors, async (req, res) => {
+  try {
+    const from = Number(req.query.from), to = Number(req.query.to);
+    if (!(from > 0) || !(to > from) || to - from > 15 * 864e5) return res.status(400).json({ error: 'Bad range' });
+    const ev = await NC.agenda(req.s.tokens.access_token, uid(req), from, to).catch(() => []);
+    const mine = await newMeeting(req, true).catch(() => null);
+    res.set('Cache-Control', 'no-store').json({ user: { name: req.s.user.name || '', email: req.s.user.email }, personal: mine && { url: mine.url, room: mine.room },
+      events: (ev || []).filter((e) => e.meet).map((e) => ({ title: e.title, start: e.start, end: e.end, meet: e.meet, who: (e.attendees || []).slice(0, 4).map((a) => String(a).split('@')[0]) })) });
+  } catch (e) { res.status(e.status || 502).json({ error: e.message }); }
 });
 async function newMeeting(req, personal = false) {
   const version = personal ? Number((await Prefs.get(req.s.user.email))?.meetVersion) || 0 : undefined;

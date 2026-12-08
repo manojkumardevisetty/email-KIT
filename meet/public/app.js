@@ -465,7 +465,7 @@
     }, 1000);
     setRecording(!!t.recording || room.isRecording);
     if (S.isHost) { hostPoll(); if (S.notesOn && !S.recording) toggleRecording(); }
-    render();
+    render(); window.__ghTools?.joined();
   }
   const setPressed = (id, on) => $(id).setAttribute('aria-pressed', String(!!on));
   function setRecording(on) {
@@ -517,6 +517,7 @@
       || [...g.children].find((c) => !c.classList.contains('is-local')) || g.firstElementChild;
     [...g.children].forEach((c) => c.classList.toggle('is-main', c === main));
     renderPeople(all);
+    window.__ghTools?.afterRender(all);
   }
   // picture in picture: keep watching the call over other apps and tabs
   const pipVideo = () => { const m = document.querySelector('#grid .is-main video:not([hidden])') || document.querySelector('#grid video:not([hidden])'); return m; };
@@ -589,10 +590,12 @@
     else if (topic === 'hand' && p) { S.hands.set(p.identity, !!m.up); render(); if (m.up) { toast(`${name} raised a hand`); chime('hand'); notify(`${name} raised a hand`, `Meeting ${S.code}`, 'gh-hand'); } }
     else if (topic === 'react' && typeof m.e === 'string') floatReaction(m.e, name);
     else if (topic === 'notes' && typeof m.text === 'string' && document.activeElement !== $('notes')) $('notes').value = m.text.slice(0, 8000);
+    else window.__ghTools?.onData(topic, m, p);   // timer, polls, Q&A, host controls (tools.js)
   }
   function shareStateWith(p) {
     if (S.hands.get(S.room.localParticipant.identity)) send('hand', { up: true }, [p.identity]);
     if (S.isHost && $('notes').value) send('notes', { text: $('notes').value }, [p.identity]);
+    window.__ghTools?.shareWith(p);
   }
   function addMsg(who, text, me) {
     const box = $('msgs'); box.querySelector('.empty')?.remove();
@@ -740,6 +743,8 @@
     if (pub?.track) { try { await pub.track.restartTrack({ ...NOISE[S.noise], channelCount: 1, sampleRate: 48000, ...(S.dev.audioinput ? { deviceId: S.dev.audioinput } : {}) }); toast('Noise cancellation updated', 1500); } catch { toast('Could not change noise cancellation on this device'); } }
   };
   window.__ghNoise = () => NOISE[S.noise];
+  // what tools.js (timer, polls, Q&A, layouts, host controls, signed-in home) uses
+  window.__ghMeet = { S, $, el, svgUse, send, toast, chime, post, store, render, hostAction, copyLink, inviteText, setPressed, openTab, initials, colorFor, hostOf, show, openLobby, ticketFor, closeMore, pip, LK };
   const initial = location.pathname.slice(1).toLowerCase();
   { const h = /[#&]host=([\w-]{10,80})/.exec(location.hash); if (h && ROOM_RE.test(initial)) { store.set(`gh-host-${initial}`, h[1]); history.replaceState(null, '', `/${initial}`); } }
   if (ROOM_RE.test(initial)) openLobby(initial); else show('start');

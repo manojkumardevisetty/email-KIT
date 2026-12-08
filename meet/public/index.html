@@ -32,7 +32,22 @@
   <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
-  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 13l3-3M10 2h4"/></symbol>
+<symbol id="i-poll" viewBox="0 0 24 24"><path d="M5 20V10M10 20V4M15 20v-7M20 20v-4"/></symbol>
+<symbol id="i-qa" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 17h.01"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/></symbol>
+<symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></symbol>
+<symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+<symbol id="i-add" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20c0-3.3 3-6 7-6s7 2.7 7 6M19 8v6M16 11h6"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/></symbol>
   <symbol id="i-bg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="11" r="3"/><path d="M6.5 20a5.5 5.5 0 0 1 11 0M3 9l5-5M3 14 13 4M16 4l5 5"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 14.5A8.5 8.5 0 0 1 9.5 3a.6.6 0 0 0-.8-.7A10 10 0 1 0 21.7 15.3a.6.6 0 0 0-.7-.8Z"/></symbol>
   <symbol id="i-flip" viewBox="0 0 24 24"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.5-2h5L16 6h1.5A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><path d="M9 12.5a3 3 0 0 1 5.2-2l.8.8M15 14a3 3 0 0 1-5.2 1.5l-.8-.8M15 9.5v2h-2M9 16.5v-2h2"/></symbol>
@@ -167,7 +182,10 @@
   <section class="stage">
     <div class="stage__head">
       <button class="topbtn topmin" id="topMin" type="button" aria-label="Shrink the meeting" hidden><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <span class="meetid"><b id="clockT"></b><i aria-hidden="true">|</i><span id="codeT"></span><button class="iconbtn" id="infoBtn" type="button" aria-label="Meeting details"><svg><use href="#i-info"/></svg></button></span>
       <span class="chip" id="timer">00:00</span>
+      <span class="chip chip--count" id="cdChip" hidden><svg class="ic14"><use href="#i-timer"/></svg><span id="cdT"></span></span>
+      <span class="chip" id="lockChip" hidden><svg class="ic14"><use href="#i-lock"/></svg>Locked</span>
       <span class="chip chip--rec" id="recBadge" hidden><span class="dot dot--rec"></span>Recording · assistant taking notes</span>
       <span class="chip" id="count"></span>
       <span class="topright">
@@ -185,10 +203,12 @@
       <button class="linkbtn knock__all" id="knockAll" type="button" hidden></button>
     </div>
     <div class="alone" id="alone" hidden>
-      <h2>You're the only one here</h2>
+      <button class="iconbtn alone__x" id="aloneX" type="button" aria-label="Close"><svg><use href="#i-x"/></svg></button>
+      <h2>Your meeting's ready</h2>
       <p>Share this meeting link with others you want in the meeting.</p>
       <div class="alone__link"><span id="aloneLink"></span><button class="iconbtn" id="aloneCopy" type="button" aria-label="Copy meeting link"><svg><use href="#i-link"/></svg></button></div>
-      <button class="btn btn--primary" id="aloneShare" type="button">Share invite</button>
+      <button class="btn btn--primary" id="aloneShare" type="button"><svg><use href="#i-add"/></svg>Add others</button>
+      <p class="alone__note"><svg><use href="#i-shield"/></svg>People using this link must be admitted by the host.</p>
     </div>
     <div class="reactions" id="reactions" aria-hidden="true"></div>
     <nav class="dock" aria-label="Call controls">
@@ -214,12 +234,14 @@
 
   <aside class="side" id="side">
     <div class="tabs" role="tablist">
+      <button role="tab" class="tab" data-tab="tools" aria-selected="false">Tools</button>
       <button role="tab" class="tab" data-tab="chat" aria-selected="true">Chat</button>
       <button role="tab" class="tab" data-tab="people" aria-selected="false">People <span class="tab__n" id="waitN" hidden></span></button>
       <button role="tab" class="tab" data-tab="notes" aria-selected="false">Notes</button>
       <button role="tab" class="tab" data-tab="settings" aria-selected="false">Settings</button>
       <button class="iconbtn" id="closeSide" type="button" aria-label="Close panel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
+    <div class="pane" data-pane="tools" hidden><div id="toolsPane" class="tools"></div></div>
     <div class="pane" data-pane="chat">
       <div class="msgs" id="msgs"><p class="empty">Messages are visible to everyone in the call and disappear when it ends.</p></div>
       <form class="composer" id="chatForm"><input id="chatIn" placeholder="Message everyone" aria-label="Message" maxlength="1000" autocomplete="off"><button class="send" aria-label="Send"><svg><use href="#i-send"/></svg></button></form>
@@ -249,6 +271,7 @@
 <div class="moresheet" id="moreSheet" role="dialog" aria-modal="true" aria-label="More options" hidden>
   <div class="moresheet__card">
     <span class="moresheet__grab" aria-hidden="true"></span>
+    <div class="moresheet__grid" id="moreGrid"></div>
     <button type="button" data-more="chat"><svg><use href="#i-send"/></svg><span>Chat</span><i class="moresheet__n" id="moreUnread" hidden></i></button>
     <button type="button" data-more="people"><svg><use href="#i-panel"/></svg><span>People</span></button>
     <button type="button" data-more="hand"><svg><use href="#i-hand"/></svg><span id="moreHandT">Raise hand</span></button>
@@ -276,5 +299,6 @@
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.5.7/dist/livekit-client.umd.min.js"></script>
 <script src="/vendor/effects.js" defer></script>
 <script src="/app.js"></script>
+<script src="/tools.js"></script>
 </body>
 </html>

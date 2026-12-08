@@ -164,6 +164,7 @@ app.post('/api/token', async (req, res) => {
   if (ticketOk(req.body?.ticket, room)) { if (!r.hostKey) r.hostKey = key(); hostKey = r.hostKey; }
   const host = isHost(r, hostKey);
   if (host && email && !r.brand) r.brand = await brandFor({ domain: email.split('@')[1] });
+  if (!host && r.locked) return res.status(423).json({ error: 'The host has locked this meeting. Ask them to unlock it to join.', locked: true });
   if (host || r.open) {
     return res.json({ token: await tokenFor(room, name, host), url: LIVEKIT_URL, recording: !!r.egressId, host, hostKey: host ? hostKey : undefined });
   }
@@ -196,6 +197,17 @@ app.post('/api/host/:room', async (req, res) => {
   } else if (action === 'admitAll') {
     for (const w of r.waiting.values()) if (w.status === 'waiting') { w.token = await tokenFor(room, w.name, false); w.status = 'admitted'; }
   } else if (action === 'open') r.open = !!req.body?.open;
+  else if (action === 'lock') {                      // locked: nobody new can join or knock; people waiting are turned away
+    r.locked = !!req.body?.locked; if (r.locked) for (const w of r.waiting.values()) if (w.status === 'waiting') w.status = 'denied';
+  } else if (action === 'muteAll' || action === 'remove') {
+    const me = String(req.body?.me || ''), who = String(req.body?.identity || '');
+    const list = await roomSvc.listParticipants(room).catch(() => []);
+    for (const p of list) {
+      if (p.identity === me) continue;
+      if (action === 'remove' && p.identity === who) { await roomSvc.removeParticipant(room, p.identity).catch(() => {}); break; }
+      if (action === 'muteAll') for (const t of p.tracks || []) if (t.type === 0 /* audio */ && !t.muted) await roomSvc.mutePublishedTrack(room, p.identity, t.sid, true).catch(() => {});
+    }
+  }
   else if (action === 'end') {                       // host ends the meeting: everyone is disconnected, waiting people are sent away
     if (r.egressId) {                                 // save the recording exactly as "stop recording" does, so notes are still emailed
       await egress.stopEgress(r.egressId).catch((e) => console.error('record stop', e?.message || e));
@@ -207,7 +219,7 @@ app.post('/api/host/:room', async (req, res) => {
     await roomSvc.deleteRoom(room).catch((e) => console.warn('end meeting', room, e.message));
     return res.json({ ok: true, ended: true });
   }
-  res.json({ ok: true, open: r.open, waiting: [...r.waiting].filter(([, w]) => w.status === 'waiting').map(([wid, w]) => ({ id: wid, name: w.name })) });
+  res.json({ ok: true, open: r.open, locked: !!r.locked, waiting: [...r.waiting].filter(([, w]) => w.status === 'waiting').map(([wid, w]) => ({ id: wid, name: w.name })) });
 });
 
 app.post('/api/record/start', async (req, res) => {
