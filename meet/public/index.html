@@ -16,7 +16,7 @@
 <script>try{var t=localStorage.getItem("gh-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="icon" href="/logo.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -49,14 +49,33 @@
 
 <!-- start: new meeting or code -->
 <main id="start" class="start">
-  <section class="card start__card">
-    <div class="badge"><svg><use href="#i-cam"/></svg></div>
-    <h1>Video meetings</h1>
-    <p class="sub">Encrypted calls with a waiting room, screen sharing, chat, and an assistant that emails a transcript and summary afterwards.</p>
-    <button id="new" class="btn btn--primary btn--block" type="button">Start a new meeting</button>
-    <div class="or"><span>or join with a code</span></div>
-    <form id="codeForm" class="code"><input id="code" placeholder="abc-defg-hij" autocomplete="off" aria-label="Meeting code"><button class="btn btn--soft">Join</button></form>
+  <section class="start__main">
+    <p class="eyebrow">Meetings</p>
+    <h1>Secure video meetings for your team and clients</h1>
+    <p class="sub">Host calls with a waiting room, screen sharing and chat. Recordings, transcripts and summaries stay inside your company workspace.</p>
+    <div class="start__actions">
+      <button id="new" class="btn btn--primary btn--lg" type="button"><svg><use href="#i-cam"/></svg>New meeting</button>
+      <form id="codeForm" class="code"><input id="code" placeholder="Enter a code or link" autocomplete="off" aria-label="Meeting code"><button class="btn">Join</button></form>
+    </div>
+    <ul class="facts">
+      <li><svg><use href="#i-shield"/></svg><div><b>Encrypted in transit</b><span>Media and chat are encrypted between every device and the server.</span></div></li>
+      <li><svg><use href="#i-clock"/></svg><div><b>Waiting room</b><span>Guests wait until the host lets them in.</span></div></li>
+      <li><svg><use href="#i-rec"/></svg><div><b>Recording with notice</b><span>Everyone sees when a meeting is recorded. Kept for 30 days.</span></div></li>
+      <li><svg><use href="#i-spark"/></svg><div><b>Transcript and summary</b><span>Emailed to participants after the meeting.</span></div></li>
+    </ul>
   </section>
+  <aside class="start__visual" aria-hidden="true">
+    <div class="mock">
+      <div class="mock__bar"><span class="mock__dot"></span><b>Quarterly review</b><i>Recording · 24:13</i></div>
+      <div class="mock__grid">
+        <div class="mock__t is-on"><span style="background:#3b6ff0">SA</span><em>Sara Ahmed</em></div>
+        <div class="mock__t"><span style="background:#14a89c">OK</span><em>Omar Khalid</em></div>
+        <div class="mock__t"><span style="background:#8a5cf0">LC</span><em>Liam Chen</em></div>
+        <div class="mock__t"><span style="background:#f28a26">PN</span><em>Priya Nair</em></div>
+      </div>
+      <div class="mock__dock"><i><svg><use href="#i-mic"/></svg></i><i><svg><use href="#i-cam"/></svg></i><i><svg><use href="#i-share"/></svg></i><i><svg><use href="#i-hand"/></svg></i><b>Leave</b></div>
+    </div>
+  </aside>
 </main>
 
 <!-- pre-join -->
