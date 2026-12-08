@@ -588,3 +588,5 @@ h1,h2{letter-spacing:-.02em;font-weight:650}
   .joinfacts svg{width:15px;height:15px;color:var(--sub)}
 }
 @media (max-width:960px){.devhead,.dev__l,.dev__meter,.dev__test,.joinfacts{display:none}}
+.lobby.is-retired .lobby__media{display:none}
+.lobby.is-retired{grid-template-columns:minmax(0,440px);justify-content:center}
