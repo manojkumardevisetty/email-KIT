@@ -362,14 +362,17 @@ export async function createEvent(t, user, body) {
   if (!(start > 0) || end <= start) throw bad('Check the start and end time');
   const attendees = [...new Set(String(body.attendees || '').split(/[\s,;]+/).map((s) => s.toLowerCase()).filter(Boolean))].slice(0, 100);
   for (const a of attendees) if (!EMAIL.test(a)) throw bad(`"${a}" is not an email address`);
-  const cals = await calendars(t, user.id);
-  const cal = cals.find((c) => c.href === body.calendar) || cals.find((c) => /\/personal\/?$/.test(c.href)) || cals[0];
+  // a brand-new person's calendar is created by the workspace on first use: if it is not there yet (or the first save fails), wait a moment and try once more
+  const pick = (cals) => cals.find((c) => c.href === body.calendar) || cals.find((c) => /\/personal\/?$/.test(c.href)) || cals[0];
+  let cal = pick(await calendars(t, user.id).catch(() => []));
+  if (!cal) { await new Promise((r) => setTimeout(r, 1500)); cal = pick(await calendars(t, user.id)); }
   if (!cal) throw bad('No calendar to save to');
   const uid = `${randomUUID()}@globalhostia`;
   const data = ics({ uid, title, start, end, allDay: !!body.allDay, location: clean(body.location, 300), description: clean(body.description, 5000),
     organizer: attendees.length ? { name: user.name, email: user.email } : null, attendees: attendees.filter((a) => a !== user.email.toLowerCase()), alarmMin: Number(body.alarm ?? 10),
     tz: validTz(body.tz) || validTz(process.env.WORKSPACE_TIMEZONE) || 'UTC' });
-  await nc(t, `${cal.href.replace(/\/?$/, '/')}${enc(uid.split('@')[0])}.ics`, { method: 'PUT', body: data, headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' } });
+  const put = () => nc(t, `${cal.href.replace(/\/?$/, '/')}${enc(uid.split('@')[0])}.ics`, { method: 'PUT', body: data, headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' } });
+  await put().catch(async (e) => { if (/-> 4\d\d$/.test(e.message) && !/-> 40[78]$/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 1500)); return put(); });
   return { ok: true, invited: attendees.length };
 }
 export async function deleteEvent(t, user, href) {

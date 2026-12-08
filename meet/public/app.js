@@ -425,9 +425,10 @@
       const byHost = reason === LK.DisconnectReason?.ROOM_DELETED || S.endedByMe;
       try { S.stream?.getTracks().forEach((x) => x.stop()); room.localParticipant.getTrackPublications?.().forEach((pub) => pub.track?.stop()); } catch {}
       S.room = null; clearTimeout(S.leaveT); clearTimeout(toast.t); $('toast').hidden = true; closeMore(); $('unread2').hidden = true; chime(byHost ? 'end' : 'leave'); soundBar(false); $('audioSink').replaceChildren(); $('lobbyDevices').appendChild($('devices'));
-      $('endedTitle').textContent = S.endedByMe ? 'You ended the meeting for everyone' : byHost ? 'The host ended the meeting' : S.leftByMe ? 'You left the meeting' : 'You were disconnected';
+      const removed = reason === LK.DisconnectReason?.PARTICIPANT_REMOVED;
+      $('endedTitle').textContent = S.endedByMe ? 'You ended the meeting for everyone' : byHost ? 'The host ended the meeting' : removed ? 'The host removed you from the meeting' : S.leftByMe ? 'You left the meeting' : 'You were disconnected';
       $('endedSub').textContent = byHost ? 'Everyone has left the call. If it was recorded, notes arrive by email shortly.' : 'Thanks for joining.';
-      $('rejoin').hidden = byHost; show('ended');
+      $('rejoin').hidden = byHost || removed; show('ended');
       toApp({ type: 'left', ended: byHost });
     });
     // everyone's voice: each remote audio track plays through its own hidden <audio> (on the chosen speaker)
