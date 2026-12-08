@@ -4,6 +4,7 @@
 import { randomBytes, createHmac, createPublicKey } from 'node:crypto';
 import * as Prefs from './prefs.js';
 import * as AssistCache from './assistcache.js';
+import * as MeetLink from './meetlink.js';
 import { resolveMx, resolveTxt, resolveCname, resolve4 } from 'node:dns/promises';
 import { writeFile, readFile, mkdir, appendFile, rename } from 'node:fs/promises';
 import * as Ops from './mailops.js';
@@ -442,6 +443,7 @@ export async function removeUser(ctx, email) {
   let ncNote = '';
   try { await removeNextcloudUser(email); } catch (e) { console.warn('remove nextcloud user', email, e.message); ncNote = ' (files account not removed: ' + e.message + ')'; }
   ctx.b.admins = ctx.b.admins.filter((a) => a !== email); await Brands.save(ctx.b);
+  await MeetLink.retireCurrent(email).catch((e) => console.warn('meet: could not retire the personal link of', email, e.message));   // their meeting link stops working (before prefs go: it needs the version)
   await Prefs.remove(email);   // their signature, templates and follow-ups go too
   AssistCache.forget(email);   // and their saved email summaries
   await audit(ctx.b, ctx.who, `deleted ${email}${ncNote}`);
