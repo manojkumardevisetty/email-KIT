@@ -372,7 +372,7 @@ export async function createEvent(t, user, body) {
     organizer: attendees.length ? { name: user.name, email: user.email } : null, attendees: attendees.filter((a) => a !== user.email.toLowerCase()), alarmMin: Number(body.alarm ?? 10),
     tz: validTz(body.tz) || validTz(process.env.WORKSPACE_TIMEZONE) || 'UTC' });
   const put = () => nc(t, `${cal.href.replace(/\/?$/, '/')}${enc(uid.split('@')[0])}.ics`, { method: 'PUT', body: data, headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' } });
-  await put().catch(async (e) => { if (/-> 4\d\d$/.test(e.message) && !/-> 40[78]$/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 1500)); return put(); });
+  await put().catch(async (e) => { if (/-> 4\d\d$/.test(e.message) && !/-> 40[78]$/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 1500)); return put().catch((e2) => { if (!/-> 412$/.test(e2.message)) throw e2; }); });   // 412 on the retry: the first save did land
   return { ok: true, invited: attendees.length };
 }
 export async function deleteEvent(t, user, href) {

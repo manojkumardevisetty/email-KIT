@@ -427,7 +427,7 @@
       S.room = null; clearTimeout(S.leaveT); clearTimeout(toast.t); $('toast').hidden = true; closeMore(); $('unread2').hidden = true; chime(byHost ? 'end' : 'leave'); soundBar(false); $('audioSink').replaceChildren(); $('lobbyDevices').appendChild($('devices'));
       const removed = reason === LK.DisconnectReason?.PARTICIPANT_REMOVED;
       $('endedTitle').textContent = S.endedByMe ? 'You ended the meeting for everyone' : byHost ? 'The host ended the meeting' : removed ? 'The host removed you from the meeting' : S.leftByMe ? 'You left the meeting' : 'You were disconnected';
-      $('endedSub').textContent = byHost ? 'Everyone has left the call. If it was recorded, notes arrive by email shortly.' : 'Thanks for joining.';
+      $('endedSub').textContent = byHost ? 'Everyone has left the call. If it was recorded, notes arrive by email shortly.' : removed ? 'Contact the host if you think this was a mistake.' : 'Thanks for joining.';
       $('rejoin').hidden = byHost || removed; show('ended');
       toApp({ type: 'left', ended: byHost });
     });
