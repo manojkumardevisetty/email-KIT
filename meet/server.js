@@ -108,10 +108,19 @@ app.post('/api/room', (req, res) => {              // a fresh, hard-to-guess roo
   if (limited(req.ip, 20)) return res.status(429).json({ error: 'Too many requests. Try again in a minute.' });
   // only the Home app (on behalf of a signed-in subscriber) or a valid subscriber ticket may create a meeting
   if (!fromPortal(req) && !ticketOk(req.body?.ticket, '*')) return res.status(403).json({ error: 'Sign in to your GlobalHostia Workspace to start a meeting.', signIn: true });
+  const em = String(req.body?.email || '').toLowerCase();
+  // a person's own meeting link never changes: its code and host key come from their email (portal only), so it survives restarts
+  if (req.body?.personal && fromPortal(req) && EMAIL.test(em)) {
+    const h = (x) => createHmac('sha256', MEET_SECRET).update(x).digest('hex');
+    const d = h(`personal-room|${em}`).replace(/[^a-z]/g, '') + 'abcdefghijkl';
+    const room = `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7, 10)}`;
+    const r = roomOf(room); r.hostKey = h(`personal-host|${room}`).slice(0, 32);
+    brandFor({ domain: em.split('@')[1] }).then((b) => { if (b) r.brand = b; }).catch(() => {});
+    return res.json({ room, hostKey: r.hostKey, personal: true });
+  }
   const b = randomBytes(8).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, '');
   const room = `${b.slice(0, 3)}-${b.slice(3, 7)}-${b.slice(7, 10)}`.padEnd(12, 'x');
   const r = roomOf(room); r.hostKey = key();
-  const em = String(req.body?.email || '').toLowerCase();
   if (fromPortal(req) && EMAIL.test(em)) brandFor({ domain: em.split('@')[1] }).then((b) => { if (b) r.brand = b; }).catch(() => {});
   res.json({ room, hostKey: r.hostKey });
 });
