@@ -465,7 +465,13 @@ async function newMeeting(req, personal = false) {
 // the person's own meeting link (always the same code; asking again also re-arms it as host after a meet restart)
 // a new personal link (the old one, and its host key, stop working), e.g. after it was shared too widely
 app.post('/api/w/meet/personal/reset', async (req, res) => {
-  try { const p = await Prefs.get(req.s.user.email); await Prefs.set(req.s.user.email, { meetVersion: (Number(p?.meetVersion) || 0) + 1 }); res.set('Cache-Control', 'no-store').json(await newMeeting(req, true)); }
+  try {
+    const old = await newMeeting(req, true);   // the current code, retired below so nobody can host or join it again
+    const p = await Prefs.get(req.s.user.email); await Prefs.set(req.s.user.email, { meetVersion: (Number(p?.meetVersion) || 0) + 1 });
+    const r = await fetch(`${MEET_INTERNAL}/api/room/retire`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-meet-secret': MEET_SECRET }, body: JSON.stringify({ room: old.room }), signal: AbortSignal.timeout(5000) });
+    if (!r.ok) console.warn('meet: retire failed', r.status);
+    res.set('Cache-Control', 'no-store').json(await newMeeting(req, true));
+  }
   catch (e) { res.status(e.status || 502).json({ error: e.message }); }
 });
 app.post('/api/w/meet/personal', async (req, res) => { try { res.set('Cache-Control', 'no-store').json(await newMeeting(req, true)); } catch (e) { res.status(e.status || 502).json({ error: e.message }); } });

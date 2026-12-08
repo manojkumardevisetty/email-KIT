@@ -3,7 +3,7 @@
 // (room, title, who to email the transcript to), which the transcriber picks up when the file is complete.
 import express from 'express';
 import { AccessToken, EgressClient, EncodedFileOutput, EncodedFileType, RoomServiceClient } from 'livekit-server-sdk';
-import { writeFile, stat, readdir, unlink } from 'node:fs/promises';
+import { writeFile, stat, readdir, unlink, mkdir, rename } from 'node:fs/promises';
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -57,9 +57,18 @@ const key = () => randomBytes(18).toString('base64url');
 const roomOf = (name) => { let r = rooms.get(name); if (!r) { r = { name, emails: new Set(), hostKey: null, open: false, waiting: new Map() }; rooms.set(name, r); } return r; };
 // a personal room's host key is derived from its code, so a saved #host= link still works after a restart
 const personalKey = (room) => (MEET_SECRET ? createHmac('sha256', MEET_SECRET).update(`personal-host|${room}`).digest('hex').slice(0, 32) : '');
+// personal codes that were replaced (the person asked for a new link): nobody can host them or join them again.
+// Kept in the recordings volume, in a folder the recordings clean-up does not touch.
+const RETIRED_FILE = '/recordings/.meet/retired.json';
+const retired = new Set((() => { try { return JSON.parse(readFileSync(RETIRED_FILE, 'utf8')); } catch { return []; } })());
+async function retire(room) {
+  retired.add(room); rooms.delete(room);
+  try { await mkdir('/recordings/.meet', { recursive: true }); await writeFile(`${RETIRED_FILE}.tmp`, JSON.stringify([...retired])); await rename(`${RETIRED_FILE}.tmp`, RETIRED_FILE); }
+  catch (e) { console.warn('meet: could not save retired codes', e.message); }
+}
 const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const isHost = (r, k) => {
-  if (!r || !k) return false;
+  if (!r || !k || retired.has(r.name)) return false;
   if (r.hostKey) return same(k, r.hostKey);
   const p = personalKey(r.name || ''); if (p && same(k, p)) { r.hostKey = p; return true; }
   return false;
@@ -112,6 +121,11 @@ app.get('/api/config', async (req, res) => {
   res.json({ brand: b?.name ? `${b.name} Workspace` : BRAND, company: b || null, url: LIVEKIT_URL, home: PUBLIC_APP || null });
 });
 
+app.post('/api/room/retire', async (req, res) => {   // portal only: the person's old personal code stops working
+  if (!fromPortal(req)) return res.status(403).json({ error: 'Not allowed.' });
+  const room = String(req.body?.room || '').toLowerCase(); if (!ROOM.test(room)) return res.status(400).json({ error: 'Bad meeting code.' });
+  await retire(room); res.json({ ok: true });
+});
 app.post('/api/room', (req, res) => {              // a fresh, hard-to-guess room name: abc-defg-hij; the creator is the host
   if (limited(req.ip, 20)) return res.status(429).json({ error: 'Too many requests. Try again in a minute.' });
   // only the Home app (on behalf of a signed-in subscriber) or a valid subscriber ticket may create a meeting
@@ -120,9 +134,10 @@ app.post('/api/room', (req, res) => {              // a fresh, hard-to-guess roo
   // a person's own meeting link never changes: its code and host key come from their email (portal only), so it survives restarts
   if (req.body?.personal && fromPortal(req) && EMAIL.test(em)) {
     // a–z from the HMAC bytes (26^10 codes); the version lets the person reset their link (new code and host key)
-    const v = Math.max(0, Math.floor(Number(req.body?.version) || 0));
-    const d = [...createHmac('sha256', MEET_SECRET).update(`personal-room|${em}|${v}`).digest()].map((x) => String.fromCharCode(97 + (x % 26))).join('');
-    const room = `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7, 10)}`;
+    const code = (v) => { const d = [...createHmac('sha256', MEET_SECRET).update(`personal-room|${em}|${v}`).digest()].map((x) => String.fromCharCode(97 + (x % 26))).join(''); return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7, 10)}`; };
+    // a retired code is never handed out again (e.g. a deleted and re-created address starts from version 0)
+    let v = Math.max(0, Math.floor(Number(req.body?.version) || 0)), room = code(v);
+    for (let i = 0; i < 100 && retired.has(room); i++) room = code(++v);
     const r = roomOf(room); r.hostKey = personalKey(room);
     brandFor({ domain: em.split('@')[1] }).then((b) => { if (b) r.brand = b; }).catch(() => {});
     return res.json({ room, hostKey: r.hostKey, personal: true });
@@ -140,6 +155,7 @@ app.post('/api/token', async (req, res) => {
   const name = clean(req.body?.name, 60);
   const email = clean(req.body?.email, 254).toLowerCase();
   if (!ROOM.test(room) || !name) return res.status(400).json({ error: 'Enter your name and a valid meeting code.' });
+  if (retired.has(room)) return res.status(410).json({ error: 'This meeting link is no longer in use. Ask the person who invited you for their new link.', retired: true });
   if (email && !EMAIL.test(email)) return res.status(400).json({ error: 'That email address does not look right.' });
   const r = roomOf(room);
   if (email && r.emails.size < 200) r.emails.add(email);
