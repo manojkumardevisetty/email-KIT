@@ -12,7 +12,8 @@
 
   // ---------- basics ----------
   function loadBrand(room) {
-    fetch(`/api/config${room ? `?room=${room}` : ''}`).then((r) => r.json()).then((c) => {
+    return fetch(`/api/config${room ? `?room=${room}` : ''}`).then((r) => r.json()).then((c) => {
+      S.retired = !!c.retired;
       $('brand').textContent = c.brand; document.title = `Meet · ${c.brand}`; if (c.home) S.home = c.home;
       if (c.retired) {   // a replaced personal link: say so straight away instead of offering to join
         $('roomTitle').textContent = 'This meeting link is no longer in use';
@@ -110,8 +111,10 @@
     $('previewAv').textContent = initials($('name').value);
     $('lobCode').textContent = code; joinAs();
     if (!$('name').value.trim()) $('joinForm').classList.add('edit');
-    loadBrand(code);
+    S.retired = false; const cfg = loadBrand(code);
     show('lobby');
+    await cfg?.catch(() => {});
+    if (S.retired) return;   // a link no longer in use: never ask for the camera or microphone
     await startPreview();
     await listDevices();
     if (!$('name').value) $('name').focus();

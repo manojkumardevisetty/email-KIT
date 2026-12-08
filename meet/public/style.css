@@ -589,4 +589,6 @@ h1,h2{letter-spacing:-.02em;font-weight:650}
 }
 @media (max-width:960px){.devhead,.dev__l,.dev__meter,.dev__test,.joinfacts{display:none}}
 .lobby.is-retired .lobby__media{display:none}
-.lobby.is-retired{grid-template-columns:minmax(0,440px);justify-content:center}
+@media (min-width:961px){.lobby.is-retired{grid-template-columns:minmax(0,440px);justify-content:center}}
+@media (max-width:960px){.lobby.is-retired{justify-content:flex-start}.lobby.is-retired .lobby__card{margin-block:auto}}   /* phones: top bar stays at the top, only the card is centred */
+.lobby.is-retired #lobSet{visibility:hidden}
