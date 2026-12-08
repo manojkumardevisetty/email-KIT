@@ -164,7 +164,7 @@
       S.audioCtx.createMediaStreamSource(new MediaStream([a])).connect(an);
       const buf = new Uint8Array(an.fftSize);
       const loop = () => { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128));
-        $('meter').style.width = `${Math.min(100, (m / 64) * 100)}%`; S.meterRaf = requestAnimationFrame(loop); };
+        $('meter').style.width = `${Math.min(100, (m / 64) * 100)}%`; if ($('meter2')) $('meter2').style.width = $('meter').style.width; S.meterRaf = requestAnimationFrame(loop); };
       loop();
     } else $('meter').style.width = '0';
   }
@@ -217,6 +217,18 @@
     S.dev.audiooutput = e.target.value; audioRow();
     if (S.room) S.room.switchActiveDevice('audiooutput', e.target.value).catch(() => {});
     $('audioSink').querySelectorAll('audio').forEach((a) => a.setSinkId?.(e.target.value).catch(() => {}));
+  };
+  // a short two-note chime on the chosen speaker, so people can check they will hear the meeting
+  $('spkTest').onclick = async (e) => {
+    e.preventDefault(); const b = e.currentTarget; b.disabled = true; b.textContent = 'Playing…';
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)(); const dest = ctx.createMediaStreamDestination();
+      [[660, 0], [880, 0.22]].forEach(([f, t]) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
+        g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.35); o.connect(g).connect(dest); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.4); });
+      const a = new Audio(); a.srcObject = dest.stream; if (a.setSinkId && $('dSpk').value) await a.setSinkId($('dSpk').value).catch(() => {});
+      await a.play(); setTimeout(() => { a.pause(); ctx.close(); }, 800);
+    } catch { /* no audio output */ }
+    setTimeout(() => { b.disabled = false; b.textContent = 'Test'; }, 800);
   };
   // phones and Safari pick the speaker themselves (no setSinkId): hide that picker there
   const canPickSpeaker = 'setSinkId' in HTMLMediaElement.prototype;

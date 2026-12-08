@@ -101,12 +101,13 @@
       </div>
     </div>
     <div id="lobbyDevices"><div class="devices" id="devices">
-      <label class="dev"><svg><use href="#i-mic"/></svg><select id="dMic" aria-label="Microphone"></select></label>
-      <label class="dev"><svg><use href="#i-spk"/></svg><select id="dSpk" aria-label="Speaker"></select></label>
+      <p class="devhead">Audio and video</p>
+      <label class="dev"><span class="dev__l">Microphone</span><svg><use href="#i-mic"/></svg><select id="dMic" aria-label="Microphone"></select><span class="dev__meter" aria-hidden="true"><i id="meter2"></i></span></label>
+      <label class="dev"><span class="dev__l">Speaker</span><svg><use href="#i-spk"/></svg><select id="dSpk" aria-label="Speaker"></select><button type="button" class="dev__test" id="spkTest">Test</button></label>
       <p class="devnote" id="spkNote" hidden>This phone picks the speaker itself: earpiece, loudspeaker or Bluetooth. Change it from Control Center (iPhone) or the volume panel (Android) — the call follows it.</p>
-      <label class="dev"><svg><use href="#i-cam"/></svg><select id="dCam" aria-label="Camera"></select></label>
-      <label class="dev"><svg><use href="#i-shield"/></svg><select id="dNoise" aria-label="Noise cancellation">
-          <option value="strong">Noise cancellation: strong (voice only)</option><option value="standard">Noise cancellation: standard</option><option value="off">Noise cancellation: off (music, studio mic)</option></select></label>
+      <label class="dev"><span class="dev__l">Camera</span><svg><use href="#i-cam"/></svg><select id="dCam" aria-label="Camera"></select></label>
+      <label class="dev"><span class="dev__l">Noise cancellation</span><svg><use href="#i-shield"/></svg><select id="dNoise" aria-label="Noise cancellation">
+          <option value="strong">Strong (voice only)</option><option value="standard">Standard</option><option value="off">Off (music, studio mic)</option></select></label>
       <button type="button" class="btn btn--primary devdone" id="devDone">Done</button>
     </div></div>
   </section>
@@ -129,6 +130,7 @@
       <button class="btn btn--primary btn--block btn--lg" id="joinBtn">Join now</button>
       <p class="joinas" id="joinAs"></p>
       <p class="err" id="joinErr" role="alert"></p>
+      <ul class="joinfacts"><li><svg><use href="#i-shield"/></svg>Encrypted in transit</li><li><svg><use href="#i-clock"/></svg>Host admits guests</li><li><svg><use href="#i-rec"/></svg>You are told if it is recorded</li></ul>
     </form>
     <div class="wait" id="wait" hidden>
       <div class="wait__ring"><svg><use href="#i-clock"/></svg></div>

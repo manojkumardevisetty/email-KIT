@@ -560,3 +560,31 @@ h1,h2{letter-spacing:-.02em;font-weight:650}
 .start{place-items:center stretch}
 @media (max-width:640px){#clock{display:none}.brand{font-size:13px}}
 .mock__dock i{display:grid;place-items:center;color:#c9cad0}.mock__dock svg{width:18px;height:18px}
+
+/* join screen on desktop: preview + labelled device settings on the left, the join card on the right */
+@media (min-width:961px){
+  .lobby{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(340px,1fr);gap:24px;align-items:start;align-content:center;max-width:1240px;margin:0 auto;padding:36px 32px 40px}
+  .lobby__media,.lobby__card{max-width:none;min-width:0}
+  .preview{aspect-ratio:16/9}
+  .preview__ctl{left:16px;right:auto;bottom:16px;justify-content:flex-start;gap:8px}
+  .round{width:44px;height:44px}
+  .devices{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+  .devhead{grid-column:1/-1;margin:0;font-weight:600;font-size:14px}
+  .dev{display:grid;grid-template-columns:18px minmax(0,1fr) auto;grid-template-rows:auto 40px auto;column-gap:8px;height:auto;padding:0;border:0;background:transparent;align-items:center}
+  .dev__l{grid-column:1/-1;font-size:12px;font-weight:600;color:var(--sub);margin-bottom:6px}
+  .dev svg{grid-row:2;grid-column:1;color:var(--sub)}
+  .dev{align-self:start}
+  .dev select{grid-row:2;grid-column:2/-1;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--field);font-size:13.5px}
+  .dev select:focus{border-color:var(--violet)}
+  .dev:has(.dev__test) select{grid-column:2}
+  .dev__test{grid-row:2;grid-column:3;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:12px;font-weight:600;cursor:pointer;color:var(--ink)}
+  .dev__test:hover{background:var(--line2)}
+  .dev__meter{grid-row:3;grid-column:2/-1;height:4px;margin-top:8px;border-radius:4px;background:var(--line2);overflow:hidden}
+  .dev__meter i{display:block;height:100%;width:0;background:#2fb35a;transition:width .08s linear}
+  .meter{display:none}
+  .lobby__card{position:sticky;top:20px;padding:28px}
+  .joinfacts{list-style:none;margin:6px 0 0;padding:16px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;color:var(--sub);font-size:12.5px}
+  .joinfacts li{display:flex;align-items:center;gap:8px}
+  .joinfacts svg{width:15px;height:15px;color:var(--sub)}
+}
+@media (max-width:960px){.devhead,.dev__l,.dev__meter,.dev__test,.joinfacts{display:none}}
