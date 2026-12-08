@@ -455,13 +455,19 @@ app.get('/api/w/meet/ticket', meetCors, async (req, res) => {
   res.set('Cache-Control', 'no-store').json({ ticket: meetTicket(room) });
 });
 async function newMeeting(req, personal = false) {
+  const version = personal ? Number((await Prefs.get(req.s.user.email))?.meetVersion) || 0 : undefined;
   if (!MEET_SECRET) { const e = new Error('Meetings are not set up yet.'); e.status = 503; throw e; }
   if (!(await planOf(req)).features.includes('meet')) { const e = new Error('Meetings are part of the Business and Pro plans. Ask your company admin to upgrade.'); e.status = 403; throw e; }
-  const r = await fetch(`${MEET_INTERNAL}/api/room`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-meet-secret': MEET_SECRET }, body: JSON.stringify({ email: req.s.user.email, personal }), signal: AbortSignal.timeout(5000) });
+  const r = await fetch(`${MEET_INTERNAL}/api/room`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-meet-secret': MEET_SECRET }, body: JSON.stringify({ email: req.s.user.email, personal, version }), signal: AbortSignal.timeout(5000) });
   const j = await r.json().catch(() => ({})); if (!r.ok || !j.room) { const e = new Error(j.error || 'Could not start a meeting. Try again.'); e.status = 502; throw e; }
   return { room: j.room, hostKey: j.hostKey, url: `${MEET_ORIGIN}/${j.room}` };
 }
 // the person's own meeting link (always the same code; asking again also re-arms it as host after a meet restart)
+// a new personal link (the old one, and its host key, stop working), e.g. after it was shared too widely
+app.post('/api/w/meet/personal/reset', async (req, res) => {
+  try { const p = await Prefs.get(req.s.user.email); await Prefs.set(req.s.user.email, { meetVersion: (Number(p?.meetVersion) || 0) + 1 }); res.set('Cache-Control', 'no-store').json(await newMeeting(req, true)); }
+  catch (e) { res.status(e.status || 502).json({ error: e.message }); }
+});
 app.post('/api/w/meet/personal', async (req, res) => { try { res.set('Cache-Control', 'no-store').json(await newMeeting(req, true)); } catch (e) { res.status(e.status || 502).json({ error: e.message }); } });
 app.post('/api/w/meet/new', async (req, res) => { try { res.set('Cache-Control', 'no-store').json(await newMeeting(req)); } catch (e) { res.status(e.status || 502).json({ error: e.message }); } });
 app.get('/meet/new', async (req, res) => {           // "New meeting" on meet.BASE sends people here; signed-in subscribers go straight into their new meeting

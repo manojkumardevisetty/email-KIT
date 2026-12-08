@@ -54,8 +54,16 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
 // room -> { emails:Set, egressId, file, title, hostKey, open, waiting: Map(id -> { name, email, at, status, token }) }
 const rooms = new Map();
 const key = () => randomBytes(18).toString('base64url');
-const roomOf = (name) => { let r = rooms.get(name); if (!r) { r = { emails: new Set(), hostKey: null, open: false, waiting: new Map() }; rooms.set(name, r); } return r; };
-const isHost = (r, k) => !!(r && r.hostKey && k && k.length === r.hostKey.length && k === r.hostKey);
+const roomOf = (name) => { let r = rooms.get(name); if (!r) { r = { name, emails: new Set(), hostKey: null, open: false, waiting: new Map() }; rooms.set(name, r); } return r; };
+// a personal room's host key is derived from its code, so a saved #host= link still works after a restart
+const personalKey = (room) => (MEET_SECRET ? createHmac('sha256', MEET_SECRET).update(`personal-host|${room}`).digest('hex').slice(0, 32) : '');
+const same = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const isHost = (r, k) => {
+  if (!r || !k) return false;
+  if (r.hostKey) return same(k, r.hostKey);
+  const p = personalKey(r.name || ''); if (p && same(k, p)) { r.hostKey = p; return true; }
+  return false;
+};
 async function tokenFor(room, name, host) {
   const at = new AccessToken(KEY, SECRET, { identity: `${name}#${randomBytes(3).toString('hex')}`, name, ttl: '6h',
     metadata: JSON.stringify({ host: !!host }) });
@@ -111,10 +119,11 @@ app.post('/api/room', (req, res) => {              // a fresh, hard-to-guess roo
   const em = String(req.body?.email || '').toLowerCase();
   // a person's own meeting link never changes: its code and host key come from their email (portal only), so it survives restarts
   if (req.body?.personal && fromPortal(req) && EMAIL.test(em)) {
-    const h = (x) => createHmac('sha256', MEET_SECRET).update(x).digest('hex');
-    const d = h(`personal-room|${em}`).replace(/[^a-z]/g, '') + 'abcdefghijkl';
+    // a–z from the HMAC bytes (26^10 codes); the version lets the person reset their link (new code and host key)
+    const v = Math.max(0, Math.floor(Number(req.body?.version) || 0));
+    const d = [...createHmac('sha256', MEET_SECRET).update(`personal-room|${em}|${v}`).digest()].map((x) => String.fromCharCode(97 + (x % 26))).join('');
     const room = `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7, 10)}`;
-    const r = roomOf(room); r.hostKey = h(`personal-host|${room}`).slice(0, 32);
+    const r = roomOf(room); r.hostKey = personalKey(room);
     brandFor({ domain: em.split('@')[1] }).then((b) => { if (b) r.brand = b; }).catch(() => {});
     return res.json({ room, hostKey: r.hostKey, personal: true });
   }
