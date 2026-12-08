@@ -17,7 +17,7 @@
       if (c.retired) {   // a replaced personal link: say so straight away instead of offering to join
         $('roomTitle').textContent = 'This meeting link is no longer in use';
         $('roomLabel').closest('.sub').textContent = 'Ask the person who invited you for their new link.';
-        const f = $('joinForm'); f.querySelector('.eyebrow').textContent = 'Link not in use';
+        const f = $('joinForm'); f.classList.add('is-retired'); f.querySelector('.eyebrow').textContent = 'Link not in use';
         for (const el of f.children) if (el.id !== 'roomTitle' && !el.classList.contains('sub') && !el.classList.contains('eyebrow')) el.hidden = true;
       }
       const b = c.company; window.__ghBrand = b || null;

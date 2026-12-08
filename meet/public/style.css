@@ -453,3 +453,5 @@ body.inapp .lobby:not([hidden]){top:52px}
   .audiorow{background:#2a2a2e;border-color:#3a3a40;color:#fff}.audiorow svg{color:#8ab4f8}.audiorow b{color:#8ab4f8}
   .lobby.show-dev .devnote{color:#aaa}
 }
+/* a retired link: the heading and help text are the whole card, also on phones (where the lobby normally hides them) */
+.join.is-retired .eyebrow,.join.is-retired h1,.join.is-retired > p.sub{display:block}
