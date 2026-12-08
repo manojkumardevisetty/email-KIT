@@ -14,6 +14,12 @@
   function loadBrand(room) {
     fetch(`/api/config${room ? `?room=${room}` : ''}`).then((r) => r.json()).then((c) => {
       $('brand').textContent = c.brand; document.title = `Meet · ${c.brand}`; if (c.home) S.home = c.home;
+      if (c.retired) {   // a replaced personal link: say so straight away instead of offering to join
+        $('roomTitle').textContent = 'This meeting link is no longer in use';
+        $('roomLabel').closest('.sub').textContent = 'Ask the person who invited you for their new link.';
+        const f = $('joinForm'); f.querySelector('.eyebrow').textContent = 'Link not in use';
+        for (const el of f.children) if (el.id !== 'roomTitle' && !el.classList.contains('sub') && !el.classList.contains('eyebrow')) el.hidden = true;
+      }
       const b = c.company; window.__ghBrand = b || null;
       if (b?.logo) { const img = document.querySelector('.brand__mark img'); img.src = b.logo; img.parentElement.classList.add('has-logo'); }
       if (/^#[0-9a-f]{6}$/i.test(b?.color || '')) {

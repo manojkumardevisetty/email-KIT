@@ -118,7 +118,7 @@ const limited = (ip, max = 30) => {               // simple per-IP limit: max re
 app.get('/api/config', async (req, res) => {
   const room = String(req.query.room || '').toLowerCase();
   const b = (ROOM.test(room) && rooms.get(room)?.brand) || await brandFor({ host: req.hostname });
-  res.json({ brand: b?.name ? `${b.name} Workspace` : BRAND, company: b || null, url: LIVEKIT_URL, home: PUBLIC_APP || null });
+  res.json({ brand: b?.name ? `${b.name} Workspace` : BRAND, company: b || null, url: LIVEKIT_URL, home: PUBLIC_APP || null, retired: ROOM.test(room) && retired.has(room) });
 });
 
 app.post('/api/room/retire', async (req, res) => {   // portal only: the person's old personal code stops working
