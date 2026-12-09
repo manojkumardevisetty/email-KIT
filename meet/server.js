@@ -272,7 +272,7 @@ app.post('/api/record/start', async (req, res) => {
 const PENDING = '/recordings/.meet/pending';
 async function savePending(r) {
   if (!r.egressId || !r.file) return;
-  try { await mkdir(PENDING, { recursive: true }); await writeFile(`${PENDING}/${r.file}.json`, JSON.stringify({ room: r.room || '', title: r.title, emails: [...r.emails], file: r.file }), 'utf8'); }
+  try { await mkdir(PENDING, { recursive: true }); await writeFile(`${PENDING}/${r.file}.json`, JSON.stringify({ room: r.room || '', title: r.title, emails: [...r.emails], file: r.file, egressId: r.egressId, recStarted: r.recStarted, hostKey: r.hostKey || '' }), 'utf8'); }
   catch (e) { console.error('pending', e?.message || e); }
 }
 const dropPending = (file) => unlink(`${PENDING}/${file}.json`).catch(() => {});
@@ -281,6 +281,16 @@ async function recoverPending() {
   for (const n of names.filter((x) => /^[\w.-]{3,160}\.mp4\.json$/.test(x))) {
     const file = n.replace(/\.json$/, '');
     if ([...rooms.values()].some((r) => r.file === file && r.egressId)) continue;        // still recording here
+    // still recording after a restart: take it back into the room, so Stop works and the end is saved as usual
+    let pm = null; try { pm = JSON.parse(await readFile(`${PENDING}/${n}`, 'utf8')); } catch {}
+    if (pm?.egressId && ROOM.test(String(pm.room || '')) && !(await stat(`/recordings/${file}.json`).catch(() => null))) {
+      const info = (await egress.listEgress({ egressId: pm.egressId }).catch(() => []))[0];
+      if (info && Number(info.status) <= 2) {                                           // 0 starting, 1 active, 2 ending
+        const r = roomOf(pm.room);
+        if (!r.egressId) { Object.assign(r, { egressId: pm.egressId, file, room: pm.room, title: pm.title || pm.room, recStarted: pm.recStarted || Date.now() }); for (const e of pm.emails || []) if (EMAIL.test(e)) r.emails.add(e); if (!r.hostKey && pm.hostKey) r.hostKey = pm.hostKey; console.log('recording resumed after restart', file); }
+        continue;
+      }
+    }
     const v = await stat(`/recordings/${file}`).catch(() => null);
     if (await stat(`/recordings/${file}.json`).catch(() => null)) { await dropPending(file); continue; }
     if (!v) { const p = await stat(`${PENDING}/${n}`).catch(() => null); if (p && Date.now() - p.mtimeMs > 6 * 3600_000) await dropPending(file); continue; }
@@ -289,7 +299,7 @@ async function recoverPending() {
     catch (e) { console.error('recover', file, e?.message || e); }
   }
 }
-setTimeout(recoverPending, 30_000); setInterval(recoverPending, 5 * 60_000);
+setTimeout(recoverPending, 5_000); setInterval(recoverPending, 5 * 60_000);
 
 async function finishRecording(r, job) {
   for (let i = 0; i < 90; i++) {                                    // up to ~3 minutes for the recorder to finish writing
