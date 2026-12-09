@@ -561,7 +561,7 @@
     [...$('grid').children].forEach((c) => { if (!keep.has(c.id) && !c.classList.contains('stay')) c.remove(); });
     $('count').textContent = all.length === 1 ? "You're the only one here" : `${all.length} in call`;
     // layout like Google Meet on phones: alone → invite card + small self view; one other → them full screen + you small
-    const g = $('grid'), n = g.children.length; g.dataset.n = String(Math.min(n, 5));
+    const g = $('grid'), n = [...g.children].filter((c) => !c.classList.contains('stay')).length;   // not the resize handle g.dataset.n = String(Math.min(n, 5));
     g.classList.toggle('grid--alone', all.length === 1); g.classList.toggle('grid--pair', all.length === 2 && n === 2);
     $('alone').hidden = all.length !== 1; $('aloneLink').textContent = `${location.host}/${S.code}`;
     // the "main" video: the one that floats (picture in picture) and the one the app's mini window shows
