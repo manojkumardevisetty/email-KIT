@@ -169,7 +169,8 @@
   }
 
   // ---------- layouts (Adjust view) ----------
-  const LAYOUTS = { auto: 'Auto', tiled: 'Tiled', spot: 'Spotlight (one person)', side: 'Sidebar' };
+  const LAYOUTS = { auto: 'Auto (recommended)', side: 'Sidebar', strip: 'Filmstrip', tiled: 'Tiled', spot: 'Spotlight (one person)' };
+  const LAYOUT_SUB = { auto: 'Grid of everyone; a shared screen or pinned person goes big with the others on the right', side: 'The speaker or shared screen big, everyone else on the right', strip: 'The speaker or shared screen big, everyone else in a row below', tiled: 'Everyone the same size', spot: 'Only the speaker or shared screen' };
   const TILE_STEPS = [4, 6, 9, 16, 25, 49];
   let V = { mode: 'auto', max: 9, hideNoVideo: false }; try { V = { ...V, ...JSON.parse(store.get('gh-meet-view') || '{}') }; } catch {}
   function openView() {
@@ -177,8 +178,9 @@
       b.append(el('p', 'dlg__sub', 'Your choice is saved for future meetings'));
       for (const [k, label] of Object.entries(LAYOUTS)) {
         const l = el('label', 'radio'); const r = el('input'); r.type = 'radio'; r.name = 'lay'; r.checked = V.mode === k;
-        r.onchange = () => { V.mode = k; saveView(); }; const pic = el('span', 'lay lay--' + k); for (let i = 0; i < (k === 'tiled' ? 8 : k === 'spot' ? 1 : k === 'side' ? 4 : 3); i++) pic.appendChild(el('i'));
-        l.append(r, el('span', null, label), pic); b.appendChild(l);
+        r.onchange = () => { V.mode = k; saveView(); }; const pic = el('span', 'lay lay--' + k); for (let i = 0; i < (k === 'tiled' ? 8 : k === 'spot' ? 1 : k === 'side' || k === 'strip' ? 4 : 3); i++) pic.appendChild(el('i'));
+        const tx = el('span', 'radio__t'); tx.append(el('span', null, label), el('small', null, LAYOUT_SUB[k]));
+        l.append(r, tx, pic); b.appendChild(l);
       }
       b.append(el('b', 'dlg__h2', 'Tiles'), el('p', 'dlg__sub', 'Maximum tiles on screen, depending on window size'));
       const sl = el('input', 'slider'); sl.type = 'range'; sl.min = '0'; sl.max = String(TILE_STEPS.length - 1); sl.value = String(Math.max(0, TILE_STEPS.indexOf(V.max)));
@@ -194,22 +196,66 @@
     const g = $('grid'); if (!g) return;
     const land = window.matchMedia('(orientation: landscape) and (max-height: 540px)').matches;
     // a phone on its side: the speaker or the shared screen fills the screen, the others shrink to a strip
-    const mode = land && V.mode !== 'tiled' ? 'spot-strip' : V.mode;
-    g.dataset.layout = mode;
+    // someone shares a screen, or a tile is pinned: that goes big and everyone else moves to a strip (like Google Meet)
+    const many = g.querySelectorAll('.tile').length > 1;
+    const stage = many && (V.mode === 'side' || V.mode === 'strip' || ((g.dataset.screen === '1' || g.dataset.pinned === '1') && V.mode === 'auto'));
+    const mode = land && V.mode !== 'tiled' ? 'spot-strip' : stage ? 'stage' : V.mode === 'side' || V.mode === 'strip' ? 'auto' : V.mode;
+    g.dataset.layout = mode; g.dataset.dock = V.mode === 'strip' ? 'bottom' : 'right';
+    if (V.sw) g.style.setProperty('--stripw', V.sw + 'px'); if (V.sh) g.style.setProperty('--striph', V.sh + 'px');
+    splitter(g);
     const tiles = [...g.children].filter((c) => c.classList.contains('tile'));
     const main = g.querySelector('.is-main');
     const order = tiles.slice().sort((a, b) => (b === main) - (a === main) || b.classList.contains('is-screen') - a.classList.contains('is-screen') || b.classList.contains('is-speaking') - a.classList.contains('is-speaking'));
-    let shown = 0, k = 0; const limit = mode === 'spot' ? 1 : mode === 'spot-strip' ? 4 : V.max;
+    let shown = 0, k = 0;
+    // stage: as many side tiles as fit next to (or under) the big view; the rest go in a "+N more" tile
+    let fit = 6;
+    if (mode === 'stage') {
+      if (matchMedia('(max-width:760px)').matches) fit = Math.max(1, Math.floor((g.clientWidth - 8) / (92 * 1.25 + 8)));
+      else if (g.dataset.dock === 'bottom') { const sh = V.sh || 150; fit = Math.max(1, Math.floor((g.clientWidth - 14) / (sh * 1.6 + 10))); }
+      else { const sw = V.sw || 240; fit = Math.max(1, Math.floor((g.clientHeight - 104 + 10) / (sw * 0.6 + 10))); }
+      if (tiles.length - 1 > fit) fit -= 1;   // leave a slot for "+N more"
+    }
+    const limit = mode === 'spot' ? 1 : mode === 'spot-strip' ? 4 : mode === 'stage' ? 1 + fit : V.max;
     for (const t of order) {
       const noVid = !t.classList.contains('is-screen') && t.querySelector('video')?.hidden && !t.classList.contains('is-local');
       const hide = (V.hideNoVideo && noVid && t !== main) || shown >= limit;
       t.classList.toggle('is-hidden', hide); if (!hide) { shown++; if (t !== main) t.style.setProperty('--k', String(k++)); }
     }
+    g.style.setProperty('--side', String(Math.max(1, shown - 1))); g.dataset.side = String(Math.max(1, shown - 1));
     let more = g.querySelector('.tile-more'); const extra = tiles.length - shown;
-    if (extra > 0 && mode !== 'spot' && mode !== 'spot-strip') { if (!more) { more = el('div', 'tile tile-more'); g.appendChild(more); } more.textContent = `+${extra} more`; } else more?.remove();
+    if (extra > 0 && mode !== 'spot' && mode !== 'spot-strip') { if (!more) { more = el('div', 'tile tile-more'); more.onclick = () => openTab?.('people'); g.appendChild(more); } more.textContent = `+${extra} more`; more.style.setProperty('--k', String(k)); } else more?.remove();
     // people list: host can remove someone
     if (S.isHost) [...$('people').children].forEach((r, i) => { const p = all[i]; if (!p || p === S.room.localParticipant || r.querySelector('.rm')) return; const x = btn('iconbtn rm', '', () => removeP(p), 'i-x'); x.setAttribute('aria-label', `Remove ${p.name || 'guest'}`); if (!hostOf(p)) { const h = btn('iconbtn mh', '', () => makeHostP(p), 'i-shield'); h.setAttribute('aria-label', `Make ${p.name || 'guest'} a host`); h.title = 'Make host'; r.appendChild(h); } r.appendChild(x); });
     $('codeT').textContent = S.code;
+    glide(g);
+  }
+  // the handle between the big view and the side panel: drag to resize, double-click to reset; saved for next time
+  function splitter(g) {
+    if (g.querySelector('.stage-split')) return;
+    const h = el('div', 'stage-split stay'); h.id = 'stageSplit'; h.title = 'Drag to resize the panel · double-click to reset'; h.setAttribute('role', 'separator'); g.appendChild(h);
+    h.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add('is-drag'); g.classList.add('is-resizing');
+      const r = g.getBoundingClientRect(), bottom = g.dataset.dock === 'bottom';
+      const move = (ev) => {
+        if (bottom) { V.sh = Math.round(Math.min(Math.max(90, r.bottom - 92 - ev.clientY - 8), (r.height - 92) * 0.55)); g.style.setProperty('--striph', V.sh + 'px'); }
+        else { V.sw = Math.round(Math.min(Math.max(140, r.right - ev.clientX - 22), r.width * 0.55)); g.style.setProperty('--stripw', V.sw + 'px'); }
+      };
+      const up = () => { h.removeEventListener('pointermove', move); h.classList.remove('is-drag'); g.classList.remove('is-resizing'); store.set('gh-meet-view', JSON.stringify(V)); };
+      h.addEventListener('pointermove', move); h.addEventListener('pointerup', up, { once: true }); h.addEventListener('pointercancel', up, { once: true });
+    });
+    h.addEventListener('dblclick', () => { delete V.sw; delete V.sh; g.style.removeProperty('--stripw'); g.style.removeProperty('--striph'); store.set('gh-meet-view', JSON.stringify(V)); });
+  }
+  // FLIP: tiles slide and resize from where they were to where the new layout puts them
+  function glide(g) {
+    const before = S.rects; S.rects = null; if (!before || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const t of g.children) {
+      if (t.classList.contains('is-hidden')) continue;
+      const a = before.get(t.id), b = t.getBoundingClientRect(); if (!b.width) continue;
+      if (!a || !a.width) { t.animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' }); continue; }
+      const dx = a.left - b.left, dy = a.top - b.top, sx = a.width / b.width, sy = a.height / b.height;
+      if (Math.abs(dx) < 3 && Math.abs(dy) < 3 && Math.abs(sx - 1) < 0.02 && Math.abs(sy - 1) < 0.02) continue;
+      t.animate([{ transformOrigin: 'top left', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transformOrigin: 'top left', transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
   }
   window.addEventListener('resize', () => S.room && render());
   window.addEventListener('orientationchange', () => setTimeout(() => S.room && render(), 300));

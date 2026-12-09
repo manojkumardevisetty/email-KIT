@@ -717,3 +717,51 @@ button.tool{cursor:pointer}button.tool:hover{background:var(--line2)}
 @media (max-width:640px){.home2__head h1{font-size:22px;flex-basis:100%}.week{width:100%;justify-content:space-between}.day{width:40px}.mrow{flex-wrap:wrap;gap:10px}.mrow__t{width:auto}.mrow__bar{display:none}.mrow .btn{width:100%;justify-content:center}.newwrap{flex:1}.newwrap>.btn{width:100%;justify-content:center}.newmenu{right:0;left:auto;width:min(310px,calc(100vw - 32px))}}
 .start.is-home2{width:100%;box-sizing:border-box;margin:0 auto}
 #handRow{display:grid;gap:8px;margin-bottom:8px}#handRow[hidden]{display:none}#handRow select{width:100%;border:0;background:transparent;color:inherit;font:inherit;padding:2px 0;outline:none}
+
+/* ---------- stage: one big view (shared screen, pinned or speaking person) and the others docked right or below ---------- */
+@media (min-width:761px){
+  .grid[data-layout=stage]{display:block;position:relative;overflow:hidden;--sw:var(--stripw,240px);--sh:var(--striph,150px)}
+  .grid[data-layout=stage] .tile{position:absolute;margin:0;aspect-ratio:auto;min-height:0;transition:box-shadow .2s}
+  .grid[data-layout=stage] .tile.is-main{left:12px;top:12px;bottom:92px;right:calc(var(--sw) + 34px);border-radius:16px}
+  .grid[data-layout=stage] .tile:not(.is-main){right:12px;width:var(--sw);height:calc(var(--sw) * .6);top:calc(12px + var(--k,0) * (var(--sw) * .6 + 10px))}
+  .grid[data-layout=stage][data-dock=bottom] .tile.is-main{right:12px;bottom:calc(92px + var(--sh) + 22px)}
+  .grid[data-layout=stage][data-dock=bottom] .tile:not(.is-main){right:auto;top:auto;bottom:92px;height:var(--sh);width:calc(var(--sh) * 1.6);left:calc(12px + var(--k,0) * (var(--sh) * 1.6 + 10px))}
+  .grid[data-layout=stage] .tile:not(.is-main) .tile__av span{width:44px;height:44px;font-size:16px}
+  .grid[data-layout=stage] .tile:not(.is-main) .tile__name{font-size:11px}
+  .grid[data-layout=stage] .tile.is-screen.is-main video{object-fit:contain;background:#0b0a10}
+  /* the handle between the big view and the panel: drag it to make the panel bigger or smaller */
+  .stage-split{display:none;position:absolute;z-index:6;border-radius:6px;touch-action:none}
+  .grid[data-layout=stage] .stage-split{display:block}
+  .grid[data-layout=stage] .stage-split{top:12px;bottom:92px;right:calc(var(--sw) + 14px);width:16px;cursor:col-resize}
+  .grid[data-layout=stage][data-dock=bottom] .stage-split{top:auto;left:12px;right:12px;bottom:calc(92px + var(--sh) + 3px);width:auto;height:16px;cursor:row-resize}
+  .stage-split::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:48px;margin:-24px 0 0 -2px;border-radius:4px;background:rgba(127,127,140,.45);transition:background .15s,height .15s}
+  .grid[data-dock=bottom] .stage-split::after{width:48px;height:4px;margin:-2px 0 0 -24px}
+  .stage-split:hover::after,.stage-split.is-drag::after{background:var(--accent,#5b34d0);height:72px;margin-top:-36px}
+  .grid[data-dock=bottom] .stage-split:hover::after,.grid[data-dock=bottom] .stage-split.is-drag::after{height:4px;width:72px;margin:-2px 0 0 -36px}
+  .grid.is-resizing .tile{transition:none!important}
+}
+/* phones held upright: the big one on top, the others in a row underneath */
+@media (max-width:760px) and (orientation:portrait){
+  .grid[data-layout=stage]{display:block;position:absolute;inset:0;padding:0;overflow:hidden;--strip:92px}
+  .grid[data-layout=stage] .tile{position:absolute;margin:0}
+  .grid[data-layout=stage] .tile.is-main{left:8px;right:8px;top:calc(env(safe-area-inset-top) + 52px);bottom:calc(env(safe-area-inset-bottom) + 108px + var(--strip));height:auto;width:auto}
+  .grid[data-layout=stage] .tile:not(.is-main){bottom:calc(env(safe-area-inset-bottom) + 100px);left:calc(8px + var(--k,0) * (var(--strip) * 1.25 + 8px));width:calc(var(--strip) * 1.25);height:var(--strip);aspect-ratio:auto;border-radius:12px}
+}
+/* pin and full-screen buttons on each tile (show on hover, always on touch screens) */
+.tile__acts{position:absolute;top:8px;right:8px;display:flex;gap:6px;opacity:0;transition:opacity .15s;z-index:3}
+.tile:hover .tile__acts,.tile.is-pinned .tile__acts{opacity:1}
+@media (hover:none){.tile__acts{opacity:.85}.grid[data-layout=stage] .tile:not(.is-main) .tile__acts{display:none}}
+.tile__act{width:34px;height:34px;border-radius:10px;border:0;background:rgba(10,8,20,.62);color:#fff;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(6px)}
+.tile__act svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.tile.is-pinned .tile__pin{background:var(--accent,#5b34d0)}
+.tile{cursor:pointer}
+/* the person talking: ring plus moving bars next to their name */
+.tile.is-speaking{box-shadow:0 0 0 3px var(--accent,#7c4dff),0 0 24px rgba(124,77,255,.35)}
+.tile.is-speaking .tile__name::before{content:"";display:inline-block;width:14px;height:12px;margin-right:6px;vertical-align:-1px;
+  background:linear-gradient(currentColor,currentColor) 0 100%/3px 40% no-repeat,linear-gradient(currentColor,currentColor) 5px 100%/3px 90% no-repeat,linear-gradient(currentColor,currentColor) 10px 100%/3px 60% no-repeat;animation:ghbars .7s ease-in-out infinite alternate}
+@keyframes ghbars{to{background-size:3px 90%,3px 35%,3px 80%}}
+/* a tile in full screen fills it; video kept whole */
+.tile:fullscreen{border-radius:0;background:#000}
+.tile:fullscreen video{object-fit:contain}
+.radio__t{flex:1;display:flex;flex-direction:column;gap:2px}.radio__t small{font-size:12px;color:var(--mute,#6b7280);line-height:1.35}
+.lay--strip{grid-template-columns:repeat(3,1fr);grid-template-rows:3fr 1fr}.lay--strip i:first-child{grid-column:1/-1}

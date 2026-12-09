@@ -317,8 +317,8 @@
     const brand = window.__ghBrand || null, color = /^#[0-9a-f]{6}$/i.test(brand?.color || '') ? brand.color : '#5b34d0';
     const list = [
       { id: 'none', label: 'No effect', mode: 'none' },
-      { id: 'blur', label: 'Blur', mode: 'blur', radius: 10 },
-      { id: 'blur2', label: 'Strong blur', mode: 'blur', radius: 22 },
+      { id: 'blur', label: 'Blur', mode: 'blur', radius: 14 },
+      { id: 'blur2', label: 'Strong blur', mode: 'blur', radius: 32 },
       { id: 'banner', label: brand?.name ? `${brand.name} banner` : 'Company banner', mode: 'image', make: () => paintBg((x) => {
         x.fillStyle = grad(x, [[0, color], [1, '#14112a']]); x.fillRect(0, 0, 1280, 720);
         x.globalAlpha = 0.14; x.fillStyle = '#fff'; for (let i = 0; i < 9; i++) { x.beginPath(); x.arc(1280 - i * 40, -60 + i * 30, 260 + i * 40, 0, Math.PI * 2); x.fill(); } x.globalAlpha = 1;
@@ -416,7 +416,8 @@
       videoCaptureDefaults: { resolution: { ...P.h720.resolution, frameRate: 30 }, ...(S.facing && !S.dev.videoinput && window.matchMedia('(pointer: coarse)').matches ? { facingMode: S.facing } : {}), ...(S.dev.videoinput ? { deviceId: S.dev.videoinput } : {}) },
       publishDefaults: { audioPreset: AP.speech ? { maxBitrate: 64_000 } : undefined, dtx: true, red: true, simulcast: true,
         videoEncoding: HD, videoSimulcastLayers: [P.h180, P.h540 || P.h360], videoCodec: apple ? 'h264' : 'vp9', backupCodec: true,
-        screenShareEncoding: (SP.h1080fps15 || SP.h1080fps30).encoding, degradationPreference: 'maintain-resolution' },
+        // shared screens: one full-resolution layer (no blurry small copies), enough bits for text and charts
+        screenShareEncoding: { maxBitrate: 3_500_000, maxFramerate: 15 }, screenShareSimulcastLayers: [], degradationPreference: 'maintain-resolution' },
       audioOutput: S.dev.audiooutput ? { deviceId: S.dev.audiooutput } : undefined });
     S.room = room;
     const E = LK.RoomEvent;
@@ -452,11 +453,19 @@
       if (p !== room.localParticipant || pub.source !== LK.Track.Source.Camera || $('cam').getAttribute('aria-pressed') !== 'true' || document.hidden) return;
       setTimeout(() => { if (S.room === room && pub.isMuted && $('cam').getAttribute('aria-pressed') === 'true') pub.track?.restartTrack?.({ facingMode: S.facing }).then(() => pub.unmute?.()).then(render).catch(() => {}); }, 700);
     });
+    room.on(E.ActiveSpeakersChanged, (sp) => {
+      const r = (sp || []).find((x) => x !== room.localParticipant); if (!r) return;
+      const id = `c-${r.identity}`, now = Date.now();
+      if (id !== S.speakerId && now - (S.speakerAt || 0) > 1500) { S.speakerId = id; S.speakerAt = now; render(); }
+      else if (id === S.speakerId) S.speakerAt = now;
+    });
     room.on(E.RecordingStatusChanged, setRecording);
     room.on(E.DataReceived, onData);
     try { await room.connect(t.url, t.token); }
     catch { $('joinErr').textContent = 'Could not connect to the meeting server. Check your connection and try again.'; S.room = null; return; }
     show('call'); loadBrand(S.code);
+    // get the background-effect files ready while the call settles, so choosing a blur is instant
+    (window.requestIdleCallback || ((f) => setTimeout(f, 2500)))(() => { try { if (fxOk()) window.GHEffects?.warm?.(); } catch {} });
     room.startAudio().then(() => soundBar(!room.canPlaybackAudio)).catch(() => soundBar(true));
     $('setPane').appendChild($('devices'));               // microphone, speaker and camera can be changed during the call too
     if (window.matchMedia('(max-width: 900px)').matches) $('call').classList.add('no-side');
@@ -489,11 +498,38 @@
     const av = el('div', 'tile__av'); const a = el('span', null, initials(p.name || p.identity)); a.style.background = colorFor(p.identity); av.appendChild(a);
     const v = el('video'); v.autoplay = true; v.playsInline = true; if (p === S.room.localParticipant) v.muted = true;
     const nm = el('span', 'tile__name');
-    t.append(av, v, nm); $('grid').appendChild(t);
+    const acts = el('div', 'tile__acts');
+    const pinB = el('button', 'tile__act tile__pin'); pinB.type = 'button'; pinB.title = 'Pin to the main screen'; pinB.setAttribute('aria-label', 'Pin'); pinB.append(svgUse('i-pin'));
+    const fsB = el('button', 'tile__act'); fsB.type = 'button'; fsB.title = 'Full screen (double-click)'; fsB.setAttribute('aria-label', 'Full screen'); fsB.append(svgUse('i-full'));
+    pinB.onclick = (e) => { e.stopPropagation(); togglePin(id); }; fsB.onclick = (e) => { e.stopPropagation(); fullTile(t); };
+    acts.append(pinB, fsB);
+    t.append(av, v, nm, acts); $('grid').appendChild(t);
+    // one tap or click pins / unpins; two quick ones open full screen (works the same with a mouse and a finger)
+    let last = 0, timer = 0;
+    t.addEventListener('pointerup', (e) => {
+      if (e.target.closest('button') || document.body.classList.contains('mini')) return;
+      const now = Date.now();
+      if (now - last < 320) { clearTimeout(timer); last = 0; fullTile(t); return; }
+      last = now; clearTimeout(timer); timer = setTimeout(() => togglePin(id), 330);
+    });
     return t;
   }
+  function togglePin(id) {
+    S.pin = S.pin === id ? '' : id; render();
+    toast(S.pin ? 'Pinned to the main screen. Tap again to unpin.' : 'Unpinned', 1800);
+  }
+  // full screen for one tile: the browser's full screen, or the iPhone's own video player
+  function fullTile(t) {
+    const v = t.querySelector('video:not([hidden])');
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    if (t.requestFullscreen) t.requestFullscreen({ navigationUI: 'hide' }).then(() => { try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch {} }).catch(() => v?.webkitEnterFullscreen?.());
+    else if (v?.webkitEnterFullscreen) v.webkitEnterFullscreen();
+  }
+  document.addEventListener('fullscreenchange', () => { document.body.classList.toggle('tile-fs', !!document.fullscreenElement && document.fullscreenElement.classList?.contains('tile')); });
   function render() {
     const room = S.room; if (!room) return;
+    // remember where every tile is, so the layout change can glide instead of jumping (tools.js finishes the move)
+    S.rects = new Map([...$('grid').children].map((c) => [c.id, c.getBoundingClientRect()]));
     const all = [room.localParticipant, ...room.remoteParticipants.values()];
     const keep = new Set();
     for (const p of all) {
@@ -512,15 +548,23 @@
       let hb = t.querySelector('.tile__hand');
       if (S.hands.get(p.identity)) { if (!hb) { hb = el('span', 'tile__hand'); hb.append(svgUse('i-hand'), 'Hand raised'); t.appendChild(hb); } } else if (hb) hb.remove();
     }
-    [...$('grid').children].forEach((c) => { if (!keep.has(c.id)) c.remove(); });
+    [...$('grid').children].forEach((c) => { if (!keep.has(c.id) && !c.classList.contains('stay')) c.remove(); });
     $('count').textContent = all.length === 1 ? "You're the only one here" : `${all.length} in call`;
     // layout like Google Meet on phones: alone → invite card + small self view; one other → them full screen + you small
     const g = $('grid'), n = g.children.length; g.dataset.n = String(Math.min(n, 5));
     g.classList.toggle('grid--alone', all.length === 1); g.classList.toggle('grid--pair', all.length === 2 && n === 2);
     $('alone').hidden = all.length !== 1; $('aloneLink').textContent = `${location.host}/${S.code}`;
     // the "main" video: the one that floats (picture in picture) and the one the app's mini window shows
-    const main = [...g.children].find((c) => c.classList.contains('is-screen')) || [...g.children].find((c) => !c.classList.contains('is-local') && !c.querySelector('video').hidden)
-      || [...g.children].find((c) => !c.classList.contains('is-local')) || g.firstElementChild;
+    const kids = [...g.children].filter((c) => c.classList.contains('tile'));
+    if (S.pin && !kids.some((c) => c.id === S.pin)) S.pin = '';
+    const byId = (id) => kids.find((c) => c.id === id);
+    const remoteScreen = kids.find((c) => c.classList.contains('is-screen') && c.id !== `s-${room.localParticipant.identity}`);
+    const myScreen = byId(`s-${room.localParticipant.identity}`);
+    const main = (S.pin && byId(S.pin)) || remoteScreen || (S.speakerId && byId(S.speakerId)) || myScreen
+      || kids.find((c) => !c.classList.contains('is-local') && !c.querySelector('video').hidden)
+      || kids.find((c) => !c.classList.contains('is-local')) || g.firstElementChild;
+    g.dataset.screen = remoteScreen || myScreen ? '1' : ''; g.dataset.pinned = S.pin ? '1' : '';
+    kids.forEach((c) => c.classList.toggle('is-pinned', c.id === S.pin));
     [...g.children].forEach((c) => c.classList.toggle('is-main', c === main));
     renderPeople(all);
     window.__ghTools?.afterRender(all);
