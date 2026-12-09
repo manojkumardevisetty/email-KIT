@@ -29,6 +29,9 @@
     const c = el('div', 'dlg__card'), h = el('div', 'dlg__h'); h.append(el('b', null, title), btn('iconbtn', '', () => d.remove(), 'i-x'));
     const body = el('div', 'dlg__b'); c.append(h, body); d.appendChild(c); fill(body, d);
     d.onclick = (e) => { if (e.target === d) d.remove(); }; document.body.appendChild(d);
+    // Esc closes it too, and focus starts inside the dialog
+    const esc = (e) => { if (e.key === 'Escape') { d.remove(); document.removeEventListener('keydown', esc); } };
+    document.addEventListener('keydown', esc); c.querySelector('button')?.focus();
     return d;
   }
 

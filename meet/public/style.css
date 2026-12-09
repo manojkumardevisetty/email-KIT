@@ -773,3 +773,12 @@ button.tool{cursor:pointer}button.tool:hover{background:var(--line2)}
 .ctl--notes[aria-pressed=true]{background:#5b34d0;color:#fff}
 .assist__ic--rec{background:#fde8ec!important;color:#be123c!important}
 .assist + .assist{margin-top:8px}
+
+/* pinned tile: gold pin, as described */
+.tile.is-pinned .tile__pin{background:#fdd700;color:#1a1000}
+.tile.is-pinned{box-shadow:0 0 0 2px #fdd700}
+/* phones: the tile's pin / full-screen buttons sit at the bottom right, clear of the speaker and camera-flip buttons */
+@media (hover:none),(max-width:760px){
+  .tile__acts{top:auto;bottom:8px;right:8px}
+  .tile.is-main .tile__acts{bottom:10px}
+}
