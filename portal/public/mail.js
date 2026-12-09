@@ -46,8 +46,8 @@
     sync();
   }
   // Gmail-style tabs over the Inbox: the sorter service files new mail into these folders on the mail server
-  const TABS = [['primary', 'Primary', 'inbox'], ['promotions', 'Promotions', 'tag'], ['social', 'Social', 'people'], ['updates', 'Updates', 'info']];
-  const TAB_RE = /^(promotions|social|updates)$/i;
+  const TABS = [['primary', 'Primary', 'inbox'], ['transactions', 'Transactions', 'receipt'], ['updates', 'Updates', 'bell'], ['promotions', 'Promotions', 'tag'], ['social', 'Social', 'people']];
+  const TAB_RE = /^(transactions|promotions|social|updates)$/i;
   const tabOf = (b) => (b?.role === 'inbox' ? 'primary' : !b?.role && b?.depth === 0 && TAB_RE.test(b.path) ? b.path.toLowerCase() : '');
   const tabBox = (k) => (k === 'primary' ? S.acc.boxes.find((b) => b.role === 'inbox') : S.acc.boxes.find((b) => !b.role && b.depth === 0 && b.path.toLowerCase() === k));
   const tabsEl = el('div', 'mtabs');
@@ -68,7 +68,7 @@
 
   function emptyRead() { read.replaceChildren(el('div', 'empty-big', el('div', null, ico('mail'), el('b', null, 'Pick an email to read'), el('div', 'small', 'Press C to write a new one.')))); wrap.classList.remove('reading'); }
 
-  const userFolders = () => S.acc.boxes.filter((b) => !b.role && !(b.depth === 0 && /^(promotions|social|updates)$/i.test(b.path)));
+  const userFolders = () => S.acc.boxes.filter((b) => !b.role && !(b.depth === 0 && /^(transactions|promotions|social|updates)$/i.test(b.path)));
   async function reloadBoxes(keepId) { S.acc = await api('/api/w/mail/boxes'); S.box = S.acc.boxes.find((b) => b.id === (keepId ?? S.box?.id)) || S.acc.boxes.find((b) => b.role === 'inbox'); renderSide(); }
   function folderDialog(parent, after) {
     const name = el('input'); name.placeholder = 'e.g. Clients, Quotations, Invoices';

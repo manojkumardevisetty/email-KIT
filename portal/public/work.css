@@ -322,7 +322,7 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .mtab svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .mtab:hover, .mtab.drop { background: var(--hover, rgba(20, 24, 40, .05)); }
 .mtab.on { color: var(--tabc); border-bottom-color: var(--tabc); }
-.mtab--primary { --tabc: #d93025; } .mtab--promotions { --tabc: #188038; } .mtab--social { --tabc: #1a73e8; } .mtab--updates { --tabc: #e37400; }
+.mtab--primary { --tabc: #7c5cff; } .mtab--transactions { --tabc: #1f9d66; } .mtab--updates { --tabc: #2f6fe0; } .mtab--promotions { --tabc: #d63384; } .mtab--social { --tabc: #e37400; }
 .mtab__n { font: 700 11px/1 inherit; color: #fff; background: var(--tabc); padding: 3px 6px; border-radius: 999px; min-width: 18px; text-align: center; }
 .mtabs { justify-content: space-between; } .mtab { flex: 1 1 auto; justify-content: center; }
 .mtab:not(.on) svg { display: none; }

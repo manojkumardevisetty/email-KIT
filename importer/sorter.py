@@ -22,7 +22,7 @@ ADMIN_URL = os.environ.get("STALWART_INTERNAL", "http://stalwart:8080").rstrip("
 ADMIN_AUTH = "Basic " + base64.b64encode(f'{os.environ.get("STALWART_ADMIN_USER", "admin")}:{os.environ.get("STALWART_ADMIN_PASSWORD", "")}'.encode()).decode()
 DIR = os.environ.get("SORTER_DIR", "/imports/sorter")
 EVERY = int(os.environ.get("SORTER_EVERY", "60"))
-FOLDERS = {"promotions": "Promotions", "social": "Social", "updates": "Updates"}
+FOLDERS = {"transactions": "Transactions", "promotions": "Promotions", "social": "Social", "updates": "Updates"}
 AI_CACHE = {}          # sender -> tab the AI chose (saved in ai.json)
 AI_BUDGET = [0]        # AI questions left in this run
 
@@ -32,6 +32,10 @@ SOCIAL = re.compile(r"(^|\.)(facebookmail\.com|facebook\.com|instagram\.com|link
 UPDATE_SUBJ = re.compile(r"\b(receipt|invoice|order|payment|paid|refund|statement|bill|verify|verification|code|otp|one[- ]time|password|security|sign[- ]?in|log[- ]?in|"
                          r"alert|notification|reminder|confirm(ation|ed)?|booking|reservation|shipped|shipping|delivered|delivery|dispatch|tracking|subscription|renewal|"
                          r"expir(e|es|ing|ed)|account|ticket|appointment|transaction|deposit|withdrawal|report|digest)\b", re.I)
+# money and orders: receipts, invoices, payments, refunds, orders, bookings, deliveries go to Transactions (not Updates)
+TX_SUBJ = re.compile(r"\b(receipt|invoice|order|payment|paid|refund(ed)?|statement|bill(ing)?|charged?|purchase|transaction|deposit|withdrawal|"
+                     r"booking|reservation|shipped|shipping|delivered|delivery|dispatch(ed)?|tracking|subscription|renewal|renewed|"
+                     r"payout|transfer|remittance|credited|debited|e-?ticket|itinerary)\b", re.I)
 PROMO_SUBJ = re.compile(r"(\d+\s?% off|\bsale\b|\boffer|\bdeal|\bdiscount|\bcoupon|\bpromo|\bnewsletter|\bwebinar|limited time|last chance|\bfree\b|black friday|"
                         r"cyber monday|new arrivals|shop now|don'?t miss|exclusive|save up to|% de descuento|\bsave \$)", re.I)
 NOREPLY = re.compile(r"^(no-?reply|do-?not-?reply|notifications?|alerts?|notify|mailer-daemon|bounce|updates?|info|news|newsletter|marketing|hello|team|support|billing|accounts?)\b", re.I)
@@ -60,10 +64,12 @@ def classify(h, me, prefs, unsure=None):
     bulk = bool(h.get("List-Unsubscribe") or h.get("List-Id") or re.search(r"bulk|list|junk", h.get("Precedence", ""), re.I))
     marketing = any(h.get(x) for x in MARKETING_HDR) or bool(PROMO_SUBJ.search(subj))
     auto = re.search(r"auto-", h.get("Auto-Submitted", ""), re.I) or h.get("X-Auto-Response-Suppress")
-    if UPDATE_SUBJ.search(subj) and not PROMO_SUBJ.search(subj) and (bulk or auto or NOREPLY.match(local)): return "updates"
+    if UPDATE_SUBJ.search(subj) and not PROMO_SUBJ.search(subj) and (bulk or auto or NOREPLY.match(local)):
+        return "transactions" if TX_SUBJ.search(subj) else "updates"
     if bulk and marketing: return "promotions"
     if bulk: unsure.append(1); return "promotions" if NOREPLY.match(local) and not auto else "updates"   # list mail without clear offer/receipt signs
-    if auto or (NOREPLY.match(local) and re.match(r"^(no-?reply|do-?not-?reply|notifications?|alerts?|notify)", local, re.I)): return "updates"
+    if auto or (NOREPLY.match(local) and re.match(r"^(no-?reply|do-?not-?reply|notifications?|alerts?|notify)", local, re.I)):
+        return "transactions" if TX_SUBJ.search(subj) and not PROMO_SUBJ.search(subj) else "updates"
     if NOREPLY.match(local) or PROMO_SUBJ.search(subj) or UPDATE_SUBJ.search(subj): unsure.append(1)   # a role address or offer/receipt words, no list headers
     return "primary"
 
@@ -72,8 +78,9 @@ def classify(h, me, prefs, unsure=None):
 AI_URL, AI_KEY, AI_MODEL = os.environ.get("SUMMARY_API_URL", "").rstrip("/"), os.environ.get("SUMMARY_API_KEY", ""), os.environ.get("SUMMARY_MODEL", "gpt-4o-mini")
 AI_PER_RUN = int(os.environ.get("SORTER_AI_PER_RUN", "40"))
 AI_PROMPT = ("Sort this email into one inbox tab like Gmail. primary = written by a person to the reader or about their work; "
-             "promotions = marketing, offers, newsletters; social = social networks and communities; updates = automatic receipts, "
-             "orders, bills, statements, codes, alerts, notifications. Answer with one word: primary, promotions, social or updates.\n\n")
+             "promotions = marketing, offers, newsletters; social = social networks and communities; transactions = receipts, invoices, "
+             "payments, refunds, orders, bookings, deliveries, statements; updates = other automatic mail: codes, security alerts, "
+             "notifications, reminders. Answer with one word: primary, promotions, social, transactions or updates.\n\n")
 
 def ai_tab(sender, subject, snippet):
     if not AI_URL or not AI_KEY: return None
@@ -83,7 +90,7 @@ def ai_tab(sender, subject, snippet):
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             word = json.load(r)["choices"][0]["message"]["content"].strip().lower()
-        return next((k for k in ("primary", "promotions", "social", "updates") if k in word), None)
+        return next((k for k in ("primary", "promotions", "social", "transactions", "updates") if k in word), None)
     except Exception as e:
         print("ai sort:", e); return None
 

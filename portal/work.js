@@ -75,6 +75,17 @@ export async function messages(t, box, { cursor, q, limit = 40 } = {}) {
   const arr = Array.isArray(d) ? d : (d?.messages || []);
   return { messages: arr.map(slim), next: arr.length ? arr[arr.length - 1].dateInt : null };
 }
+/** "All mail": the Inbox and the sorter's tab folders as one list, newest first (each email says which tab it is in). */
+const TAB_FOLDERS = ['transactions', 'updates', 'promotions', 'social'];
+export async function allMessages(t, { cursor } = {}) {
+  const b = await boxes(t); if (!b.connected) throw bad('Add your mailbox in Mail first');
+  const inbox = b.boxes.find((x) => x.role === 'inbox');
+  const parts = [[inbox, 'primary'], ...TAB_FOLDERS.map((k) => [b.boxes.find((x) => !x.role && !x.depth && x.path.toLowerCase() === k), k])].filter((x) => x[0]);
+  const got = await Promise.all(parts.map(([bx, tab]) => messages(t, bx.id, { cursor, limit: 40 })
+    .then((r) => r.messages.map((m) => ({ ...m, tab, box: bx.id }))).catch(() => [])));
+  const all = got.flat().sort((x, y) => y.date - x.date).slice(0, 40);
+  return { messages: all, next: all.length >= 40 ? Math.floor(all[all.length - 1].date / 1000) : null };
+}
 const strip = (html) => String(html || '').replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n')
   .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
   .replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
@@ -662,7 +673,7 @@ export async function sortSet(t, body) { const me = tokenEmail(t), p = await sor
 /** The person moved mail from `sender` to a tab (primary | promotions | social | updates): new mail from them goes there too. */
 export async function sortLearn(t, body) {
   const me = tokenEmail(t), sender = String(body.sender || '').toLowerCase().trim(), cat = String(body.tab || '');
-  if (!EMAIL.test(sender) || !['primary', 'promotions', 'social', 'updates', 'junk'].includes(cat)) throw bad('Bad sender or tab');
+  if (!EMAIL.test(sender) || !['primary', 'transactions', 'promotions', 'social', 'updates', 'junk'].includes(cat)) throw bad('Bad sender or tab');
   const p = await sortLoad(me); p.senders = { ...(p.senders || {}), [sender]: cat };
   const keys = Object.keys(p.senders); if (keys.length > 2000) for (const k of keys.slice(0, keys.length - 2000)) delete p.senders[k];
   await sortSave(me, p); return { ok: true };
