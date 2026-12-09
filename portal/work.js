@@ -466,10 +466,12 @@ export async function recordings(email) {
     const m = await meta(n); if (!m || !(m.emails || []).map((x) => String(x).toLowerCase()).includes(email)) continue;
     const s = await stat(`${REC}/${n}`).catch(() => null); if (!s) continue;
     const done = !!(await stat(`${REC}/${n}.done`).catch(() => null)) || !!(await readOpt(`${n.replace(/\.mp4$/, '')}.txt`) || await readOpt(`${n}.txt`));
-    out.push({ file: n, title: m.title || m.room || 'Meeting', room: m.room || '', at: s.mtimeMs, expires: expiresAt(s.mtimeMs), keepDays: KEEP_DAYS, size: s.size, people: (m.emails || []).length, ready: done });
+    out.push({ file: n, title: m.title || m.room || 'Meeting', room: m.room || '', at: s.mtimeMs, expires: expiresAt(s.mtimeMs), keepDays: KEEP_DAYS, size: s.size, people: (m.emails || []).length, ready: done, kind: recKind(m) });
   }
   return out.sort((a, b) => b.at - a.at);
 }
+// video = recording only; notes = audio for AI notes (transcript + summary); both = older recordings that had both
+const recKind = (m) => (m.notes === true ? 'notes' : m.notes === false ? 'video' : 'both');
 export async function recording(email, file) {
   if (!RFILE.test(file)) throw bad('Bad recording');
   const m = await meta(file);
@@ -478,7 +480,7 @@ export async function recording(email, file) {
   const pick = async (ext) => (await readOpt(`${file}${ext}`)) || (await readOpt(`${base}${ext}`));
   const st = await stat(`${REC}/${file}`).catch(() => null); const at = st?.mtimeMs || Date.now();
   const notesRaw = await pick('.notes.json');
-  return { file, title: m.title || m.room || 'Meeting', at, expires: expiresAt(at), keepDays: KEEP_DAYS, size: st?.size || 0, emails: m.emails || [], transcript: await pick('.txt'), vtt: await pick('.vtt'), summary: await pick('.summary.md'),
+  return { file, title: m.title || m.room || 'Meeting', kind: recKind(m), at, expires: expiresAt(at), keepDays: KEEP_DAYS, size: st?.size || 0, emails: m.emails || [], transcript: await pick('.txt'), vtt: await pick('.vtt'), summary: await pick('.summary.md'),
     notes: (() => { try { return JSON.parse(notesRaw) || null; } catch { return null; } })(), doc: !!(await stat(`${REC}/${base}.notes.docx`).catch(() => null)) };
 }
 // the meeting notes document (quick notes, summary notes, transcript) written by the transcriber

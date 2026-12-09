@@ -342,3 +342,4 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .bulkbar{gap:8px;flex-wrap:wrap;background:var(--soft);border-bottom:1px solid var(--line2);height:auto;min-height:44px;padding-top:6px;padding-bottom:6px}   /* grows when the buttons wrap (narrow list), so it never covers the tabs below */
 .btn--danger{color:#c62828!important}
 .mrow .pick .av{grid-row:auto}
+.checks{display:grid;gap:8px;padding-left:4px}.checks[hidden]{display:none}

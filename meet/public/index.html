@@ -134,10 +134,15 @@
       <h1 id="roomTitle">Meeting</h1>
       <p class="sub" style="margin:0">Code <b id="roomLabel"></b> · <button type="button" class="linkbtn" id="copy2">Copy invite link</button></p>
       <label class="field"><span>Your name</span><input id="name" required maxlength="60" autocomplete="name"></label>
-      <label class="field"><span>Email · for the transcript and summary</span><input id="email" type="email" maxlength="254" autocomplete="email"></label>
+      <label class="field"><span>Email · to get the AI notes</span><input id="email" type="email" maxlength="254" autocomplete="email"></label>
+      <button type="button" class="assist" id="recToggle" aria-pressed="false" hidden>
+        <span class="assist__ic assist__ic--rec"><svg><use href="#i-rec"/></svg></span>
+        <span class="assist__t"><b>Record the meeting</b><small>Saves the video in Recordings for 30 days. Everyone sees a REC sign.</small></span>
+        <span class="switch"><i></i></span>
+      </button>
       <button type="button" class="assist" id="notesToggle" aria-pressed="false" hidden>
         <span class="assist__ic"><svg><use href="#i-spark"/></svg></span>
-        <span class="assist__t"><b>Assistant takes notes</b><small>Records the call and emails a transcript and summary. Everyone sees the recording sign.</small></span>
+        <span class="assist__t"><b>AI notes</b><small>Transcript, summary, decisions and action items, emailed after the call. Everyone sees an AI notes sign.</small></span>
         <span class="switch"><i></i></span>
       </button>
       <button type="button" class="audiorow" id="audioRow" aria-label="Choose microphone and speaker">
@@ -189,7 +194,8 @@
       <span class="chip" id="timer">00:00</span>
       <span class="chip chip--count" id="cdChip" hidden><svg class="ic14"><use href="#i-timer"/></svg><span id="cdT"></span></span>
       <span class="chip" id="lockChip" hidden><svg class="ic14"><use href="#i-lock"/></svg>Locked</span>
-      <span class="chip chip--rec" id="recBadge" hidden><span class="dot dot--rec"></span>Recording · assistant taking notes</span>
+      <span class="chip chip--rec" id="recBadge" hidden><span class="dot dot--rec"></span>REC</span>
+      <span class="chip chip--notes" id="notesBadge" hidden><svg><use href="#i-spark"/></svg>AI notes</span>
       <span class="chip" id="count"></span>
       <span class="topright">
         <button class="topbtn" id="topAudio" type="button" aria-label="Microphone and speaker"><svg><use href="#i-spk"/></svg></button>
@@ -225,7 +231,8 @@
         <button class="ctl" id="reactBtn" title="Reactions" aria-label="Reactions" aria-expanded="false"><svg><use href="#i-smile"/></svg></button>
         <div class="react__menu" id="reactMenu" hidden></div>
       </div>
-      <button class="ctl ctl--rec" id="rec" title="Record and take notes" aria-label="Record and take notes" aria-pressed="false" hidden><svg><use href="#i-rec"/></svg></button>
+      <button class="ctl ctl--rec" id="rec" title="Record the meeting" aria-label="Record the meeting" aria-pressed="false" hidden><svg><use href="#i-rec"/></svg></button>
+      <button class="ctl ctl--notes" id="notesBtn" title="AI notes" aria-label="AI notes" aria-pressed="false" hidden><svg><use href="#i-spark"/></svg></button>
       <button class="ctl" id="pip" title="Float video (picture in picture)" aria-label="Float video over other apps" hidden><svg><use href="#i-pip"/></svg></button>
       <button class="ctl" id="copy" title="Copy invite link" aria-label="Copy invite link"><svg><use href="#i-link"/></svg></button>
       <button class="ctl" id="panelBtn" title="Chat and people" aria-label="Chat and people" aria-pressed="true"><svg><use href="#i-panel"/></svg><span class="ctl__badge" id="unread" hidden></span></button>
@@ -264,7 +271,7 @@
     <div class="pane" data-pane="notes" hidden>
       <div class="assistcard">
         <div class="assistcard__h"><svg><use href="#i-spark"/></svg>Assistant</div>
-        <p id="assistText">Turn on recording to have the assistant write the transcript, decisions and action items. Everyone who gave an email gets them after the call.</p>
+        <p id="assistText">Turn on AI notes to have the assistant write the transcript, decisions and action items. Everyone who gave an email gets them after the call. Recording the video is a separate switch.</p>
       </div>
       <label class="notes"><span>Shared notes</span><textarea id="notes" placeholder="Type notes everyone in the call can see" maxlength="8000"></textarea></label>
     </div>
@@ -279,7 +286,8 @@
     <button type="button" data-more="people"><svg><use href="#i-panel"/></svg><span>People</span></button>
     <button type="button" data-more="hand"><svg><use href="#i-hand"/></svg><span id="moreHandT">Raise hand</span></button>
     <button type="button" data-more="react"><svg><use href="#i-smile"/></svg><span>Send a reaction</span></button>
-    <button type="button" data-more="rec" hidden><svg><use href="#i-rec"/></svg><span id="moreRecT">Record and take notes</span></button>
+    <button type="button" data-more="rec" hidden><svg><use href="#i-rec"/></svg><span id="moreRecT">Record the meeting</span></button>
+    <button type="button" data-more="notes" hidden><svg><use href="#i-spark"/></svg><span id="moreNotesT">Start AI notes</span></button>
     <button type="button" data-more="pip" hidden><svg><use href="#i-pip"/></svg><span>Float video over other apps</span></button>
     <button type="button" data-more="settings"><svg><use href="#i-spk"/></svg><span>Microphone, speaker and noise cancellation</span></button>
     <button type="button" data-more="share"><svg><use href="#i-share"/></svg><span>Share screen</span></button>

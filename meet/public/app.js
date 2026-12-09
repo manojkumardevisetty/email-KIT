@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const ROOM_RE = /^[a-z0-9][a-z0-9-]{2,62}$/;
   const enc = new TextEncoder(), dec = new TextDecoder();
-  const S = { code: '', hostKey: '', isHost: false, room: null, recording: false, notesOn: false, stream: null, audioCtx: null,
+  const S = { code: '', hostKey: '', isHost: false, room: null, recording: false, notesRun: false, notesOn: false, recOn: false, stream: null, audioCtx: null,
     meterRaf: 0, waitId: '', pollT: 0, hostT: 0, timerT: 0, started: 0, hands: new Map(), unread: 0, tab: 'chat', notesT: 0,
     dev: { audioinput: '', audiooutput: '', videoinput: '' }, micOn: true, camOn: true };
   const store = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -107,11 +107,13 @@
     S.code = code; S.hostKey = store.get(`gh-host-${code}`); S.isHost = !!S.hostKey;
     // recording is off unless the host turns it on; a scheduled meeting link with ?rec=1 starts with it on
     const wantRec = new URLSearchParams(location.search).get('rec') === '1';
-    S.notesOn = wantRec;   // only a host can start it (checked again after joining; Workspace members become host then)
-    $('notesToggle').setAttribute('aria-pressed', String(S.notesOn));
-    history.replaceState(null, '', `/${code}${wantRec ? '?rec=1' : ''}`);
+    // both are off unless the host turns them on; a scheduled link can ask for them (?rec=1 record, ?notes=1 AI notes)
+    const qs = new URLSearchParams(location.search), wantNotes = qs.get('notes') === '1';
+    S.recOn = wantRec; S.notesOn = wantNotes;   // only a host can start them (checked again after joining)
+    $('recToggle').setAttribute('aria-pressed', String(S.recOn)); $('notesToggle').setAttribute('aria-pressed', String(S.notesOn));
+    history.replaceState(null, '', `/${code}${wantRec || wantNotes ? '?' + [wantRec ? 'rec=1' : '', wantNotes ? 'notes=1' : ''].filter(Boolean).join('&') : ''}`);
     $('roomLabel').textContent = code; $('roomTitle').textContent = S.isHost ? 'Your meeting' : 'Join the meeting';
-    $('notesToggle').hidden = !S.isHost; $('joinBtn').textContent = S.isHost ? 'Start meeting' : 'Join now';
+    $('notesToggle').hidden = !S.isHost; $('recToggle').hidden = !S.isHost; $('joinBtn').textContent = S.isHost ? 'Start meeting' : 'Join now';
     $('previewAv').textContent = initials($('name').value);
     $('lobCode').textContent = code; joinAs();
     if (!$('name').value.trim()) $('joinForm').classList.add('edit');
@@ -140,6 +142,7 @@
   $('lobSet').onclick = () => $('pSet').click();
   $('copy2').onclick = copyLink;
   $('notesToggle').onclick = () => { S.notesOn = !S.notesOn; $('notesToggle').setAttribute('aria-pressed', String(S.notesOn)); };
+  $('recToggle').onclick = () => { S.recOn = !S.recOn; $('recToggle').setAttribute('aria-pressed', String(S.recOn)); };
 
   function stopPreview() {
     if (S.stream) S.stream.getTracks().forEach((t) => t.stop());
@@ -459,7 +462,7 @@
       if (id !== S.speakerId && now - (S.speakerAt || 0) > 1500) { S.speakerId = id; S.speakerAt = now; render(); }
       else if (id === S.speakerId) S.speakerAt = now;
     });
-    room.on(E.RecordingStatusChanged, setRecording);
+    room.on(E.RecordingStatusChanged, (on) => { if (!on) { setRecording(false); setNotes(false); } });
     room.on(E.DataReceived, onData);
     try { await room.connect(t.url, t.token); }
     catch { $('joinErr').textContent = 'Could not connect to the meeting server. Check your connection and try again.'; S.room = null; return; }
@@ -473,22 +476,29 @@
     { const b = savedBg(); if (b && S.camOn) setTimeout(() => applyBg(b, false), 300); }
     await room.localParticipant.setMicrophoneEnabled(S.micOn).catch(() => toast('Microphone not available'));
     setPressed('mic', S.micOn); setPressed('cam', S.camOn);
-    $('rec').hidden = !S.isHost; $('openRow').hidden = !S.isHost;
+    $('rec').hidden = !S.isHost; $('notesBtn').hidden = !S.isHost; $('openRow').hidden = !S.isHost;
     S.started = Date.now(); S.timerT = setInterval(() => {
       const s = Math.floor((Date.now() - S.started) / 1000), h = Math.floor(s / 3600);
       $('timer').textContent = `${h ? h + ':' : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
     }, 1000);
-    setRecording(!!t.recording || room.isRecording);
-    if (S.isHost) { hostPoll(); if (S.notesOn && !S.recording) toggleRecording(); }
+    setRecording(!!t.recording); setNotes(!!t.notes);
+    if (S.isHost) { hostPoll(); if (S.recOn && !S.recording) toggleRecording(); if (S.notesOn && !S.notesRun) toggleNotes(); }
     render(); window.__ghTools?.joined();
   }
   const setPressed = (id, on) => $(id).setAttribute('aria-pressed', String(!!on));
+  // the host tells everyone which of the two is running, so each person's badges are right
+  const tellRec = () => { if (S.isHost && S.room) send('rec', { video: S.recording, notes: S.notesRun }); };
   function setRecording(on) {
     S.recording = !!on; $('recBadge').hidden = !on; setPressed('rec', on);
-    $('rec').title = on ? 'Stop recording' : 'Record and take notes';
+    $('rec').title = on ? 'Stop recording' : 'Record the meeting';
+  }
+  function setNotes(on) {
+    S.notesRun = !!on; $('notesBadge').hidden = !on; setPressed('notesBtn', on);
+    $('notesBtn').title = on ? 'Stop AI notes' : 'AI notes';
     $('assistText').textContent = on
-      ? 'Recording. After the call the assistant writes the transcript, decisions and action items, and emails them to everyone who gave an email.'
-      : 'Turn on recording to have the assistant write the transcript, decisions and action items. Everyone who gave an email gets them after the call.';
+      ? 'AI notes are on. After the call the assistant writes the transcript, decisions and action items, and emails them to everyone who gave an email.'
+      : 'Turn on AI notes to have the assistant write the transcript, decisions and action items. Everyone who gave an email gets them after the call. Recording the video is a separate switch.';
+    window.__ghTools?.paint?.();
   }
 
   function tile(id, p, screen) {
@@ -640,6 +650,7 @@
     else if (topic === 'hand' && p) { S.hands.set(p.identity, !!m.up); render(); if (m.up) { toast(`${name} raised a hand`); chime('hand'); notify(`${name} raised a hand`, `Meeting ${S.code}`, 'gh-hand'); } }
     else if (topic === 'react' && typeof m.e === 'string') floatReaction(m.e, name);
     else if (topic === 'notes' && typeof m.text === 'string' && document.activeElement !== $('notes')) $('notes').value = m.text.slice(0, 8000);
+    else if (topic === 'rec' && p && hostOf(p) && !S.isHost) { setRecording(!!m.video); setNotes(!!m.notes); }
     else if (topic === 'host' && !p && typeof m.hostKey === 'string') becomeHost(m.hostKey);   // sent by the meet server only
     else window.__ghTools?.onData(topic, m, p);   // timer, polls, Q&A, host controls (tools.js)
   }
@@ -647,12 +658,13 @@
   function becomeHost(k) {
     if (S.isHost || !/^[\w-]{8,}$/.test(k)) return;
     S.hostKey = k; S.isHost = true; store.set(`gh-host-${S.code}`, k);
-    $('rec').hidden = false; $('openRow').hidden = false; hostPoll(); render(); window.__ghTools?.joined();
+    $('rec').hidden = false; $('notesBtn').hidden = false; $('openRow').hidden = false; hostPoll(); render(); window.__ghTools?.joined();
     toast('You are now a host: you can admit people, record and end the meeting.', 6000); chime('host');
   }
   function shareStateWith(p) {
     if (S.hands.get(S.room.localParticipant.identity)) send('hand', { up: true }, [p.identity]);
     if (S.isHost && $('notes').value) send('notes', { text: $('notes').value }, [p.identity]);
+    if (S.isHost && (S.recording || S.notesRun)) send('rec', { video: S.recording, notes: S.notesRun }, [p.identity]);
     window.__ghTools?.shareWith(p);
   }
   function addMsg(who, text, me) {
@@ -708,12 +720,25 @@
     const r = await post(stopping ? '/api/record/stop' : '/api/record/start', { room: S.code, hostKey: S.hostKey, title: `Meeting ${S.code}` });
     $('rec').disabled = false;
     if (!r.ok) { setRecording(stopping); return toast(r.error || 'Recording failed'); }
-    toast(stopping ? 'Saving the recording…' : 'Recording started. Everyone sees the recording sign.');
+    tellRec();
+    toast(stopping ? 'Saving the recording…' : 'Recording started. Everyone sees the REC sign.');
     if (stopping) (async () => { for (let i = 0; i < 70; i++) { await new Promise((ok) => setTimeout(ok, 3000));
       const st = await fetch(`/api/record/status/${encodeURIComponent(S.code)}`).then((x) => x.json()).catch(() => ({}));
-      if (st.status === 'saved') return toast('Recording saved. It is in Recordings for 30 days, then deleted for good. The transcript and summary will be emailed shortly.', 8000);
+      if (st.status === 'saved') return toast('Recording saved. It is in Recordings for 30 days, then deleted for good.', 7000);
       if (st.status === 'failed') return toast(`The recording could not be saved: ${st.error || 'unknown error'}`); } })();
   }
+  async function toggleNotes() {
+    if ($('notesBtn').disabled) return;
+    const stopping = S.notesRun;
+    $('notesBtn').disabled = true; setNotes(!stopping);
+    toast(stopping ? 'Stopping AI notes…' : 'Starting AI notes…', 2500);
+    const r = await post(stopping ? '/api/record/stop' : '/api/record/start', { room: S.code, hostKey: S.hostKey, title: `Meeting ${S.code}`, kind: 'notes' });
+    $('notesBtn').disabled = false;
+    if (!r.ok) { setNotes(stopping); return toast(r.error || 'AI notes could not start'); }
+    tellRec();
+    toast(stopping ? 'AI notes stopped. The transcript and summary will be emailed shortly.' : 'AI notes are on. Everyone sees the AI notes sign.', 4000);
+  }
+  $('notesBtn').onclick = toggleNotes;
   $('rec').onclick = toggleRecording;
   $('copy').onclick = copyLink;
   $('panelBtn').onclick = () => {
@@ -770,7 +795,8 @@
   function openTab(tab) { const c = $('call'); c.classList.remove('no-side'); setPressed('panelBtn', true); document.querySelector(`.tab[data-tab="${tab}"]`)?.click(); }
   $('moreBtn').onclick = () => {
     const sh = $('moreSheet');
-    sh.querySelector('[data-more="rec"]').hidden = !S.isHost; $('moreRecT').textContent = S.recording ? 'Stop recording' : 'Record and take notes';
+    sh.querySelector('[data-more="rec"]').hidden = !S.isHost; $('moreRecT').textContent = S.recording ? 'Stop recording' : 'Record the meeting';
+    sh.querySelector('[data-more="notes"]').hidden = !S.isHost; $('moreNotesT').textContent = S.notesRun ? 'Stop AI notes' : 'Start AI notes';
     sh.querySelector('[data-more="pip"]').hidden = $('pip').hidden;
     $('moreHandT').textContent = S.hands.get(S.room?.localParticipant.identity) ? 'Lower hand' : 'Raise hand';
     $('moreUnread').hidden = !S.unread; $('moreUnread').textContent = String(S.unread || '');
@@ -785,6 +811,7 @@
     if (k === 'chat' || k === 'people' || k === 'settings') openTab(k);
     else if (k === 'hand') $('hand').click();
     else if (k === 'rec') $('rec').click();
+    else if (k === 'notes') $('notesBtn').click();
     else if (k === 'pip') $('pip').click();
     else if (k === 'copy') copyLink();
     else if (k === 'share') { if (navigator.mediaDevices?.getDisplayMedia && !touch) $('share').click(); else toast('Screen sharing works from a computer: open this meeting at ' + location.host + ' on your laptop. Everyone here still sees it.', 6000); }

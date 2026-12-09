@@ -169,7 +169,7 @@ app.post('/api/token', async (req, res) => {
   // the signed-in Workspace account (sent by the Meet website), so the recording lands in that person's Recordings
   // (a ticket the portal signed for that address; a plain address typed by the browser is not accepted here)
   const acct = acctOk(req.body?.account);
-  if (acct && acct !== email && r.emails.size < 200) { r.emails.add(acct); if (r.egressId) savePending(r); }
+  if (acct && acct !== email && r.emails.size < 200) { r.emails.add(acct); for (const h of holders(r)) if (h.egressId) savePending(r, h); }
   let hostKey = String(req.body?.hostKey || '');
   // a Workspace subscriber (signed ticket for this room) hosts; anyone else waits until a host has started it and lets them in
   if (ticketOk(req.body?.ticket, room)) { if (!r.hostKey) r.hostKey = key(); hostKey = r.hostKey; }
@@ -177,7 +177,7 @@ app.post('/api/token', async (req, res) => {
   if (host && email && !r.brand) r.brand = await brandFor({ domain: email.split('@')[1] });
   if (!host && r.locked) return res.status(423).json({ error: 'The host has locked this meeting. Ask them to unlock it to join.', locked: true });
   if (host || r.open) {
-    return res.json({ token: await tokenFor(room, name, host), url: LIVEKIT_URL, recording: !!r.egressId, host, hostKey: host ? hostKey : undefined });
+    return res.json({ token: await tokenFor(room, name, host), url: LIVEKIT_URL, recording: !!r.egressId, notes: !!r.nrec?.egressId, host, hostKey: host ? hostKey : undefined });
   }
   if (r.waiting.size >= 50) return res.status(429).json({ error: 'The waiting room is full. Try again shortly.' });
   const id = key();
@@ -191,7 +191,7 @@ app.get('/api/lobby/:room/:id', async (req, res) => {
   const w = r?.waiting.get(req.params.id);
   if (!w) return res.json({ status: 'gone' });
   w.at = Date.now();
-  if (w.status === 'admitted') { r.waiting.delete(req.params.id); return res.json({ status: 'admitted', token: w.token, url: LIVEKIT_URL, recording: !!r.egressId }); }
+  if (w.status === 'admitted') { r.waiting.delete(req.params.id); return res.json({ status: 'admitted', token: w.token, url: LIVEKIT_URL, recording: !!r.egressId, notes: !!r.nrec?.egressId }); }
   if (w.status === 'denied') { r.waiting.delete(req.params.id); return res.json({ status: 'denied' }); }
   res.json({ status: 'waiting' });
 });
@@ -230,10 +230,9 @@ app.post('/api/host/:room', async (req, res) => {
     }
   }
   else if (action === 'end') {                       // host ends the meeting: everyone is disconnected, waiting people are sent away
-    if (r.egressId) {                                 // save the recording exactly as "stop recording" does, so notes are still emailed
-      await egress.stopEgress(r.egressId).catch((e) => console.error('record stop', e?.message || e));
-      const job = { id: r.egressId, file: r.file, meta: { room, title: r.title, emails: [...r.emails], file: r.file } };
-      r.lastRecording = { file: r.file, status: 'saving' }; finishRecording(r, job); delete r.egressId;
+    for (const h of holders(r)) if (h.egressId) {    // save each recorder exactly as "stop" does, so the notes are still emailed
+      await egress.stopEgress(h.egressId).catch((e) => console.error('record stop', e?.message || e));
+      const job = jobOf(r, h, room); h.lastRecording = { file: h.file, status: 'saving' }; finishRecording(h, job); delete h.egressId;
     }
     for (const w of r.waiting.values()) w.status = 'denied';
     r.ended = Date.now();
@@ -243,36 +242,51 @@ app.post('/api/host/:room', async (req, res) => {
   res.json({ ok: true, open: r.open, locked: !!r.locked, waiting: [...r.waiting].filter(([, w]) => w.status === 'waiting').map(([wid, w]) => ({ id: wid, name: w.name })) });
 });
 
+/* ---------- two separate recorders per meeting (so plans can offer them separately) ----------
+   video: the meeting as an .mp4 (grid layout); kept in Recordings; NOT transcribed.
+   notes: audio only (<room>-<time>-notes.mp4); the transcriber writes the transcript, summary, decisions and action
+          items and emails them. Either, both or neither can run; both start off. */
+const KINDS = ['video', 'notes'];
+const kindOf = (v) => (v === 'notes' ? 'notes' : 'video');
+const holder = (r, kind) => (kind === 'notes' ? (r.nrec ||= { kind: 'notes' }) : r);
+const holders = (r) => [r, r.nrec].filter(Boolean);
+const jobOf = (r, h, room) => ({ id: h.egressId, file: h.file, meta: { room: room || r.room, title: r.title, emails: [...r.emails], file: h.file, notes: h.kind === 'notes', kind: h.kind === 'notes' ? 'notes' : 'video' } });
+const LABEL = { video: 'Recording', notes: 'AI notes' };
+// later, plans can turn each on or off per company: brand.features ['recordings', 'notes']; today both are Pro
+const allowed = (r, kind) => { const b = r.brand; if (!b) return true; if (Array.isArray(b.features)) return b.features.includes(kind === 'notes' ? 'notes' : 'recordings'); return !b.tier || b.tier === 'pro'; };
+
 app.post('/api/record/start', async (req, res) => {
   if (limited(req.ip, 10)) return res.status(429).json({ error: 'Too many requests.' });
-  const room = String(req.body?.room || '').toLowerCase();
+  const room = String(req.body?.room || '').toLowerCase(); const kind = kindOf(req.body?.kind);
   if (!ROOM.test(room)) return res.status(400).json({ error: 'Bad meeting code.' });
   const r = rooms.get(room);
   if (!r) return res.status(404).json({ error: 'Join the meeting first.' });
-  if (!isHost(r, String(req.body?.hostKey || ''))) return res.status(403).json({ error: 'Only the host can record.' });
-  if (r.brand?.tier && r.brand.tier !== 'pro') return res.status(403).json({ error: 'Recording is part of the Pro plan. Ask your company admin to upgrade.' });
-  if (r.egressId) return res.json({ ok: true, already: true });
+  if (!isHost(r, String(req.body?.hostKey || ''))) return res.status(403).json({ error: `Only the host can turn on ${LABEL[kind].toLowerCase()}.` });
+  if (!allowed(r, kind)) return res.status(403).json({ error: `${LABEL[kind]} is not part of your plan. Ask your company admin to upgrade.` });
+  const h = holder(r, kind);
+  if (h.egressId) return res.json({ ok: true, already: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const file = `${room}-${stamp}.mp4`;
+  const file = kind === 'notes' ? `${room}-${stamp}-notes.mp4` : `${room}-${stamp}.mp4`;
   try {
     const info = await egress.startRoomCompositeEgress(room,
       { file: new EncodedFileOutput({ fileType: EncodedFileType.MP4, filepath: `/out/${file}` }) },
-      { layout: 'grid' });
-    Object.assign(r, { egressId: info.egressId, recStarted: Date.now(), file, room, title: clean(req.body?.title, 120) || room }); savePending(r);
+      kind === 'notes' ? { audioOnly: true } : { layout: 'grid' });
+    r.room = room; r.title = clean(req.body?.title, 120) || r.title || room;
+    Object.assign(h, { egressId: info.egressId, recStarted: Date.now(), file }); savePending(r, h);
     res.json({ ok: true });
   } catch (e) {
-    const msg = String(e?.message || e); console.error('record start', msg);
+    const msg = String(e?.message || e); console.error('record start', kind, msg);
     const busy = /no response|resources|cpu|unavailable|timeout/i.test(msg);
-    res.status(503).json({ error: busy ? 'The recorder is not available right now. Try again in a minute; if it keeps happening, ask GlobalHostia support.' : `Recording could not start: ${msg.slice(0, 160)}` });
+    res.status(503).json({ error: busy ? 'The recorder is not available right now. Try again in a minute; if it keeps happening, ask GlobalHostia support.' : `${LABEL[kind]} could not start: ${msg.slice(0, 160)}` });
   }
 });
 
-// A recording in progress keeps a copy of its details on disk, so a restart while it is finishing does not leave
+// A recorder in progress keeps a copy of its details on disk, so a restart while it is finishing does not leave
 // an .mp4 without its .json (who gets the notes). On start-up, finished leftovers get their details written.
 const PENDING = '/recordings/.meet/pending';
-async function savePending(r) {
-  if (!r.egressId || !r.file) return;
-  try { await mkdir(PENDING, { recursive: true }); await writeFile(`${PENDING}/${r.file}.json`, JSON.stringify({ room: r.room || '', title: r.title, emails: [...r.emails], file: r.file, egressId: r.egressId, recStarted: r.recStarted, hostKey: r.hostKey || '' }), 'utf8'); }
+async function savePending(r, h = r) {
+  if (!h.egressId || !h.file) return;
+  try { await mkdir(PENDING, { recursive: true }); await writeFile(`${PENDING}/${h.file}.json`, JSON.stringify({ ...jobOf(r, h).meta, egressId: h.egressId, recStarted: h.recStarted, hostKey: r.hostKey || '' }), 'utf8'); }
   catch (e) { console.error('pending', e?.message || e); }
 }
 const dropPending = (file) => unlink(`${PENDING}/${file}.json`).catch(() => {});
@@ -280,14 +294,14 @@ async function recoverPending() {
   let names; try { names = await readdir(PENDING); } catch { return; }
   for (const n of names.filter((x) => /^[\w.-]{3,160}\.mp4\.json$/.test(x))) {
     const file = n.replace(/\.json$/, '');
-    if ([...rooms.values()].some((r) => r.file === file && r.egressId)) continue;        // still recording here
+    if ([...rooms.values()].some((r) => holders(r).some((h) => h.file === file && h.egressId))) continue;   // still recording here
     // still recording after a restart: take it back into the room, so Stop works and the end is saved as usual
     let pm = null; try { pm = JSON.parse(await readFile(`${PENDING}/${n}`, 'utf8')); } catch {}
     if (pm?.egressId && ROOM.test(String(pm.room || '')) && !(await stat(`/recordings/${file}.json`).catch(() => null))) {
       const info = (await egress.listEgress({ egressId: pm.egressId }).catch(() => []))[0];
       if (info && Number(info.status) <= 2) {                                           // 0 starting, 1 active, 2 ending
-        const r = roomOf(pm.room);
-        if (!r.egressId) { Object.assign(r, { egressId: pm.egressId, file, room: pm.room, title: pm.title || pm.room, recStarted: pm.recStarted || Date.now() }); for (const e of pm.emails || []) if (EMAIL.test(e)) r.emails.add(e); if (!r.hostKey && pm.hostKey) r.hostKey = pm.hostKey; console.log('recording resumed after restart', file); }
+        const r = roomOf(pm.room); const h = holder(r, pm.notes ? 'notes' : 'video');
+        if (!h.egressId) { Object.assign(h, { egressId: pm.egressId, file, recStarted: pm.recStarted || Date.now() }); r.room = pm.room; r.title = r.title || pm.title || pm.room; for (const e of pm.emails || []) if (EMAIL.test(e)) r.emails.add(e); if (!r.hostKey && pm.hostKey) r.hostKey = pm.hostKey; console.log('recording resumed after restart', file); }
         continue;
       }
     }
@@ -295,53 +309,51 @@ async function recoverPending() {
     if (await stat(`/recordings/${file}.json`).catch(() => null)) { await dropPending(file); continue; }
     if (!v) { const p = await stat(`${PENDING}/${n}`).catch(() => null); if (p && Date.now() - p.mtimeMs > 6 * 3600_000) await dropPending(file); continue; }
     if (!v.size || Date.now() - v.mtimeMs < 120_000) continue;                          // still being written: next round
-    try { await writeFile(`/recordings/${file}.json`, await readFile(`${PENDING}/${n}`, 'utf8'), 'utf8'); await dropPending(file); console.log('recording recovered after restart', file); }
+    try { const { egressId, recStarted, hostKey, ...meta } = pm || {}; await writeFile(`/recordings/${file}.json`, JSON.stringify(meta), 'utf8'); await dropPending(file); console.log('recording recovered after restart', file); }
     catch (e) { console.error('recover', file, e?.message || e); }
   }
 }
 setTimeout(recoverPending, 5_000); setInterval(recoverPending, 5 * 60_000);
 
-async function finishRecording(r, job) {
+async function finishRecording(h, job) {
   for (let i = 0; i < 90; i++) {                                    // up to ~3 minutes for the recorder to finish writing
     await new Promise((ok) => setTimeout(ok, 2000));
     let info; try { info = (await egress.listEgress({ egressId: job.id }))[0]; } catch (e) { console.error('record status', e?.message || e); continue; }
     const st = Number(info?.status);                                 // 3 = complete, 4 = failed, 5 = aborted, 6 = limit reached
     if (st === 3 || st === 6) {
       const ok = await stat(`/recordings/${job.file}`).then((x) => x.size > 0).catch(() => false);
-      if (!ok) { r.lastRecording = { file: job.file, status: 'failed', error: 'The recording file is missing.' }; console.error('record missing file', job.file); return; }
+      if (!ok) { h.lastRecording = { file: job.file, status: 'failed', error: 'The recording file is missing.' }; console.error('record missing file', job.file); return; }
       await writeFile(`/recordings/${job.file}.json`, JSON.stringify(job.meta), 'utf8').catch((e) => console.error('sidecar', e?.message || e));
-      dropPending(job.file); r.lastRecording = { file: job.file, status: 'saved' }; return;
+      dropPending(job.file); h.lastRecording = { file: job.file, status: 'saved' }; return;
     }
-    if (st === 4 || st === 5) { dropPending(job.file); r.lastRecording = { file: job.file, status: 'failed', error: String(info?.error || 'Recording failed').slice(0, 200) }; console.error('record failed', info?.error); return; }
+    if (st === 4 || st === 5) { dropPending(job.file); h.lastRecording = { file: job.file, status: 'failed', error: String(info?.error || 'Recording failed').slice(0, 200) }; console.error('record failed', info?.error); return; }
   }
-  r.lastRecording = { file: job.file, status: 'failed', error: 'The recorder did not finish in time.' };
+  h.lastRecording = { file: job.file, status: 'failed', error: 'The recorder did not finish in time.' };
 }
-// the recorder can stop on its own (everyone left, "Source closed", time limit): still save it and send the notes
+// a recorder can stop on its own (everyone left, "Source closed", time limit): still save it and send the notes
 setInterval(async () => {
-  for (const [room, r] of rooms) {
-    if (!r.egressId) continue;
-    let info; try { info = (await egress.listEgress({ egressId: r.egressId }))[0]; } catch { continue; }
+  for (const [room, r] of rooms) for (const h of holders(r)) {
+    if (!h.egressId) continue;
+    let info; try { info = (await egress.listEgress({ egressId: h.egressId }))[0]; } catch { continue; }
     const st = Number(info?.status);
-    if (st >= 3 || (info && st === 0 && !info.startedAt && Date.now() - (r.recStarted || 0) > 600e3)) {
-      const job = { id: r.egressId, file: r.file, meta: { room, title: r.title, emails: [...r.emails], file: r.file } };
-      console.log('recording ended by itself', room, st);
-      r.lastRecording = { file: r.file, status: 'saving' }; delete r.egressId; finishRecording(r, job);
+    if (st >= 3 || (info && st === 0 && !info.startedAt && Date.now() - (h.recStarted || 0) > 600e3)) {
+      const job = jobOf(r, h, room);
+      console.log('recording ended by itself', room, h.kind || 'video', st);
+      h.lastRecording = { file: h.file, status: 'saving' }; delete h.egressId; finishRecording(h, job);
     }
   }
 }, 20e3).unref?.();
-app.get('/api/record/status/:room', (req, res) => res.json(rooms.get(String(req.params.room).toLowerCase())?.lastRecording || {}));
+app.get('/api/record/status/:room', (req, res) => { const r = rooms.get(String(req.params.room).toLowerCase()); res.json((r && (kindOf(req.query.kind) === 'notes' ? r.nrec : r)?.lastRecording) || {}); });
 
 app.post('/api/record/stop', async (req, res) => {
-  const room = String(req.body?.room || '').toLowerCase();
-  const r = rooms.get(room);
-  if (!r?.egressId) return res.json({ ok: true });
-  if (!isHost(r, String(req.body?.hostKey || ''))) return res.status(403).json({ error: 'Only the host can stop the recording.' });
-  try { await egress.stopEgress(r.egressId); } catch (e) { console.error('record stop', e?.message || e); }
-  // sidecar for the transcriber (who gets the transcript + summary), written only once the recording file is really complete
-  const job = { id: r.egressId, file: r.file, meta: { room, title: r.title, emails: [...r.emails], file: r.file } };
-  r.lastRecording = { file: r.file, status: 'saving' };
-  finishRecording(r, job);
-  delete r.egressId;
+  const room = String(req.body?.room || '').toLowerCase(); const kind = kindOf(req.body?.kind);
+  const r = rooms.get(room); const h = r && (kind === 'notes' ? r.nrec : r);
+  if (!h?.egressId) return res.json({ ok: true });
+  if (!isHost(r, String(req.body?.hostKey || ''))) return res.status(403).json({ error: `Only the host can stop ${LABEL[kind].toLowerCase()}.` });
+  try { await egress.stopEgress(h.egressId); } catch (e) { console.error('record stop', e?.message || e); }
+  // sidecar for the transcriber, written only once the file is really complete
+  const job = jobOf(r, h, room); h.lastRecording = { file: h.file, status: 'saving' };
+  finishRecording(h, job); delete h.egressId;
   res.json({ ok: true });
 });
 

@@ -171,7 +171,9 @@
     const loc = el('input'); loc.placeholder = 'Office, address or room';
     const online = el('input'); online.type = 'checkbox'; online.checked = true;
     const autoRec = el('input'); autoRec.type = 'checkbox'; autoRec.checked = false;
-    const recRow = el('label', 'check', autoRec, ico('rec'), 'Record automatically when the meeting starts (transcript and summary after)'); online.onchange = () => { recRow.hidden = !online.checked; };
+    const autoNotes = el('input'); autoNotes.type = 'checkbox'; autoNotes.checked = false;
+    const recRow = el('div', 'checks', el('label', 'check', autoRec, ico('rec'), 'Record the meeting (video, kept 30 days)'), el('label', 'check', autoNotes, ico('spark'), 'AI notes (transcript and summary emailed after)'));
+    online.onchange = () => { recRow.hidden = !online.checked; };
     const desc = el('textarea'); desc.placeholder = 'Agenda or notes';
     const alarm = el('select'); for (const [v, l] of [[10, '10 minutes before'], [5, '5 minutes before'], [30, '30 minutes before'], [60, '1 hour before'], [1440, '1 day before'], [-1, 'No reminder']]) { const o = el('option', null, l); o.value = v; alarm.append(o); }
     const cal = el('select'); for (const c of S.cals) { const o = el('option', null, c.name); o.value = c.href; cal.append(o); }
@@ -185,7 +187,7 @@
       let st = all.checked ? day.getTime() : at(sIn.value), en = all.checked ? day.getTime() + DAY : at(eIn.value); if (en <= st) en += DAY;
       let meet = '';
       if (online.checked) { const r = crypto.getRandomValues(new Uint8Array(10)), a = 'abcdefghijkmnopqrstuvwxyz23456789', c = [...r].map((x) => a[x % a.length]).join('');
-        meet = `${(S.me.links.meet || '').replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}${autoRec.checked ? '?rec=1' : ''}`; }
+        meet = `${(S.me.links.meet || '').replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}${autoRec.checked || autoNotes.checked ? '?' + [autoRec.checked ? 'rec=1' : '', autoNotes.checked ? 'notes=1' : ''].filter(Boolean).join('&') : ''}`; }
       save.disabled = true;
       try { const r = await api('/api/w/cal/events', { method: 'POST', body: { title: t.value, start: st, end: en, allDay: all.checked, attendees: who.value, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
           location: loc.value || meet, description: [desc.value, meet ? `Join online: ${meet}` : ''].filter(Boolean).join('\n\n'), alarm: Number(alarm.value), calendar: cal.value } });

@@ -228,6 +228,10 @@ def handle(sidecar):
     if not os.path.exists(video) or not stable(video):
         return
     meta = json.load(open(sidecar))
+    # a video recording made without "AI notes": keep it as a recording only (no transcript, summary or email)
+    if meta.get("notes") is False:
+        open(sidecar[:-5] + ".done", "w").write("video-only")
+        return
     log("transcribing", os.path.basename(video))
     lang, text, vtt = transcribe(video)
     base = video[:-4]

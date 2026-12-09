@@ -765,3 +765,11 @@ button.tool{cursor:pointer}button.tool:hover{background:var(--line2)}
 .tile:fullscreen video{object-fit:contain}
 .radio__t{flex:1;display:flex;flex-direction:column;gap:2px}.radio__t small{font-size:12px;color:var(--mute,#6b7280);line-height:1.35}
 .lay--strip{grid-template-columns:repeat(3,1fr);grid-template-rows:3fr 1fr}.lay--strip i:first-child{grid-column:1/-1}
+
+/* AI notes: its own control and sign, separate from recording */
+.chip--notes{display:inline-flex;align-items:center;gap:6px;background:#efeafd;color:#4527a8;font-weight:700}
+.chip--notes svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
+[data-theme=dark] .chip--notes{background:#2a2245;color:#c4b5fd}
+.ctl--notes[aria-pressed=true]{background:#5b34d0;color:#fff}
+.assist__ic--rec{background:#fde8ec!important;color:#be123c!important}
+.assist + .assist{margin-top:8px}
