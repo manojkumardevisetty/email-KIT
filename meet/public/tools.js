@@ -30,8 +30,11 @@
     const body = el('div', 'dlg__b'); c.append(h, body); d.appendChild(c); fill(body, d);
     d.onclick = (e) => { if (e.target === d) d.remove(); }; document.body.appendChild(d);
     // Esc closes it too, and focus starts inside the dialog
-    const esc = (e) => { if (e.key === 'Escape') { d.remove(); document.removeEventListener('keydown', esc); } };
-    document.addEventListener('keydown', esc); c.querySelector('button')?.focus();
+    // the listener goes away however the dialog closes (×, outside click, Esc, a new dialog)
+    const ac = new AbortController(), rm = d.remove.bind(d);
+    d.remove = () => { ac.abort(); rm(); };
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') d.remove(); }, { signal: ac.signal });
+    c.querySelector('button')?.focus();
     return d;
   }
 
