@@ -716,3 +716,4 @@ button.tool{cursor:pointer}button.tool:hover{background:var(--line2)}
 .mempty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:56px 20px;text-align:center}.mempty b{font-size:20px;font-weight:600}.mempty span{color:var(--sub);margin-bottom:12px}
 @media (max-width:640px){.home2__head h1{font-size:22px;flex-basis:100%}.week{width:100%;justify-content:space-between}.day{width:40px}.mrow{flex-wrap:wrap;gap:10px}.mrow__t{width:auto}.mrow__bar{display:none}.mrow .btn{width:100%;justify-content:center}.newwrap{flex:1}.newwrap>.btn{width:100%;justify-content:center}.newmenu{right:0;left:auto;width:min(310px,calc(100vw - 32px))}}
 .start.is-home2{width:100%;box-sizing:border-box;margin:0 auto}
+#handRow{display:grid;gap:8px;margin-bottom:8px}#handRow[hidden]{display:none}#handRow select{width:100%;border:0;background:transparent;color:inherit;font:inherit;padding:2px 0;outline:none}

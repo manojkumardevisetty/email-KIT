@@ -455,6 +455,8 @@ app.get('/api/w/meet/ticket', meetCors, async (req, res) => {
   if (!(await planOf(req)).features.includes('meet')) return res.status(403).json({ error: 'Meetings are part of the Business and Pro plans.' });
   res.set('Cache-Control', 'no-store').json({ ticket: meetTicket(room) });
 });
+// who is signed in, for the Meet website: their recording goes to their own Recordings even if they typed another email
+app.get('/api/w/meet/me', meetCors, (req, res) => res.set('Cache-Control', 'no-store').json({ name: req.s.user.name || '', email: req.s.user.email }));
 // the Meet website's home for a signed-in person: their name, the week's online meetings and their own link
 app.get('/api/w/meet/home', meetCors, async (req, res) => {
   try {

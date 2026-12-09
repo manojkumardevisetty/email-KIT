@@ -170,12 +170,14 @@
     const who = el('input'); who.placeholder = 'name@company.com, another@company.com';
     const loc = el('input'); loc.placeholder = 'Office, address or room';
     const online = el('input'); online.type = 'checkbox'; online.checked = true;
+    const autoRec = el('input'); autoRec.type = 'checkbox'; autoRec.checked = false;
+    const recRow = el('label', 'check', autoRec, ico('rec'), 'Record automatically when the meeting starts (transcript and summary after)'); online.onchange = () => { recRow.hidden = !online.checked; };
     const desc = el('textarea'); desc.placeholder = 'Agenda or notes';
     const alarm = el('select'); for (const [v, l] of [[10, '10 minutes before'], [5, '5 minutes before'], [30, '30 minutes before'], [60, '1 hour before'], [1440, '1 day before'], [-1, 'No reminder']]) { const o = el('option', null, l); o.value = v; alarm.append(o); }
     const cal = el('select'); for (const c of S.cals) { const o = el('option', null, c.name); o.value = c.href; cal.append(o); }
     const form = el('div', 'form', field('Title', t), el('div', 'row2', field('Date', dIn), el('div', 'row2', field('Starts', sIn), field('Ends', eIn))),
       el('label', 'check', all, 'All day'), field('Invite people', who, 'They get an email invitation with Accept / Decline, and it lands in their calendar.'),
-      el('label', 'check', online, ico('meet'), 'Add an online meeting link'), field('Location', loc), field('Description', desc), el('div', 'row2', field('Reminder', alarm), S.cals.length > 1 ? field('Calendar', cal) : el('span')));
+      el('label', 'check', online, ico('meet'), 'Add an online meeting link'), recRow, field('Location', loc), field('Description', desc), el('div', 'row2', field('Reminder', alarm), S.cals.length > 1 ? field('Calendar', cal) : el('span')));
     let close;
     const save = btn('btn btn--pri', 'check', 'Save', async () => {
       if (!t.value.trim()) { t.focus(); return toast('Add a title'); }
@@ -183,7 +185,7 @@
       let st = all.checked ? day.getTime() : at(sIn.value), en = all.checked ? day.getTime() + DAY : at(eIn.value); if (en <= st) en += DAY;
       let meet = '';
       if (online.checked) { const r = crypto.getRandomValues(new Uint8Array(10)), a = 'abcdefghijkmnopqrstuvwxyz23456789', c = [...r].map((x) => a[x % a.length]).join('');
-        meet = `${(S.me.links.meet || '').replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}`; }
+        meet = `${(S.me.links.meet || '').replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}${autoRec.checked ? '?rec=1' : ''}`; }
       save.disabled = true;
       try { const r = await api('/api/w/cal/events', { method: 'POST', body: { title: t.value, start: st, end: en, allDay: all.checked, attendees: who.value, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
           location: loc.value || meet, description: [desc.value, meet ? `Join online: ${meet}` : ''].filter(Boolean).join('\n\n'), alarm: Number(alarm.value), calendar: cal.value } });

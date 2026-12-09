@@ -134,7 +134,7 @@
       <p class="sub" style="margin:0">Code <b id="roomLabel"></b> · <button type="button" class="linkbtn" id="copy2">Copy invite link</button></p>
       <label class="field"><span>Your name</span><input id="name" required maxlength="60" autocomplete="name"></label>
       <label class="field"><span>Email · for the transcript and summary</span><input id="email" type="email" maxlength="254" autocomplete="email"></label>
-      <button type="button" class="assist" id="notesToggle" aria-pressed="true" hidden>
+      <button type="button" class="assist" id="notesToggle" aria-pressed="false" hidden>
         <span class="assist__ic"><svg><use href="#i-spark"/></svg></span>
         <span class="assist__t"><b>Assistant takes notes</b><small>Records the call and emails a transcript and summary. Everyone sees the recording sign.</small></span>
         <span class="switch"><i></i></span>
@@ -170,7 +170,9 @@
 <div class="sheet" id="leaveSheet" hidden>
   <div class="sheet__card" role="dialog" aria-modal="true" aria-labelledby="leaveT">
     <h2 id="leaveT">Leave the meeting?</h2>
-    <p class="sub">You are the host. You can leave and let the others carry on, or end the meeting for everyone.</p>
+    <p class="sub">You are the host. Hand the meeting to someone so it carries on, just leave, or end it for everyone.</p>
+    <div id="handRow"><label class="field"><span>New host</span><select id="handTo"></select></label>
+    <button class="btn btn--primary btn--block" id="handLeave" type="button">Make host and leave</button></div>
     <button class="btn btn--danger btn--block" id="endAll" type="button">End meeting for everyone</button>
     <button class="btn btn--soft btn--block" id="justLeave" type="button">Just leave</button>
     <button class="btn btn--ghost btn--block" id="stayIn" type="button">Cancel</button>

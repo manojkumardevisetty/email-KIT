@@ -86,6 +86,7 @@
   }
   async function setLock(on) { const r = await host('lock', { locked: on }); if (!r) return; T.locked = !!r.locked; send('tool', { k: 'lock', on: T.locked }); paintLock(); toast(T.locked ? 'Meeting locked: nobody new can join' : 'Meeting unlocked', 2500); }
   async function muteAll() { if (await host('muteAll')) { send('tool', { k: 'muted' }); toast('Everyone else is muted. They can unmute themselves.', 3000); } }
+  async function makeHostP(p) { if (!confirmBox(`Make ${p.name || 'this person'} a host? They can admit people, record and end the meeting.`)) return; if (await host('makeHost', { identity: p.identity })) toast(`${p.name || 'They'} is now a host. You can leave and the call carries on.`, 4000); }
   async function removeP(p) { if (!confirmBox(`Remove ${p.name || 'this person'} from the call?`)) return; if (await host('remove', { identity: p.identity })) toast(`${p.name || 'They'} left the call`, 2500); }
   const confirmBox = (q) => window.confirm(q);   // the browser's own confirm: clear and keyboard friendly
   function paintLock() { $('lockChip').hidden = !T.locked; paintTools(); }
@@ -207,7 +208,7 @@
     let more = g.querySelector('.tile-more'); const extra = tiles.length - shown;
     if (extra > 0 && mode !== 'spot' && mode !== 'spot-strip') { if (!more) { more = el('div', 'tile tile-more'); g.appendChild(more); } more.textContent = `+${extra} more`; } else more?.remove();
     // people list: host can remove someone
-    if (S.isHost) [...$('people').children].forEach((r, i) => { const p = all[i]; if (!p || p === S.room.localParticipant || r.querySelector('.rm')) return; const x = btn('iconbtn rm', '', () => removeP(p), 'i-x'); x.setAttribute('aria-label', `Remove ${p.name || 'guest'}`); r.appendChild(x); });
+    if (S.isHost) [...$('people').children].forEach((r, i) => { const p = all[i]; if (!p || p === S.room.localParticipant || r.querySelector('.rm')) return; const x = btn('iconbtn rm', '', () => removeP(p), 'i-x'); x.setAttribute('aria-label', `Remove ${p.name || 'guest'}`); if (!hostOf(p)) { const h = btn('iconbtn mh', '', () => makeHostP(p), 'i-shield'); h.setAttribute('aria-label', `Make ${p.name || 'guest'} a host`); h.title = 'Make host'; r.appendChild(h); } r.appendChild(x); });
     $('codeT').textContent = S.code;
   }
   window.addEventListener('resize', () => S.room && render());
@@ -308,5 +309,14 @@
   }
   home();
 
-  window.__ghTools = { onData, shareWith, afterRender, joined };
+  // the signed-in Workspace account (if any): sent when joining so the recording also lands in their own Recordings
+  let acct = null;
+  function account() {
+    if (!S.home) return Promise.resolve('');   // not a Workspace-linked Meet: nothing to look up, never delays joining
+    if (acct) return acct;
+    acct = fetch(`${S.home.replace(/\/$/, '')}/api/w/meet/me`, { credentials: 'include', signal: AbortSignal.timeout(2500) })
+      .then((r) => (r.ok ? r.json() : {})).then((j) => String(j.email || '')).catch(() => '');
+    return acct;
+  }
+  window.__ghTools = { onData, shareWith, afterRender, joined, account };
 })();

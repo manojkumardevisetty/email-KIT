@@ -2,7 +2,7 @@
 // Tokens are short-lived and scoped to one room. Recording writes <room>-<time>.mp4 plus a .json sidecar
 // (room, title, who to email the transcript to), which the transcriber picks up when the file is complete.
 import express from 'express';
-import { AccessToken, EgressClient, EncodedFileOutput, EncodedFileType, RoomServiceClient } from 'livekit-server-sdk';
+import { AccessToken, DataPacket_Kind, EgressClient, EncodedFileOutput, EncodedFileType, RoomServiceClient } from 'livekit-server-sdk';
 import { writeFile, stat, readdir, unlink, mkdir, rename } from 'node:fs/promises';
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -159,6 +159,9 @@ app.post('/api/token', async (req, res) => {
   if (email && !EMAIL.test(email)) return res.status(400).json({ error: 'That email address does not look right.' });
   const r = roomOf(room);
   if (email && r.emails.size < 200) r.emails.add(email);
+  // the signed-in Workspace account (sent by the Meet website), so the recording lands in that person's Recordings
+  const account = clean(req.body?.account, 254).toLowerCase();
+  if (account && account !== email && EMAIL.test(account) && r.emails.size < 200) r.emails.add(account);
   let hostKey = String(req.body?.hostKey || '');
   // a Workspace subscriber (signed ticket for this room) hosts; anyone else waits until a host has started it and lets them in
   if (ticketOk(req.body?.ticket, room)) { if (!r.hostKey) r.hostKey = key(); hostKey = r.hostKey; }
@@ -199,6 +202,16 @@ app.post('/api/host/:room', async (req, res) => {
   } else if (action === 'open') r.open = !!req.body?.open;
   else if (action === 'lock') {                      // locked: nobody new can join or knock; people waiting are turned away
     r.locked = !!req.body?.locked; if (r.locked) for (const w of r.waiting.values()) if (w.status === 'waiting') w.status = 'denied';
+  } else if (action === 'makeHost') {                // hand host rights to someone in the call (the host can then leave and the call goes on)
+    const who = String(req.body?.identity || '');
+    const p = (await roomSvc.listParticipants(room).catch(() => [])).find((x) => x.identity === who);
+    if (!p) return res.status(404).json({ error: 'That person is no longer in the call.' });
+    let meta = {}; try { meta = JSON.parse(p.metadata || '{}'); } catch {}
+    try {
+      await roomSvc.updateParticipant(room, who, JSON.stringify({ ...meta, host: true }));
+      // the host key only goes to that person (sent by the server, so the browser can tell it is genuine)
+      await roomSvc.sendData(room, new TextEncoder().encode(JSON.stringify({ hostKey: r.hostKey })), DataPacket_Kind.RELIABLE, { destinationIdentities: [who], topic: 'host' });
+    } catch (e) { console.error('make host', e?.message || e); return res.status(502).json({ error: 'Could not make them a host. Try again.' }); }
   } else if (action === 'muteAll' || action === 'remove') {
     const me = String(req.body?.me || ''), who = String(req.body?.identity || '');
     const list = await roomSvc.listParticipants(room).catch(() => []);

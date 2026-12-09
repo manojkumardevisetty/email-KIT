@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const ROOM_RE = /^[a-z0-9][a-z0-9-]{2,62}$/;
   const enc = new TextEncoder(), dec = new TextDecoder();
-  const S = { code: '', hostKey: '', isHost: false, room: null, recording: false, notesOn: true, stream: null, audioCtx: null,
+  const S = { code: '', hostKey: '', isHost: false, room: null, recording: false, notesOn: false, stream: null, audioCtx: null,
     meterRaf: 0, waitId: '', pollT: 0, hostT: 0, timerT: 0, started: 0, hands: new Map(), unread: 0, tab: 'chat', notesT: 0,
     dev: { audioinput: '', audiooutput: '', videoinput: '' }, micOn: true, camOn: true };
   const store = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -14,7 +14,7 @@
   function loadBrand(room) {
     return fetch(`/api/config${room ? `?room=${room}` : ''}`).then((r) => r.json()).then((c) => {
       S.retired = !!c.retired;
-      $('brand').textContent = c.brand; document.title = `Meet · ${c.brand}`; if (c.home) S.home = c.home;
+      $('brand').textContent = c.brand; document.title = `Meet · ${c.brand}`; if (c.home) { S.home = c.home; setTimeout(() => window.__ghTools?.account?.(), 0); }
       if (c.retired) {   // a replaced personal link: say so straight away instead of offering to join
         $('roomTitle').textContent = 'This meeting link is no longer in use';
         $('roomLabel').closest('.sub').textContent = 'Ask the person who invited you for their new link.';
@@ -105,7 +105,10 @@
   // ---------- pre-join ----------
   async function openLobby(code) {
     S.code = code; S.hostKey = store.get(`gh-host-${code}`); S.isHost = !!S.hostKey;
-    history.replaceState(null, '', `/${code}`);
+    // recording is off unless the host turns it on; a scheduled meeting link with ?rec=1 starts with it on
+    const wantRec = new URLSearchParams(location.search).get('rec') === '1';
+    S.notesOn = wantRec;   // only a host can start it (checked again after joining; Workspace members become host then) $('notesToggle').setAttribute('aria-pressed', String(S.notesOn));
+    history.replaceState(null, '', `/${code}${wantRec ? '?rec=1' : ''}`);
     $('roomLabel').textContent = code; $('roomTitle').textContent = S.isHost ? 'Your meeting' : 'Join the meeting';
     $('notesToggle').hidden = !S.isHost; $('joinBtn').textContent = S.isHost ? 'Start meeting' : 'Join now';
     $('previewAv').textContent = initials($('name').value);
@@ -261,7 +264,8 @@
     try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch {}
     $('joinBtn').disabled = true;
     const ticket = S.hostKey ? '' : await ticketFor(S.code);
-    const t = await post('/api/token', { room: S.code, name, email, hostKey: S.hostKey, ticket });
+    const account = await (window.__ghTools?.account?.() || Promise.resolve('')).catch(() => '');
+    const t = await post('/api/token', { room: S.code, name, email, account, hostKey: S.hostKey, ticket });
     $('joinBtn').disabled = false;
     if (!t.ok) { $('joinErr').textContent = t.error || 'Could not join. Try again.'; return; }
     if (t.hostKey) { S.hostKey = t.hostKey; S.isHost = true; store.set(`gh-host-${S.code}`, t.hostKey); }
@@ -591,7 +595,15 @@
     else if (topic === 'hand' && p) { S.hands.set(p.identity, !!m.up); render(); if (m.up) { toast(`${name} raised a hand`); chime('hand'); notify(`${name} raised a hand`, `Meeting ${S.code}`, 'gh-hand'); } }
     else if (topic === 'react' && typeof m.e === 'string') floatReaction(m.e, name);
     else if (topic === 'notes' && typeof m.text === 'string' && document.activeElement !== $('notes')) $('notes').value = m.text.slice(0, 8000);
+    else if (topic === 'host' && !p && typeof m.hostKey === 'string') becomeHost(m.hostKey);   // sent by the meet server only
     else window.__ghTools?.onData(topic, m, p);   // timer, polls, Q&A, host controls (tools.js)
+  }
+  // another host handed the meeting over: this person now has the host controls
+  function becomeHost(k) {
+    if (S.isHost || !/^[\w-]{8,}$/.test(k)) return;
+    S.hostKey = k; S.isHost = true; store.set(`gh-host-${S.code}`, k);
+    $('rec').hidden = false; $('openRow').hidden = false; hostPoll(); render(); window.__ghTools?.joined();
+    toast('You are now a host: you can admit people, record and end the meeting.', 6000); chime('host');
   }
   function shareStateWith(p) {
     if (S.hands.get(S.room.localParticipant.identity)) send('hand', { up: true }, [p.identity]);
@@ -643,11 +655,14 @@
     try { await S.room.localParticipant.setScreenShareEnabled(on, { audio: true, contentHint: 'detail', resolution: { width: 1920, height: 1080, frameRate: 15 } }); setPressed('share', on); render(); } catch { toast('Screen sharing was not started'); }
   };
   async function toggleRecording() {
-    $('rec').disabled = true;
-    const r = await post(S.recording ? '/api/record/stop' : '/api/record/start', { room: S.code, hostKey: S.hostKey, title: `Meeting ${S.code}` });
-    $('rec').disabled = false;
-    if (!r.ok) return toast(r.error || 'Recording failed');
+    if ($('rec').disabled) return;
     const stopping = S.recording;
+    // answer the click at once: show the new state while the recorder starts or stops (a few seconds), undo if it fails
+    $('rec').disabled = true; setRecording(!stopping);
+    toast(stopping ? 'Stopping the recording…' : 'Starting the recording…', 2500);
+    const r = await post(stopping ? '/api/record/stop' : '/api/record/start', { room: S.code, hostKey: S.hostKey, title: `Meeting ${S.code}` });
+    $('rec').disabled = false;
+    if (!r.ok) { setRecording(stopping); return toast(r.error || 'Recording failed'); }
     toast(stopping ? 'Saving the recording…' : 'Recording started. Everyone sees the recording sign.');
     if (stopping) (async () => { for (let i = 0; i < 70; i++) { await new Promise((ok) => setTimeout(ok, 3000));
       const st = await fetch(`/api/record/status/${encodeURIComponent(S.code)}`).then((x) => x.json()).catch(() => ({}));
@@ -672,7 +687,22 @@
     if (S.isHost && S.recording) post('/api/record/stop', { room: S.code, hostKey: S.hostKey });
     S.room ? S.room.disconnect() : location.assign(`/${S.code}`);
   };
-  $('leave').onclick = () => { if (S.isHost && S.room && S.room.remoteParticipants.size) $('leaveSheet').hidden = false; else leaveNow(); };
+  $('leave').onclick = () => {
+    if (!(S.isHost && S.room && S.room.remoteParticipants.size)) return leaveNow();
+    // offer a hand-over when nobody else in the call is a host yet
+    const others = [...S.room.remoteParticipants.values()], hostThere = others.some(hostOf);
+    $('handTo').replaceChildren(...others.filter((p) => !hostOf(p)).map((p) => { const o = document.createElement('option'); o.value = p.identity; o.textContent = p.name || 'Guest'; return o; }));
+    $('handRow').hidden = hostThere || !$('handTo').options.length;
+    $('leaveSheet').hidden = false;
+  };
+  $('handLeave').onclick = async () => {
+    const who = $('handTo').value; if (!who) return;
+    $('handLeave').disabled = true;
+    const r = await post(`/api/host/${S.code}`, { hostKey: S.hostKey, action: 'makeHost', identity: who });
+    $('handLeave').disabled = false;
+    if (!r.ok) return toast(r.error || 'Could not hand over. Try again.');
+    $('leaveSheet').hidden = true; leaveNow();
+  };
   $('justLeave').onclick = () => { $('leaveSheet').hidden = true; leaveNow(); };
   $('stayIn').onclick = () => { $('leaveSheet').hidden = true; };
   $('leaveSheet').onclick = (e) => { if (e.target === $('leaveSheet')) $('leaveSheet').hidden = true; };
