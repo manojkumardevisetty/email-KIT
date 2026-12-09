@@ -107,7 +107,8 @@
     S.code = code; S.hostKey = store.get(`gh-host-${code}`); S.isHost = !!S.hostKey;
     // recording is off unless the host turns it on; a scheduled meeting link with ?rec=1 starts with it on
     const wantRec = new URLSearchParams(location.search).get('rec') === '1';
-    S.notesOn = wantRec;   // only a host can start it (checked again after joining; Workspace members become host then) $('notesToggle').setAttribute('aria-pressed', String(S.notesOn));
+    S.notesOn = wantRec;   // only a host can start it (checked again after joining; Workspace members become host then)
+    $('notesToggle').setAttribute('aria-pressed', String(S.notesOn));
     history.replaceState(null, '', `/${code}${wantRec ? '?rec=1' : ''}`);
     $('roomLabel').textContent = code; $('roomTitle').textContent = S.isHost ? 'Your meeting' : 'Join the meeting';
     $('notesToggle').hidden = !S.isHost; $('joinBtn').textContent = S.isHost ? 'Start meeting' : 'Join now';
