@@ -78,9 +78,12 @@ export async function messages(t, box, { cursor, q, limit = 40 } = {}) {
 /** "All mail": the Inbox and the sorter's tab folders as one list, newest first (each email says which tab it is in). */
 const TAB_FOLDERS = ['transactions', 'updates', 'promotions', 'social'];
 export async function allMessages(t, { cursor } = {}) {
-  const b = await boxes(t); if (!b.connected) throw bad('Add your mailbox in Mail first');
+  let b = await boxes(t); if (!b.connected) throw bad('Add your mailbox in Mail first');
+  const tabBox = (k) => b.boxes.find((x) => !x.role && !x.depth && x.path.toLowerCase() === k);
+  // the sorter makes a tab folder on first use; Mail's folder list only refreshes every 10 min, so look again (at most once a minute)
+  if (TAB_FOLDERS.some((k) => !tabBox(k)) && Date.now() - (folderSyncAt.get(tokenEmail(t)) || 0) > 60_000) b = await boxes(t, { force: true });
   const inbox = b.boxes.find((x) => x.role === 'inbox');
-  const parts = [[inbox, 'primary'], ...TAB_FOLDERS.map((k) => [b.boxes.find((x) => !x.role && !x.depth && x.path.toLowerCase() === k), k])].filter((x) => x[0]);
+  const parts = [[inbox, 'primary'], ...TAB_FOLDERS.map((k) => [tabBox(k), k])].filter((x) => x[0]);
   const got = await Promise.all(parts.map(([bx, tab]) => messages(t, bx.id, { cursor, limit: 40 })
     .then((r) => r.messages.map((m) => ({ ...m, tab, box: bx.id }))).catch(() => [])));
   const all = got.flat().sort((x, y) => y.date - x.date).slice(0, 40);
