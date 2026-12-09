@@ -778,6 +778,6 @@
   // what tools.js (timer, polls, Q&A, layouts, host controls, signed-in home) uses
   window.__ghMeet = { S, $, el, svgUse, send, toast, chime, post, store, render, hostAction, copyLink, inviteText, setPressed, openTab, initials, colorFor, hostOf, show, openLobby, ticketFor, closeMore, pip, LK };
   const initial = location.pathname.slice(1).toLowerCase();
-  { const h = /[#&]host=([\w-]{10,80})/.exec(location.hash); if (h && ROOM_RE.test(initial)) { store.set(`gh-host-${initial}`, h[1]); history.replaceState(null, '', `/${initial}`); } }
+  { const h = /[#&]host=([\w-]{10,80})/.exec(location.hash); if (h && ROOM_RE.test(initial)) { store.set(`gh-host-${initial}`, h[1]); history.replaceState(null, '', `/${initial}${location.search}`); } }
   if (ROOM_RE.test(initial)) openLobby(initial); else show('start');
 })();
