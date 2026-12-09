@@ -456,7 +456,10 @@ app.get('/api/w/meet/ticket', meetCors, async (req, res) => {
   res.set('Cache-Control', 'no-store').json({ ticket: meetTicket(room) });
 });
 // who is signed in, for the Meet website: their recording goes to their own Recordings even if they typed another email
-app.get('/api/w/meet/me', meetCors, (req, res) => res.set('Cache-Control', 'no-store').json({ name: req.s.user.name || '', email: req.s.user.email }));
+// `acct` is signed with MEET_SECRET, so the meet server only adds an account address this portal vouched for
+const acctTicket = (email) => { const body = Buffer.from(JSON.stringify({ a: String(email).toLowerCase(), x: Date.now() + 6 * 3600_000 })).toString('base64url');
+  return `${body}.${createHmac('sha256', MEET_SECRET).update(body).digest('base64url')}`; };
+app.get('/api/w/meet/me', meetCors, (req, res) => res.set('Cache-Control', 'no-store').json({ name: req.s.user.name || '', email: req.s.user.email, acct: MEET_SECRET ? acctTicket(req.s.user.email) : '' }));
 // the Meet website's home for a signed-in person: their name, the week's online meetings and their own link
 app.get('/api/w/meet/home', meetCors, async (req, res) => {
   try {

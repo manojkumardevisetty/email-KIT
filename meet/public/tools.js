@@ -315,7 +315,7 @@
     if (!S.home) return Promise.resolve('');   // not a Workspace-linked Meet: nothing to look up, never delays joining
     if (acct) return acct;
     acct = fetch(`${S.home.replace(/\/$/, '')}/api/w/meet/me`, { credentials: 'include', signal: AbortSignal.timeout(2500) })
-      .then((r) => (r.ok ? r.json() : {})).then((j) => String(j.email || '')).catch(() => '');
+      .then((r) => (r.ok ? r.json() : {})).then((j) => String(j.acct || '')).catch(() => '');   // signed by the portal
     return acct;
   }
   window.__ghTools = { onData, shareWith, afterRender, joined, account };

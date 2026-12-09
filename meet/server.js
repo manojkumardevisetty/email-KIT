@@ -3,7 +3,7 @@
 // (room, title, who to email the transcript to), which the transcriber picks up when the file is complete.
 import express from 'express';
 import { AccessToken, DataPacket_Kind, EgressClient, EncodedFileOutput, EncodedFileType, RoomServiceClient } from 'livekit-server-sdk';
-import { writeFile, stat, readdir, unlink, mkdir, rename } from 'node:fs/promises';
+import { writeFile, readFile, stat, readdir, unlink, mkdir, rename } from 'node:fs/promises';
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -25,6 +25,13 @@ async function brandFor(q) {                       // company look from the Home
 // can start one. The Home app (portal) proves that with a short-lived ticket signed with MEET_SECRET (same value on both);
 // guests can still join with a link, but they wait until a subscriber has started the meeting and lets them in.
 const MEET_SECRET = process.env.MEET_SECRET || '';
+function acctOk(t) {                                // "<base64url json {a,x}>.<hmac>" from the portal's /api/w/meet/me
+  if (!MEET_SECRET || typeof t !== 'string' || t.length > 800) return '';
+  const [body, sig] = t.split('.'); if (!body || !sig) return '';
+  const want = createHmac('sha256', MEET_SECRET).update(body).digest('base64url');
+  const a = Buffer.from(sig), b = Buffer.from(want); if (a.length !== b.length || !timingSafeEqual(a, b)) return '';
+  try { const j = JSON.parse(Buffer.from(body, 'base64url').toString()); return j && EMAIL.test(String(j.a)) && Number(j.x) > Date.now() ? String(j.a).toLowerCase() : ''; } catch { return ''; }
+}
 function ticketOk(t, room) {                       // "<base64url json {r,x}>.<hmac>"
   if (!MEET_SECRET || typeof t !== 'string' || t.length > 600) return null;
   const [body, sig] = t.split('.'); if (!body || !sig) return null;
@@ -160,8 +167,9 @@ app.post('/api/token', async (req, res) => {
   const r = roomOf(room);
   if (email && r.emails.size < 200) r.emails.add(email);
   // the signed-in Workspace account (sent by the Meet website), so the recording lands in that person's Recordings
-  const account = clean(req.body?.account, 254).toLowerCase();
-  if (account && account !== email && EMAIL.test(account) && r.emails.size < 200) r.emails.add(account);
+  // (a ticket the portal signed for that address; a plain address typed by the browser is not accepted here)
+  const acct = acctOk(req.body?.account);
+  if (acct && acct !== email && r.emails.size < 200) { r.emails.add(acct); if (r.egressId) savePending(r); }
   let hostKey = String(req.body?.hostKey || '');
   // a Workspace subscriber (signed ticket for this room) hosts; anyone else waits until a host has started it and lets them in
   if (ticketOk(req.body?.ticket, room)) { if (!r.hostKey) r.hostKey = key(); hostKey = r.hostKey; }
@@ -250,7 +258,7 @@ app.post('/api/record/start', async (req, res) => {
     const info = await egress.startRoomCompositeEgress(room,
       { file: new EncodedFileOutput({ fileType: EncodedFileType.MP4, filepath: `/out/${file}` }) },
       { layout: 'grid' });
-    Object.assign(r, { egressId: info.egressId, recStarted: Date.now(), file, title: clean(req.body?.title, 120) || room });
+    Object.assign(r, { egressId: info.egressId, recStarted: Date.now(), file, room, title: clean(req.body?.title, 120) || room }); savePending(r);
     res.json({ ok: true });
   } catch (e) {
     const msg = String(e?.message || e); console.error('record start', msg);
@@ -258,6 +266,30 @@ app.post('/api/record/start', async (req, res) => {
     res.status(503).json({ error: busy ? 'The recorder is not available right now. Try again in a minute; if it keeps happening, ask GlobalHostia support.' : `Recording could not start: ${msg.slice(0, 160)}` });
   }
 });
+
+// A recording in progress keeps a copy of its details on disk, so a restart while it is finishing does not leave
+// an .mp4 without its .json (who gets the notes). On start-up, finished leftovers get their details written.
+const PENDING = '/recordings/.meet/pending';
+async function savePending(r) {
+  if (!r.egressId || !r.file) return;
+  try { await mkdir(PENDING, { recursive: true }); await writeFile(`${PENDING}/${r.file}.json`, JSON.stringify({ room: r.room || '', title: r.title, emails: [...r.emails], file: r.file }), 'utf8'); }
+  catch (e) { console.error('pending', e?.message || e); }
+}
+const dropPending = (file) => unlink(`${PENDING}/${file}.json`).catch(() => {});
+async function recoverPending() {
+  let names; try { names = await readdir(PENDING); } catch { return; }
+  for (const n of names.filter((x) => /^[\w.-]{3,160}\.mp4\.json$/.test(x))) {
+    const file = n.replace(/\.json$/, '');
+    if ([...rooms.values()].some((r) => r.file === file && r.egressId)) continue;        // still recording here
+    const v = await stat(`/recordings/${file}`).catch(() => null);
+    if (await stat(`/recordings/${file}.json`).catch(() => null)) { await dropPending(file); continue; }
+    if (!v) { const p = await stat(`${PENDING}/${n}`).catch(() => null); if (p && Date.now() - p.mtimeMs > 6 * 3600_000) await dropPending(file); continue; }
+    if (!v.size || Date.now() - v.mtimeMs < 120_000) continue;                          // still being written: next round
+    try { await writeFile(`/recordings/${file}.json`, await readFile(`${PENDING}/${n}`, 'utf8'), 'utf8'); await dropPending(file); console.log('recording recovered after restart', file); }
+    catch (e) { console.error('recover', file, e?.message || e); }
+  }
+}
+setTimeout(recoverPending, 30_000); setInterval(recoverPending, 5 * 60_000);
 
 async function finishRecording(r, job) {
   for (let i = 0; i < 90; i++) {                                    // up to ~3 minutes for the recorder to finish writing
@@ -268,9 +300,9 @@ async function finishRecording(r, job) {
       const ok = await stat(`/recordings/${job.file}`).then((x) => x.size > 0).catch(() => false);
       if (!ok) { r.lastRecording = { file: job.file, status: 'failed', error: 'The recording file is missing.' }; console.error('record missing file', job.file); return; }
       await writeFile(`/recordings/${job.file}.json`, JSON.stringify(job.meta), 'utf8').catch((e) => console.error('sidecar', e?.message || e));
-      r.lastRecording = { file: job.file, status: 'saved' }; return;
+      dropPending(job.file); r.lastRecording = { file: job.file, status: 'saved' }; return;
     }
-    if (st === 4 || st === 5) { r.lastRecording = { file: job.file, status: 'failed', error: String(info?.error || 'Recording failed').slice(0, 200) }; console.error('record failed', info?.error); return; }
+    if (st === 4 || st === 5) { dropPending(job.file); r.lastRecording = { file: job.file, status: 'failed', error: String(info?.error || 'Recording failed').slice(0, 200) }; console.error('record failed', info?.error); return; }
   }
   r.lastRecording = { file: job.file, status: 'failed', error: 'The recorder did not finish in time.' };
 }
