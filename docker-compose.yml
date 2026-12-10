@@ -51,6 +51,7 @@ services:
       - "25:25"      # SMTP (server to server)
       - "465:465"    # SMTP submission over TLS
       - "587:587"    # SMTP submission (STARTTLS)
+      - "2525:587"   # same, for senders whose host blocks outgoing 465/587 (e.g. WHMCS on shared hosting with CSF SMTP_BLOCK)
       - "993:993"    # IMAP over TLS
       - "4190:4190"  # ManageSieve (filters / vacation replies)
     volumes:                          # Stalwart 1.x: settings in /etc/stalwart, data in /var/lib/stalwart (0.x used /opt/stalwart)

@@ -7,6 +7,7 @@ ufw default allow outgoing
 ufw allow "${SSH_PORT}/tcp"
 ufw allow 80/tcp; ufw allow 443/tcp; ufw allow 443/udp          # web (HTTP/3)
 ufw allow 25/tcp; ufw allow 465/tcp; ufw allow 587/tcp           # mail in + client sending
+ufw allow 2525/tcp                                               # submission alt port (hosts that block 465/587 outbound)
 ufw allow 993/tcp; ufw allow 4190/tcp                            # IMAP, mail filters
 ufw allow 7881/tcp; ufw allow 3478/udp                           # meetings: TCP fallback + TURN
 ufw allow 50000:50200/udp                                        # meetings: media
