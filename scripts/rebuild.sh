@@ -33,13 +33,15 @@ apt-get update -qq && apt-get -y -qq upgrade
 apt-get -y -qq install unattended-upgrades fail2ban jq gettext-base restic curl ufw openssl >/dev/null
 dpkg-reconfigure -f noninteractive unattended-upgrades >/dev/null 2>&1 || true
 systemctl enable --now fail2ban >/dev/null 2>&1 || true
-if [ -s /root/.ssh/authorized_keys ]; then          # only when a key is in place, so nobody gets locked out
+KEYS="$(cat /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys 2>/dev/null | grep -c '^ssh-\|^ecdsa-' || true)"
+if [ "${KEYS:-0}" -gt 0 ]; then                      # only when a key is in place, so nobody gets locked out
+  RL=$([ -s /root/.ssh/authorized_keys ] && echo prohibit-password || echo no)
   install -m 644 /dev/null /etc/ssh/sshd_config.d/10-gh-hardening.conf
-  printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password\nMaxAuthTries 3\nX11Forwarding no\n' \
+  printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin %s\nMaxAuthTries 3\nX11Forwarding no\n' "$RL" \
     > /etc/ssh/sshd_config.d/10-gh-hardening.conf
   sshd -t && (systemctl reload ssh 2>/dev/null || systemctl reload sshd) && say "   SSH: passwords off, keys only"
 else
-  say "   SSH: NOT changed - add your SSH public key to /root/.ssh/authorized_keys, then run this script again"
+  say "   SSH: NOT changed - add your SSH public key to ~/.ssh/authorized_keys, then run this script again"
 fi
 SSH_PORT="$(grep -m1 '^SSH_PORT=' "$IN" | cut -d= -f2 || true)"; SSH_PORT="${SSH_PORT:-$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}')}"
 command -v docker >/dev/null || bash scripts/install-docker.sh
