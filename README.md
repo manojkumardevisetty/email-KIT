@@ -72,6 +72,15 @@ bash scripts/firewall.sh
 bash scripts/setup.sh                    # starts everything, sets up sign-in and branding
 ```
 
+### Rebuild after a security incident
+
+On a freshly reinstalled server, with every password and key new (nothing copied from the old server):
+`install -m 600 /dev/null /root/rebuild.env` → fill in the settings listed at the top of `scripts/rebuild.sh` → `bash scripts/rebuild.sh`.
+It hardens the host (updates, fail2ban, SSH keys only, firewall), writes a new `.env`, installs everything, sets up the mail
+server (certificate, domain, new DKIM keys, system mailboxes), sign-in security and nightly backups to a NEW repository, and
+writes `/root/REBUILD-REPORT.txt` with the DNS records to publish. Rotate the outside keys too (object storage, AI, the
+website's `WORKSPACE_LINK_SECRET`) and never reuse the old `.env`, volumes or DKIM keys.
+
 ### After setup.sh
 
 5. **Mail certificate.** *(Server that already runs nginx + certbot instead of Caddy: mount `/etc/letsencrypt` read-only into `stalwart` in `docker-compose.override.yml`, use `/etc/letsencrypt/live/<cert-name>/fullchain.pem` and `privkey.pem` below, and add a certbot deploy hook `cd /opt/gh-workspace && docker compose restart stalwart` so renewed certificates are picked up. Keep `docker-compose.override.yml` in `COMPOSE_FILE` when you also use the low-memory file. Proxy the mail host as in `nginx/mail-host.conf.example` (X-Forwarded-For, bot probes answered with 404), and run `bash scripts/stalwart-trust.sh` after `STALWART_ADMIN_PASSWORD` is set — otherwise one bot scan bans the Docker gateway and takes the mail admin down.)*
