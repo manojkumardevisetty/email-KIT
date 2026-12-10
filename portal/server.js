@@ -27,6 +27,7 @@ import { readFile, writeFile, rename } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 
 const env = process.env;
+const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
 const BASE = env.BASE_DOMAIN;
 const APP_URL = env.PORTAL_URL || `https://app.${BASE}`;
 const ISSUER = env.OIDC_ISSUER || `https://id.${BASE}/realms/workspace`;
@@ -325,6 +326,9 @@ app.get('/brand/for', async (req, res) => {             // ?domain=acme.ae or ?h
   const b = req.query.domain ? await Brands.byDomain(req.query.domain) : await Brands.byHost(req.query.host || req.hostname);
   // public: name, logo, colour and description only (the plan stays private)
   const { tier, ...pub } = Brands.publicView(b, APP_URL) || {};
+  // the meetings app (shared MEET_SECRET) also gets the plan's features, to allow or refuse recording and AI notes
+  const meet = env.MEET_SECRET && req.get('x-meet-secret') && safeEq(req.get('x-meet-secret'), env.MEET_SECRET);
+  if (meet && b) return res.set('Cache-Control', 'no-store').json({ ...pub, tier, features: Brands.tierOf(b).features });
   res.set('Cache-Control', 'public, max-age=300').json(pub);
 });
 
@@ -495,7 +499,8 @@ app.get('/meet/new', async (req, res) => {           // "New meeting" on meet.BA
   try { const m = await newMeeting(req); res.redirect(`${m.url}#host=${encodeURIComponent(m.hostKey)}`); }
   catch (e) { res.status(e.status || 502).type('text/plain').send(e.message); }
 });
-app.use('/api/w/files', needs('files')); app.use(['/api/w/chat', '/api/w/chat-new'], needs('chat')); app.use('/api/w/rec', needs('recordings', 'Recordings are part of the Pro plan.'));
+app.use('/api/w/files', needs('files')); app.use(['/api/w/chat', '/api/w/chat-new'], needs('chat')); app.use('/api/w/rec', async (req, res, next) => { const f = (await planOf(req)).features; if (f.includes('recordings') || f.includes('notes')) return next(); res.status(403).json({ error: 'AI meeting notes are part of the Business and Pro plans; call recording is part of Pro.' }); });
+app.use('/api/w/rec-unused', needs('recordings', 'Recordings are part of the Pro plan.'));
 const uid = (req) => req.s.user.id;
 // mail
 app.get('/api/w/mail/boxes', W_((t) => W.boxes(t)));
@@ -711,7 +716,9 @@ app.post('/api/w/import/calendar', fileText, W_((t, r) => W.importCalendar(t, { 
 app.post('/api/w/import/contacts', fileText, W_((t, r) => W.importContacts(t, uid(r), r.body)));
 app.post('/api/w/people/delete', jsonBody, W_((t, r) => W.deleteContact(t, uid(r), r.body?.href)));
 // recordings
-app.get('/api/w/rec', W_((_t, r) => W.recordings(r.s.user.email)));
+const videoOk = async (r) => (await planOf(r)).features.includes('recordings');
+// without call recording (Business) the list holds AI notes only: video-only recordings are left out
+app.get('/api/w/rec', W_(async (_t, r) => { const list = await W.recordings(r.s.user.email); return (await videoOk(r)) ? list : list.filter((x) => x.kind !== 'video'); }));
 app.get('/api/w/rec/:file', W_((_t, r) => W.recording(r.s.user.email, r.params.file)));
 app.post('/api/w/rec/:file/ask', jsonBody, W_(async (_t, r) => { const x = await W.recording(r.s.user.email, r.params.file);
   return { answer: await AI.askMeeting({ title: x.title, transcript: x.transcript, question: String(r.body?.q || '').slice(0, 500) }) }; }));
@@ -731,6 +738,7 @@ app.post('/api/w/rec/:file/save', jsonBody, needs('files', 'Files are part of th
   await W.upload(t, uid(r), path, buf, buf.length);
   return { ok: true, path };
 }));
+app.get('/api/w/rec/:file/video', async (req, res, next) => (await videoOk(req)) ? next() : res.status(403).json({ error: 'Call recording is part of the Pro plan.' }));
 app.get('/api/w/rec/:file/video', async (req, res) => {
   try {
     await W.recording(req.s.user.email, req.params.file);

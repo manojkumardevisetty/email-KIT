@@ -64,6 +64,7 @@ async function tokenFor(email, oidc) {
 // ---------- tools ----------
 const S = (v, n = 500) => String(v ?? '').slice(0, n);
 const N = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+const needNotes = (plan) => { if (!plan.features.includes('notes') && !plan.features.includes('recordings')) throw new Http(403, `Meeting notes are not part of this company's ${plan.name} plan.`, 'plan'); };
 const need = (plan, f, what) => { if (!plan.features.includes(f)) throw new Http(403, `${what} is not part of this company's ${plan.name} plan.`, 'plan'); };
 const ts = (t) => (t ? new Date(t).toISOString() : null);
 // the person's time zone (their own, else the company's): a time the AI gives without an offset is read in it
@@ -141,9 +142,9 @@ const TOOLS = {
   async chat_list({ t, plan }) { need(plan, 'chat', 'Chat'); const r = await W.rooms(t); return { conversations: r.map((x) => ({ id: x.token, name: x.name, type: x.type, unread: x.unread, last: x.last ? { who: x.last.who, text: x.last.text, at: ts(x.last.at) } : null })) }; },
   async chat_read({ t, plan }, a) { need(plan, 'chat', 'Chat'); const r = await W.chat(t, S(a.conversation_id, 40)); return { messages: r.slice(-Math.min(100, N(a.limit, 40))).map((m) => ({ who: m.who, text: m.text, at: ts(m.at), system: m.system })) }; },
   async chat_post({ t, plan }, a) { need(plan, 'chat', 'Chat'); await W.post(t, S(a.conversation_id, 40), S(a.text, 32000)); return { posted: true }; },
-  async recordings({ user, plan }) { need(plan, 'recordings', 'Meeting recordings'); const r = await W.recordings(user.email); return { recordings: r.map((x) => ({ id: x.file, title: x.title, at: ts(x.at), people: x.people, transcript_ready: x.ready })) }; },
+  async recordings({ user, plan }) { needNotes(plan); const r = (await W.recordings(user.email)).filter((x) => plan.features.includes('recordings') || x.kind !== 'video'); return { recordings: r.map((x) => ({ id: x.file, title: x.title, at: ts(x.at), people: x.people, transcript_ready: x.ready })) }; },
   async recording({ user, plan }, a) {
-    need(plan, 'recordings', 'Meeting recordings');
+    needNotes(plan);
     const r = await W.recording(user.email, S(a.id, 200));
     const answer = a.question ? await AI.askMeeting({ title: r.title, transcript: r.transcript, question: S(a.question, 500) }) : undefined;
     return { id: r.file, title: r.title, summary: r.summary || null, transcript: r.transcript.slice(0, 60000), answer };

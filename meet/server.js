@@ -14,7 +14,7 @@ const PORTAL = (process.env.PORTAL_INTERNAL || 'http://portal:3000').replace(/\/
 const PUBLIC_APP = process.env.PORTAL_PUBLIC || '';
 async function brandFor(q) {                       // company look from the Home app (name, colour, logo)
   try {
-    const r = await fetch(`${PORTAL}/brand/for?${new URLSearchParams(q)}`, { signal: AbortSignal.timeout(2500) });
+    const r = await fetch(`${PORTAL}/brand/for?${new URLSearchParams(q)}`, { headers: MEET_SECRET ? { 'x-meet-secret': MEET_SECRET } : {}, signal: AbortSignal.timeout(2500) });
     const b = await r.json();
     if (!b?.name) return null;
     if (b.logo && PUBLIC_APP) b.logo = PUBLIC_APP + b.logo.replace(/^https?:\/\/[^/]+/, '');
@@ -252,8 +252,9 @@ const holder = (r, kind) => (kind === 'notes' ? (r.nrec ||= { kind: 'notes' }) :
 const holders = (r) => [r, r.nrec].filter(Boolean);
 const jobOf = (r, h, room) => ({ id: h.egressId, file: h.file, meta: { room: room || r.room, title: r.title, emails: [...r.emails], file: h.file, notes: h.kind === 'notes', kind: h.kind === 'notes' ? 'notes' : 'video' } });
 const LABEL = { video: 'Recording', notes: 'AI notes' };
-// later, plans can turn each on or off per company: brand.features ['recordings', 'notes']; today both are Pro
-const allowed = (r, kind) => { const b = r.brand; if (!b) return true; if (Array.isArray(b.features)) return b.features.includes(kind === 'notes' ? 'notes' : 'recordings'); return !b.tier || b.tier === 'pro'; };
+// per plan (portal/brands.js): 'notes' = AI meeting notes (Business, Pro), 'recordings' = call video (Pro). Unknown plan = refuse.
+// hosts are signed-in subscribers; a host with no company (staff) keeps everything, a company without its plan's features is refused
+const allowed = (r, kind) => { const b = r.brand; if (!b) return true; return Array.isArray(b.features) && b.features.includes(kind === 'notes' ? 'notes' : 'recordings'); };
 
 app.post('/api/record/start', async (req, res) => {
   if (limited(req.ip, 10)) return res.status(429).json({ error: 'Too many requests.' });

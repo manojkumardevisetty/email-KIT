@@ -25,8 +25,8 @@ async function load() {
 // Plans GlobalHostia sells per mailbox: what each company gets
 export const TIERS = {
   mail: { name: 'Mail', perUserGb: 10, apps: ['home', 'mail', 'cal', 'people', 'settings'], features: [] },
-  business: { name: 'Business', perUserGb: 30, apps: ['home', 'mail', 'chat', 'meet', 'cal', 'files', 'people', 'settings'], features: ['meet', 'files', 'chat'] },
-  pro: { name: 'Pro', perUserGb: 100, apps: ['home', 'mail', 'chat', 'meet', 'cal', 'files', 'rec', 'people', 'settings'], features: ['meet', 'files', 'chat', 'recordings', 'assistant', 'brand', 'host'] }
+  business: { name: 'Business', perUserGb: 30, apps: ['home', 'mail', 'chat', 'meet', 'cal', 'files', 'rec', 'people', 'settings'], features: ['meet', 'files', 'chat', 'notes', 'assistant'] },
+  pro: { name: 'Pro', perUserGb: 100, apps: ['home', 'mail', 'chat', 'meet', 'cal', 'files', 'rec', 'people', 'settings'], features: ['meet', 'files', 'chat', 'notes', 'recordings', 'assistant', 'brand', 'host'] }   // recordings = call video (Pro only); notes = AI meeting notes
 };
 export const tierOf = (b) => { const k = b ? (TIERS[b.plan?.tier] ? b.plan.tier : 'pro') : 'pro'; return { tier: k, ...TIERS[k] }; };   // older companies and staff: everything
 export const can = (b, feature) => tierOf(b).features.includes(feature);
