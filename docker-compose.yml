@@ -53,9 +53,10 @@ services:
       - "587:587"    # SMTP submission (STARTTLS)
       - "993:993"    # IMAP over TLS
       - "4190:4190"  # ManageSieve (filters / vacation replies)
-    volumes:
-      - stalwart_data:/opt/stalwart
-      - caddy_data:/caddy:ro            # reuse Caddy's Let's Encrypt certificate for MAIL_HOST
+    volumes:                          # Stalwart 1.x: settings in /etc/stalwart, data in /var/lib/stalwart (0.x used /opt/stalwart)
+      - stalwart_etc:/etc/stalwart
+      - stalwart_data:/var/lib/stalwart
+      - /etc/gh-stalwart-tls:/etc/stalwart-tls:ro   # Caddy's certificate for MAIL_HOST, copied so uid 2000 can read it (scripts/stalwart-tls-sync.sh)
     mem_limit: 1g
 
   # ---------- identity ----------
@@ -98,7 +99,7 @@ services:
       PHP_MEMORY_LIMIT: 512M
       PHP_UPLOAD_LIMIT: 4G
       # files go to object storage, so the server disk only holds mail + databases
-      OBJECTSTORE_S3_HOST: "${S3_ENDPOINT}"
+      OBJECTSTORE_S3_HOST: "${S3_HOST}"                     # bare host (Nextcloud adds https:// itself); setup.sh derives it from S3_ENDPOINT
       OBJECTSTORE_S3_BUCKET: "${S3_BUCKET_FILES}"
       OBJECTSTORE_S3_REGION: "${S3_REGION}"
       OBJECTSTORE_S3_KEY: "${S3_ACCESS_KEY}"
@@ -294,6 +295,7 @@ volumes:
   caddy_data: {}
   caddy_config: {}
   pg_data: {}
+  stalwart_etc: {}
   stalwart_data: {}
   nextcloud_html: {}
   recordings: {}

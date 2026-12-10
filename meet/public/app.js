@@ -420,7 +420,7 @@
       publishDefaults: { audioPreset: AP.speech ? { maxBitrate: 64_000 } : undefined, dtx: true, red: true, simulcast: true,
         videoEncoding: HD, videoSimulcastLayers: [P.h180, P.h540 || P.h360], videoCodec: apple ? 'h264' : 'vp9', backupCodec: true,
         // shared screens: one full-resolution layer (no blurry small copies), enough bits for text and charts
-        screenShareEncoding: { maxBitrate: 3_500_000, maxFramerate: 15 }, screenShareSimulcastLayers: [], degradationPreference: 'maintain-resolution' },
+        screenShareEncoding: { maxBitrate: 4_500_000, maxFramerate: 12, priority: 'high' }, screenShareSimulcastLayers: [], degradationPreference: 'maintain-resolution' },
       audioOutput: S.dev.audiooutput ? { deviceId: S.dev.audiooutput } : undefined });
     S.room = room;
     const E = LK.RoomEvent;
@@ -709,7 +709,7 @@
   $('cam').onclick = async () => { const on = !S.room.localParticipant.isCameraEnabled; await S.room.localParticipant.setCameraEnabled(on).catch(() => toast('Camera not available')); setPressed('cam', on); if (on) { const b = savedBg(); if (b) applyBg(b, false); } render(); };
   $('share').onclick = async () => {
     const on = !S.room.localParticipant.isScreenShareEnabled;
-    try { await S.room.localParticipant.setScreenShareEnabled(on, { audio: true, contentHint: 'detail', resolution: { width: 1920, height: 1080, frameRate: 15 } }); setPressed('share', on); render(); } catch { toast('Screen sharing was not started'); }
+    try { await S.room.localParticipant.setScreenShareEnabled(on, { audio: true, contentHint: 'detail', resolution: { width: 1920, height: 1080, frameRate: 12 } }); setPressed('share', on); render(); } catch { toast('Screen sharing was not started'); }
   };
   async function toggleRecording() {
     if ($('rec').disabled) return;

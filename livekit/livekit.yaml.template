@@ -1,6 +1,6 @@
 # Generated from livekit.yaml.template by scripts/setup.sh - do not commit livekit.yaml.
 port: 7880
-bind_addresses: ["127.0.0.1"]        # only Caddy talks to the API/WebSocket port
+bind_addresses: ["127.0.0.1", "172.17.0.1"]   # Caddy (Docker bridge) reaches the API/WebSocket port at 172.17.0.1; firewall.sh allows only Docker networks
 rtc:
   tcp_port: 7881
   port_range_start: 50000

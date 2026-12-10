@@ -15,6 +15,9 @@ for k in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD NEXTCLOUD_DB_PASSWORD VALKEY_PAS
 done
 grep -q '^LIVEKIT_API_KEY=APIchange-me' .env && sed -i "s|^LIVEKIT_API_KEY=APIchange-me|LIVEKIT_API_KEY=API$(gen 12)|" .env
 chmod 600 .env
+# Nextcloud adds the scheme itself: give it the bare S3 host (S3_ENDPOINT keeps https:// for restic and the portal)
+H="$(grep -m1 '^S3_ENDPOINT=' .env | cut -d= -f2- | sed 's/[[:space:]]*#.*//; s|^[a-z]*://||; s|/.*$||')"
+if grep -q '^S3_HOST=' .env; then sed -i "s|^S3_HOST=.*|S3_HOST=$H|" .env; else echo "S3_HOST=$H" >> .env; fi
 set -a; . ./.env; set +a
 export VALKEY_PORT="${VALKEY_PORT:-6379}" EGRESS_HEALTH_PORT="${EGRESS_HEALTH_PORT:-9090}"
 [ "${PUBLIC_IP}" != "203.0.113.10" ] || { echo "Edit .env: set BASE_DOMAIN and PUBLIC_IP first"; exit 1; }

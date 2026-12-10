@@ -22,7 +22,7 @@ REPORT=/root/REBUILD-REPORT.txt; install -m 600 /dev/null "$REPORT"
 say() { echo "== $*"; echo "$*" >> "$REPORT"; }
 gen() { openssl rand -base64 64 | tr -dc 'A-Za-z0-9' | head -c "${1:-40}"; }
 setenv() { local k="$1" v="$2"; if grep -q "^$k=" .env; then sed -i "s|^$k=.*|$k=$(printf '%s' "$v" | sed 's/[&|\\]/\\&/g')|" .env; else printf '%s=%s\n' "$k" "$v" >> .env; fi; }
-getenv() { grep -m1 "^$1=" .env | cut -d= -f2- | sed 's/[[:space:]]*#.*$//; s/^"//; s/"$//'; }
+getenv() { { grep -m1 "^$1=" .env || true; } | cut -d= -f2- | sed 's/[[:space:]]*#.*$//; s/^"//; s/"$//'; }
 need() { for k in "$@"; do grep -q "^$k=." "$IN" || { echo "Missing $k in $IN"; exit 1; }; done; }
 need BASE_DOMAIN MAIL_HOST PUBLIC_IP ACME_EMAIL PORTAL_SUPER_ADMINS WORKSPACE_LINK_SECRET
 
@@ -43,7 +43,7 @@ if [ "${KEYS:-0}" -gt 0 ]; then                      # only when a key is in pla
 else
   say "   SSH: NOT changed - add your SSH public key to ~/.ssh/authorized_keys, then run this script again"
 fi
-SSH_PORT="$(grep -m1 '^SSH_PORT=' "$IN" | cut -d= -f2 || true)"; SSH_PORT="${SSH_PORT:-$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}')}"
+SSH_PORT="$(grep -m1 '^SSH_PORT=' "$IN" | cut -d= -f2 || true)"; SSH_PORT="${SSH_PORT:-$(sshd -T 2>/dev/null | awk '/^port /{p=$2} END{print p}')}"   # no early exit: SIGPIPE + pipefail
 command -v docker >/dev/null || bash scripts/install-docker.sh
 SSH_PORT="${SSH_PORT:-22}" bash scripts/firewall.sh >/dev/null && say "   Firewall: only web, mail, meetings and SSH port ${SSH_PORT:-22} open"
 
@@ -62,6 +62,7 @@ for k in POSTGRES_PASSWORD KEYCLOAK_DB_PASSWORD NEXTCLOUD_DB_PASSWORD VALKEY_PAS
 done
 case "$(getenv LIVEKIT_API_KEY)" in ''|APIchange-me) setenv LIVEKIT_API_KEY "API$(gen 12)";; esac
 setenv STALWART_MASTER_USER "$(getenv STALWART_MASTER_USER | grep . || echo mailmaster)"
+grep -q '^STALWART_IMAGE=.*:v1' .env || setenv STALWART_IMAGE "stalwartlabs/stalwart:v1"
 D="$(getenv BASE_DOMAIN)"
 setenv TRANSCRIPT_FROM "meetings@$D"; setenv TRANSCRIPT_SMTP_USER "meetings@$D"; setenv WORKSPACE_SMTP_USER "noreply@$D"
 # a NEW backup repository: the old one (and its password) may have been read by the attacker
@@ -73,30 +74,41 @@ say "3. Install and start everything"
 bash scripts/setup.sh || say "   setup.sh stopped - fix the message above and run rebuild.sh again"
 set -a; . ./.env; set +a
 
-# ---------- 4. mail server: admin, certificate, own domain, DKIM, system mailboxes ----------
+# ---------- 4. mail server (Stalwart 1.x, management over JMAP x:* objects as in portal/admin.js) ----------
 say "4. Mail server"
-if [ -z "$(getenv STALWART_ADMIN_PASSWORD)" ]; then
-  P="$(docker compose logs stalwart 2>/dev/null | grep -oE "with password '[^']+'" | tail -1 | sed "s/with password '//; s/'$//")"
+if [ -z "$(getenv STALWART_ADMIN_PASSWORD)" ]; then          # 1.x prints a one-time admin password on its first start
+  P="$(docker compose logs stalwart 2>/dev/null | grep -oiE "(with password|password[: =]+)['\"]?[A-Za-z0-9._~+/-]{10,}" | tail -1 | sed -E "s/.*(password[: =]+|with password )['\"]?//I")"
   [ -n "$P" ] && setenv STALWART_ADMIN_PASSWORD "$P" && say "   Mail admin password saved to .env (from the first start)"
 fi
 set -a; . ./.env; set +a
-NET="$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose ps -q stalwart)" | awk '{print $1}')"
-SW() { docker run --rm --network "$NET" curlimages/curl:8.11.1 -s -m 20 -u "${STALWART_ADMIN_USER:-admin}:${STALWART_ADMIN_PASSWORD}" \
-         -H 'content-type: application/json' "$@"; }
-API=http://stalwart:8080/api
+J() { docker compose exec -T -e U="${STALWART_ADMIN_USER:-admin}:${STALWART_ADMIN_PASSWORD}" -e B="$1" stalwart sh -c \
+  'curl -s -u "$U" -H "Content-Type: application/json" http://127.0.0.1:8080/jmap/ -d "{\"using\":[\"urn:ietf:params:jmap:core\"],\"methodCalls\":$B}"' </dev/null; }
 if [ -n "${STALWART_ADMIN_PASSWORD:-}" ]; then
-  C="/caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${MAIL_HOST}/${MAIL_HOST}"
-  SW -X POST "$API/settings" -d "$(jq -nc --arg h "$MAIL_HOST" --arg c "%{file:$C.crt}%" --arg k "%{file:$C.key}%" \
-    '[{type:"insert",prefix:null,assert_empty:false,values:[["server.hostname",$h],["certificate.mail.cert",$c],["certificate.mail.private-key",$k],["certificate.mail.default","true"]]}]')" >/dev/null \
-    && SW "$API/reload" >/dev/null && say "   Hostname ${MAIL_HOST} and its Let's Encrypt certificate set"
-  SW -X POST "$API/principal" -d "$(jq -nc --arg d "$D" '{type:"domain",name:$d,description:""}')" >/dev/null || true
-  for alg in Ed25519 Rsa; do SW -X POST "$API/dkim" -d "$(jq -nc --arg d "$D" --arg a "$alg" '{id:null,algorithm:$a,domain:$d,selector:null}')" >/dev/null || true; done
+  # TLS: Caddy's certificate, copied daily to a folder Stalwart (uid 2000) can read
+  printf '20 4 * * * root /opt/gh-workspace/scripts/stalwart-tls-sync.sh >> /var/log/gh-stalwart-tls.log 2>&1\n' > /etc/cron.d/gh-stalwart-tls
+  for i in $(seq 1 30); do bash scripts/stalwart-tls-sync.sh --no-restart >/dev/null 2>&1 && break; sleep 10; done
+  if [ "$(J '[["x:Certificate/get",{"ids":null},"0"]]' | jq '.methodResponses[0][1].list | length' 2>/dev/null)" = 0 ]; then
+    J '[["x:Certificate/set",{"create":{"c1":{"certificate":{"@type":"File","filePath":"/etc/stalwart-tls/cert.pem"},"privateKey":{"@type":"File","filePath":"/etc/stalwart-tls/key.pem"}}}},"0"]]' \
+      | jq -e '.methodResponses[0][1].created.c1' >/dev/null && say "   Let's Encrypt certificate for ${MAIL_HOST} set (renewed daily)"
+  fi
+  # port 587 (submission with STARTTLS) is not a default listener in 1.x
+  J '[["x:NetworkListener/get",{"ids":null},"0"]]' | jq -e '[.methodResponses[0][1].list[].bind | keys[]] | any(test(":587$"))' >/dev/null \
+    || { J '[["x:NetworkListener/set",{"create":{"l1":{"name":"submission","protocol":"smtp","bind":{"[::]:587":true},"useTls":true,"implicitTls":false}}},"0"]]' \
+         | jq -e '.methodResponses[0][1].created.l1' >/dev/null && say "   Port 587 listener added"; }
+  # own domain (1.x makes its DKIM keys and rotates them) and the two system mailboxes
+  J "[[\"x:Domain/set\",{\"create\":{\"d1\":{\"name\":\"$D\",\"description\":\"\"}}},\"0\"]]" >/dev/null
+  DID="$(J "[[\"x:Domain/query\",{\"filter\":{\"name\":\"$D\"}},\"0\"]]" | jq -r '.methodResponses[0][1].ids[0] // empty')"
   for box in meetings noreply; do
     var=$([ $box = meetings ] && echo TRANSCRIPT_SMTP_PASSWORD || echo WORKSPACE_SMTP_PASSWORD)
-    SW -X POST "$API/principal" -d "$(jq -nc --arg n "$box@$D" --arg p "$(getenv $var)" '{type:"individual",name:$n,description:"Workspace system mailbox",emails:[$n],secrets:[$p],roles:["user"],quota:0}')" >/dev/null || true
+    J "$(jq -nc --arg n "$box" --arg d "$DID" --arg p "$(getenv $var)" '[["x:Account/set",{"create":{"u1":{"@type":"User","name":$n,"domainId":$d,"description":"Workspace system mailbox","credentials":{"0":{"@type":"Password","secret":$p}}}}},"0"]]')" >/dev/null
   done
-  SW "$API/dns/records/$D" > "/root/dns-records-$D.json" 2>/dev/null || true
-  say "   Domain $D, new DKIM keys (Ed25519 + RSA), meetings@ and noreply@ made; DNS records in /root/dns-records-$D.json"
+  docker compose restart stalwart >/dev/null; sleep 10
+  # DNS records to publish: the domain's DKIM public keys
+  IDS="$(J "[[\"x:DkimSignature/query\",{\"filter\":{\"domainId\":\"$DID\"}},\"0\"]]" | jq -c '.methodResponses[0][1].ids // []')"
+  J "[[\"x:DkimSignature/get\",{\"ids\":$IDS},\"0\"]]" | jq -r --arg d "$D" '.methodResponses[0][1].list[]? | select(.publicKey) |
+    "TXT\t\(.selector|sub("\\._domainkey.*$";""))._domainkey.\($d)\tv=DKIM1; k=\(if (.["@type"]|test("ed25519";"i")) or ((.publicKey|length) < 60) then "ed25519" else "rsa" end); h=sha256; p=\(.publicKey)"' \
+    > "/root/dns-records-$D.txt" 2>/dev/null || true
+  say "   Domain $D, its DKIM keys, meetings@ and noreply@ ready; DKIM records in /root/dns-records-$D.txt"
 else
   say "   Mail admin password not found: docker compose logs stalwart | grep -i password -> STALWART_ADMIN_PASSWORD in .env, run again"
 fi
@@ -115,6 +127,7 @@ cat > /etc/cron.d/gh-workspace <<CRON
 30 2 * * * root /opt/gh-workspace/scripts/backup.sh >> /var/log/gh-backup.log 2>&1
 */5 * * * * root /opt/gh-workspace/scripts/mail-sso.sh --quiet >> /var/log/gh-mail-sso.log 2>&1
 15 3 * * * root /opt/gh-workspace/scripts/mail-account-audit.sh >> /var/log/gh-mail-audit.log 2>&1
+* * * * * root cd /opt/gh-workspace && docker compose exec -T -u www-data nextcloud php occ dav:send-event-reminders >/dev/null 2>&1
 CRON
 if [ -n "${S3_ACCESS_KEY:-}" ]; then bash scripts/backup.sh >> /var/log/gh-backup.log 2>&1 && say "   First backup done" || say "   First backup failed: see /var/log/gh-backup.log"; fi
 
@@ -126,7 +139,9 @@ Running:
 All new passwords are in /opt/gh-workspace/.env (chmod 600). Copy it to the password manager; never into chat or git.
 
 Publish in DNS for $D (replace the OLD DKIM records - the old keys must stop working):
-$(jq -r '.data[]? | "  \(.type)\t\(.name)\t\(.content)"' "/root/dns-records-$D.json" 2>/dev/null || echo "  (open https://$MAIL_HOST -> Management -> Domains -> $D -> DNS records)")
+$(sed 's/^/  /' "/root/dns-records-$D.txt" 2>/dev/null | grep . || echo "  (mail admin https://$MAIL_HOST -> Domains -> $D -> DKIM)")
+  TXT  mx            v=spf1 a -all
+  Add ip4:$(getenv PUBLIC_IP) to the domain's SPF; keep only an A record (no AAAA) on $MAIL_HOST unless Docker IPv6 is set up
 
 Containers:
 $(docker compose ps --format '  {{.Service}}\t{{.Status}}')
