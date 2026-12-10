@@ -16,19 +16,28 @@ const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i;
 const tokenEmail = (t) => { try { return String(JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString()).email || '').toLowerCase(); } catch { return ''; } };
 /** The person's own mailbox: the Mail account whose address is their sign-in email (falls back to the first account). */
 async function account(t) {
+  await ensureDisplayName(t);   // before the Mail request below, so provisioning picks up a corrected name
   const acc = await j(await nc(t, '/apps/mail/api/accounts'));
   if (!Array.isArray(acc) || !acc.length) return null;
   const me = tokenEmail(t);
   return acc.find((a) => String(a.emailAddress || '').toLowerCase() === me) || acc[0];
 }
 const tokenName = (t) => { try { const c = JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString()); return String(c.name || [c.given_name, c.family_name].filter(Boolean).join(' ') || '').trim().slice(0, 100); } catch { return ''; } };
-const namedAt = new Map();   // account -> when we last filled in its sender name
-/** Mail shows the address as the sender when the account has no name: fill it in from the sign-in (best effort, once a day). */
-async function ensureSenderName(t, a) {
-  const id = a.accountId ?? a.id, cur = String(a.name || '').trim(), want = tokenName(t);
-  if (!want || (cur && cur.toLowerCase() !== String(a.emailAddress || '').toLowerCase()) || Date.now() - (namedAt.get(id) || 0) < 864e5) return;
-  namedAt.set(id, Date.now());
-  await nc(t, `/apps/mail/api/accounts/${id}`, json('PATCH', { accountName: want })).catch((e) => console.warn('mail: sender name', e.message));
+const namedAt = new Map();   // person -> when we last checked their Nextcloud display name
+/** user_oidc only copies the name on a web sign-in, so people who use only the apps or the AI connector keep their email as
+ *  their Nextcloud display name, and Mail sends with it. Set it from the sign-in name (people may edit their own), at most
+ *  every 6 hours per person. Mail's provisioning (ghmailsso, on the next Mail request) then puts it on the mail account. */
+async function ensureDisplayName(t) {
+  const who = tokenEmail(t), want = tokenName(t);
+  if (!who || !want || Date.now() - (namedAt.get(who) || 0) < 6 * 3600_000) return;
+  namedAt.set(who, Date.now());
+  try {
+    const me = (await j(await nc(t, '/ocs/v2.php/cloud/user?format=json', { headers: { 'OCS-APIRequest': 'true' } })))?.ocs?.data;
+    if (!me?.id || String(me['display-name'] || me.displayname || '').trim() === want) return;
+    await nc(t, `/ocs/v2.php/cloud/users/${encodeURIComponent(me.id)}?format=json`, { method: 'PUT', body: new URLSearchParams({ key: 'displayname', value: want }).toString(),
+      headers: { 'OCS-APIRequest': 'true', 'Content-Type': 'application/x-www-form-urlencoded' } });
+    console.log('mail: display name set for', who);
+  } catch (e) { namedAt.delete(who); console.warn('mail: display name', who, e.message); }
 }
 /** Address the person would send from (null when Mail is not set up). */
 export async function fromAddress(t) { const a = await account(t); return a ? String(a.emailAddress || '').toLowerCase() : null; }
@@ -327,7 +336,6 @@ export async function send(t, body) {
     if (sendAt) throw bad('Send later is not available from a shared inbox yet.');
     return sendAsShared(t, from, { to, cc, bcc, subject, html, text, inReplyTo: clean(body.inReplyTo, 500) });
   }
-  await ensureSenderName(t, a);
   const ob = await j(await nc(t, '/apps/mail/api/outbox', json('POST', { accountId: a.accountId ?? a.id, subject, bodyPlain: text, bodyHtml: html, editorBody: html,
     isHtml: true, smimeSign: false, smimeEncrypt: false, to, cc, bcc, attachments, inReplyToMessageId: clean(body.inReplyTo, 500) || null, sendAt, requestMdn: false, isPgpMime: false })));
   const oid = ob?.data?.id ?? ob?.id;
