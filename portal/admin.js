@@ -438,6 +438,7 @@ export async function removeUser(ctx, email) {
   domainOf(ctx.b, email);
   if (email === ctx.who) throw bad('You cannot delete your own account');
   if (supers().includes(String(email).toLowerCase())) throw forbid('This is a GlobalHostia admin account and cannot be deleted here.');
+  if (systemAccounts().includes(String(email).toLowerCase())) throw forbid('This is a workspace system account (mail server admin, mail sign-on or system mailbox) and cannot be deleted.');
   await jmap('x:Account/set', { destroy: [await accountId(email)] });
   const u = await kcFind(email); if (u) await kc(`/users/${u.id}`, { method: 'DELETE' });
   let ncNote = '';
@@ -714,6 +715,12 @@ export async function resumeCompany(b) {
 
 // GlobalHostia staff: delete a whole company (trial clean-ups, cancelled customers). Removes every mailbox with its sign-in
 // and files account, the domain on the mail server (with its DKIM keys), the company settings, logo and audit log.
+// accounts the workspace itself runs on: the mail-server admin, the mail sign-on master and the system mailboxes
+const systemAccounts = () => {
+  const base = String(env.BASE_DOMAIN || '').toLowerCase(), at = (u) => (String(u || '').includes('@') ? String(u) : `${u}@${base}`).toLowerCase();
+  return [env.STALWART_ADMIN_USER, env.STALWART_MASTER_USER || 'mailmaster', env.WORKSPACE_SMTP_USER || 'noreply', env.TRANSCRIPT_SMTP_USER || 'meetings']
+    .filter(Boolean).map(at).filter((e) => !e.startsWith('admin@'));
+};
 const supers = () => String(env.PORTAL_SUPER_ADMINS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
 // the company that holds a GlobalHostia super admin, or the workspace's own domain (meetings@, noreply@), can't be deleted
 function protectedCompany(b) {

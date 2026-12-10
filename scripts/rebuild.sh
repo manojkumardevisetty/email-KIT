@@ -98,6 +98,21 @@ if [ -n "${STALWART_ADMIN_PASSWORD:-}" ]; then
   # own domain (1.x makes its DKIM keys and rotates them) and the two system mailboxes
   J "[[\"x:Domain/set\",{\"create\":{\"d1\":{\"name\":\"$D\",\"description\":\"\"}}},\"0\"]]" >/dev/null
   DID="$(J "[[\"x:Domain/query\",{\"filter\":{\"name\":\"$D\"}},\"0\"]]" | jq -r '.methodResponses[0][1].ids[0] // empty')"
+  # dedicated mail-server admin (not a person's mailbox): mailadmin@<domain>, roles User + Tenant Administrator + System
+  # Administrator (System Administrator alone may not create users or the mail sign-on master). The portal and scripts use it;
+  # the first-start "admin" password stays in .env as STALWART_BOOTSTRAP_PASSWORD for recovery.
+  if [ "${STALWART_ADMIN_USER:-admin}" = admin ] && [ -n "$DID" ]; then
+    ROLES="$(J '[["x:Role/get",{"ids":null},"0"]]' | jq -c '[.methodResponses[0][1].list[] | select(.description|test("^(User|Tenant Administrator|System Administrator)$")) | {(.id):true}] | add // {}')"
+    MP="$(gen 40)"
+    ACC="$(jq -nc --arg d "$DID" --arg p "$MP" --argjson r "$ROLES" '{"@type":"User",name:"mailadmin",domainId:$d,description:"Workspace mail server admin (portal and scripts; not a person)",roles:{"@type":"Custom",roleIds:$r},credentials:{"0":{"@type":"Password",secret:$p}}}')"
+    if [ "$(jq 'length' <<<"$ROLES")" = 3 ] && J "[[\"x:Account/set\",{\"create\":{\"a\":$ACC}},\"0\"]]" | jq -e '.methodResponses[0][1].created.a' >/dev/null; then
+      setenv STALWART_BOOTSTRAP_PASSWORD "$STALWART_ADMIN_PASSWORD"; setenv STALWART_ADMIN_USER "mailadmin@$D"; setenv STALWART_ADMIN_PASSWORD "$MP"
+      set -a; . ./.env; set +a
+      say "   Mail server admin mailadmin@$D created (STALWART_ADMIN_USER in .env)"
+    else
+      say "   FIX: could not create mailadmin@$D (roles found: $ROLES); the portal keeps using the first-start admin"
+    fi
+  fi
   for box in meetings noreply; do
     var=$([ $box = meetings ] && echo TRANSCRIPT_SMTP_PASSWORD || echo WORKSPACE_SMTP_PASSWORD)
     J "$(jq -nc --arg n "$box" --arg d "$DID" --arg p "$(getenv $var)" '[["x:Account/set",{"create":{"u1":{"@type":"User","name":$n,"domainId":$d,"description":"Workspace system mailbox","credentials":{"0":{"@type":"Password","secret":$p}}}}},"0"]]')" >/dev/null
