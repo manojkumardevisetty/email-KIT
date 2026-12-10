@@ -359,8 +359,7 @@ const pro = (ctx, f) => { if (!ctx.isSuper && !Brands.can(ctx.b, f)) throw forbi
 // ---------- access ----------
 export async function context(user, slugParam) {
   const email = String(user.email || '').toLowerCase();
-  const supers = String(env.PORTAL_SUPER_ADMINS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
-  const isSuper = supers.includes(email);
+  const isSuper = supers().includes(email);
   const b = slugParam && isSuper ? await Brands.get(slugParam) : await Brands.byEmail(email);
   if (!b && !isSuper) throw forbid('Your account is not linked to a company');
   if (b && !isSuper && !b.admins.includes(email)) throw forbid('Only company admins can open this page');
@@ -438,6 +437,7 @@ export async function setQuota(ctx, email, gb) {
 export async function removeUser(ctx, email) {
   domainOf(ctx.b, email);
   if (email === ctx.who) throw bad('You cannot delete your own account');
+  if (supers().includes(String(email).toLowerCase())) throw forbid('This is a GlobalHostia admin account and cannot be deleted here.');
   await jmap('x:Account/set', { destroy: [await accountId(email)] });
   const u = await kcFind(email); if (u) await kc(`/users/${u.id}`, { method: 'DELETE' });
   let ncNote = '';
@@ -714,9 +714,20 @@ export async function resumeCompany(b) {
 
 // GlobalHostia staff: delete a whole company (trial clean-ups, cancelled customers). Removes every mailbox with its sign-in
 // and files account, the domain on the mail server (with its DKIM keys), the company settings, logo and audit log.
+const supers = () => String(env.PORTAL_SUPER_ADMINS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
+// the company that holds a GlobalHostia super admin, or the workspace's own domain (meetings@, noreply@), can't be deleted
+function protectedCompany(b) {
+  const doms = (b.domains || []).map((d) => String(d).toLowerCase());
+  const sup = supers().find((e) => doms.includes(e.split('@')[1]));
+  if (sup) return `it holds the GlobalHostia admin ${sup}`;
+  const base = String(env.BASE_DOMAIN || '').toLowerCase();
+  if (base && doms.includes(base)) return `${base} is the workspace's own domain`;
+  return null;
+}
 export async function deleteCompany(ctx, slug, confirm) {
   if (!ctx.isSuper) throw forbid();
   const b = await Brands.get(String(slug || '')); if (!b) throw new Http(404, 'Company not found');
+  const why = protectedCompany(b); if (why) throw forbid(`${b.name} cannot be deleted: ${why}.`);
   if (String(confirm || '') !== b.slug) throw bad(`Type the short name "${b.slug}" to confirm`);
   const notes = [];
   const sys = { b, who: ctx.who, isSuper: true };
