@@ -60,6 +60,7 @@ async function oidc() {
   client[Symbol.for('openid-client.custom.clock_tolerance')] = 10;
   return client;
 }
+Link.useOidc(oidc);
 
 // ---------- sessions (signed cookie -> in-memory record) ----------
 const sessions = new Map(), pending = new Map();
@@ -272,16 +273,16 @@ app.get('/link/start', async (req, res) => {
   } catch (e) { console.error('link start', e.message); res.status(503).send('Sign-in is not available right now. Try again in a minute.'); }
 });
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const mbxPage = (h, p, btn = '') => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(h)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:460px;margin:12vh auto;padding:0 20px;color:#111}a.b{display:inline-block;margin-top:12px;background:#5b4ee8;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none}</style><h2>${esc(h)}</h2><p>${p}</p>${btn}`;
+const mbxPage = (h, p, btn = '') => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(h)}</title><link rel="stylesheet" href="/mbx.css"><main><h2>${esc(h)}</h2><p>${p}</p>${btn}</main>`;
 app.get('/link/mailbox', (req, res) => {
   const k = String(req.query.k || ''), v = Link.peekMailboxLink(k);
   res.set('Cache-Control', 'no-store');
-  if (!v) return res.status(410).send(mbxPage('Link expired', 'Ask the assistant for a new link.'));
+  if (!v) return res.status(410).send(Link.mailboxLinkUsed(k) ? mbxPage('Link already used', 'This link has already been used. Ask the assistant for a new one if needed.') : mbxPage('Link expired', 'Ask the assistant for a new link.'));
   res.send(mbxPage('Link a mailbox to an AI assistant', `<b>${esc(v.by)}</b> wants to use the mailbox <b>${esc(v.email)}</b> through their AI assistant (Claude, ChatGPT or similar): read, search, send and move mail to Trash. Sign in as ${esc(v.email)} to allow it. It can be unlinked at any time.`, `<a class="b" href="/link/mailbox/go?k=${encodeURIComponent(k)}">Sign in as ${esc(v.email)}</a>`));
 });
 app.get('/link/mailbox/go', async (req, res) => {
   const k = String(req.query.k || ''), v = Link.peekMailboxLink(k);
-  if (!v) return res.status(410).send(mbxPage('Link expired', 'Ask the assistant for a new link.'));
+  if (!v) return res.status(410).send(Link.mailboxLinkUsed(k) ? mbxPage('Link already used', 'This link has already been used. Ask the assistant for a new one if needed.') : mbxPage('Link expired', 'Ask the assistant for a new link.'));
   try {
     const c = await oidc(), state = generators.state(), nonce = generators.nonce(), verifier = generators.codeVerifier();
     pending.set(state, { nonce, verifier, base: APP_URL, at: Date.now(), back: '/', mbx: k });

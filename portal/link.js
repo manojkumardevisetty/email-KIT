@@ -38,10 +38,18 @@ export async function saveLink(tokens, user) {
   await atomic(fileOf(user.email), JSON.stringify({ email: user.email.toLowerCase(), id: user.id, name: user.name, refresh: seal(tokens.refresh_token), at: Date.now() }), { mode: 0o600 });
 }
 async function loadLink(email) { try { return JSON.parse(await readFile(fileOf(email), 'utf8')); } catch { return null; } }
+let OIDC = null;   // set by the server: used to revoke the kept sign-in of a linked mailbox
+export const useOidc = (fn) => { OIDC = fn; };
+// ends the kept Keycloak sign-in of a linked mailbox (best effort), then deletes the record
+async function dropLinked(key) {
+  const l = await loadLink(key);
+  if (l?.refresh && OIDC) { try { await (await OIDC()).revoke(open(l.refresh), 'refresh_token'); } catch (e) { console.warn('link: revoke', key.split('>')[1], e.message); } }
+  await unlink(fileOf(key)).catch(() => {}); cache.delete(key);
+}
 export async function dropLink(email) {
   const e = String(email).toLowerCase();
   await unlink(fileOf(e)).catch(() => {}); cache.delete(e);
-  for (const m of await linkedOf(e)) await unlink(fileOf(`${e}>${m.email}`)).catch(() => {});   // their linked mailboxes go with them
+  for (const m of await linkedOf(e)) await dropLinked(`${e}>${m.email}`);   // their linked mailboxes go with them
   await unlink(listOf(e)).catch(() => {});
   for (const k of [...cache.keys()]) if (k.startsWith(`${e}>`) || k.endsWith(`>${e}`)) cache.delete(k);
 }
@@ -54,14 +62,16 @@ const listOf = (email) => `${DIR}/${createHash('sha256').update(`mbx:${String(em
 async function linkedOf(email) { try { return JSON.parse(await readFile(listOf(email), 'utf8')); } catch { return []; } }
 async function setLinked(email, list) { await mkdir(DIR, { recursive: true }); await atomic(listOf(email), JSON.stringify(list)); }
 const mbxPending = new Map();   // k -> { by, email, at } (30 minutes)
-setInterval(() => { const n = Date.now(); for (const [k, v] of mbxPending) if (n - v.at > 1800_000) mbxPending.delete(k); }, 60_000).unref();
+const mbxUsed = new Map();      // k -> used at (kept 30 minutes so a second open says "already used")
+setInterval(() => { const n = Date.now(); for (const [k, v] of mbxPending) if (n - v.at > 1800_000) mbxPending.delete(k); for (const [k, at] of mbxUsed) if (n - at > 1800_000) mbxUsed.delete(k); }, 60_000).unref();
+export const mailboxLinkUsed = (k) => mbxUsed.has(String(k || ''));
 const sameCompany = async (a, b) => { const [x, y] = await Promise.all([Brands.byEmail(a), Brands.byEmail(b)]); return !!x && !!y && x.slug === y.slug; };
 export const peekMailboxLink = (k) => { const v = mbxPending.get(String(k || '')); return v && Date.now() - v.at < 1800_000 ? v : null; };
 export async function finishMailboxLink(k, tokens, user) {
-  const v = peekMailboxLink(k); if (!v) throw new Http(410, 'This link has expired. Ask the assistant for a new one.', 'expired');
+  const v = peekMailboxLink(k); if (!v) throw new Http(410, mailboxLinkUsed(k) ? 'This link has already been used. Ask the assistant for a new one if needed.' : 'This link has expired. Ask the assistant for a new one.', 'expired');
   if (user.email !== v.email) throw new Http(403, `You signed in as ${user.email}. Sign in as ${v.email} to link that mailbox.`, 'forbidden');
   if (!(await sameCompany(v.by, v.email))) throw new Http(403, 'Only mailboxes of the same company can be linked.', 'forbidden');
-  mbxPending.delete(k);
+  mbxPending.delete(k); mbxUsed.set(k, Date.now());
   await mkdir(DIR, { recursive: true });
   await atomic(fileOf(`${v.by}>${v.email}`), JSON.stringify({ email: user.email, id: user.id, name: user.name, by: v.by, refresh: seal(tokens.refresh_token), at: Date.now() }));
   cache.delete(`${v.by}>${v.email}`);
@@ -135,7 +145,7 @@ const TOOLS = {
   },
   async mailbox_unlink({ user }, a) {
     const email = S(a.email, 254).trim().toLowerCase();
-    await unlink(fileOf(`${user.email}>${email}`)).catch(() => {}); cache.delete(`${user.email}>${email}`);
+    await dropLinked(`${user.email}>${email}`);
     await setLinked(user.email, (await linkedOf(user.email)).filter((m) => m.email !== email));
     return { unlinked: email };
   },
@@ -147,6 +157,7 @@ const TOOLS = {
   async mail_list({ t, user, all }, a) {
     if (all) {   // one combined list across my mailbox and every linked one, newest first
       const lim = Math.min(50, N(a.limit, 20)), out = [], skipped = [];
+      if (all.skipped) skipped.push(...all.skipped);
       for (const x of all) {
         try { const r = await TOOLS.mail_list({ t: x.t }, { ...a, limit: lim }); out.push(...r.messages.map((m) => ({ mailbox: r.mailbox, ...m }))); }
         catch (e) { skipped.push({ mailbox: x.email, reason: e.message }); }
@@ -254,7 +265,11 @@ export async function call(email, tool, args, { oidc, links }) {
     if (mb === 'all') {
       if (tool !== 'mail_list') throw bad('mailbox "all" only works with ws_mail_list.');
       all = [{ email: user.email, t }];
-      for (const m of linked) { try { if (!(await sameCompany(user.email, m))) continue; all.push({ email: m, t: (await tokenFor(`${user.email}>${m}`, oidc)).token }); } catch {} }
+      all.skipped = [];
+      for (const m of linked) {
+        try { if (!(await sameCompany(user.email, m))) { all.skipped.push({ mailbox: m, reason: 'No longer in the same company.' }); continue; } all.push({ email: m, t: (await tokenFor(`${user.email}>${m}`, oidc)).token }); }
+        catch (e) { all.skipped.push({ mailbox: m, reason: e.message }); }
+      }
     } else {
       if (!linked.includes(mb)) throw new Http(403, `${mb} is not linked to ${user.email}. Link it first with ws_mailbox_link.`, 'not_linked');
       if (!(await sameCompany(user.email, mb))) throw new Http(403, `${mb} is no longer in the same company.`, 'forbidden');
