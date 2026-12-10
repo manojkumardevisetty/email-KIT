@@ -38,7 +38,37 @@ export async function saveLink(tokens, user) {
   await atomic(fileOf(user.email), JSON.stringify({ email: user.email.toLowerCase(), id: user.id, name: user.name, refresh: seal(tokens.refresh_token), at: Date.now() }), { mode: 0o600 });
 }
 async function loadLink(email) { try { return JSON.parse(await readFile(fileOf(email), 'utf8')); } catch { return null; } }
-export async function dropLink(email) { await unlink(fileOf(email)).catch(() => {}); cache.delete(String(email).toLowerCase()); }
+export async function dropLink(email) {
+  const e = String(email).toLowerCase();
+  await unlink(fileOf(e)).catch(() => {}); cache.delete(e);
+  for (const m of await linkedOf(e)) await unlink(fileOf(`${e}>${m.email}`)).catch(() => {});   // their linked mailboxes go with them
+  await unlink(listOf(e)).catch(() => {});
+  for (const k of [...cache.keys()]) if (k.startsWith(`${e}>`) || k.endsWith(`>${e}`)) cache.delete(k);
+}
+
+// ---------- linked mailboxes: one connector person also works in other mailboxes of the same company ----------
+// The other mailbox's owner (or whoever holds its password, for a shared address) signs in once on a link the person
+// gets from the assistant; that sign-in is kept as a separate record "<person>><mailbox>", never mixed with the mailbox's
+// own connection. Every call re-checks the person's own sign-in and that both are still in the same company.
+const listOf = (email) => `${DIR}/${createHash('sha256').update(`mbx:${String(email).toLowerCase()}`).digest('hex').slice(0, 40)}.json`;
+async function linkedOf(email) { try { return JSON.parse(await readFile(listOf(email), 'utf8')); } catch { return []; } }
+async function setLinked(email, list) { await mkdir(DIR, { recursive: true }); await atomic(listOf(email), JSON.stringify(list)); }
+const mbxPending = new Map();   // k -> { by, email, at } (30 minutes)
+setInterval(() => { const n = Date.now(); for (const [k, v] of mbxPending) if (n - v.at > 1800_000) mbxPending.delete(k); }, 60_000).unref();
+const sameCompany = async (a, b) => { const [x, y] = await Promise.all([Brands.byEmail(a), Brands.byEmail(b)]); return !!x && !!y && x.slug === y.slug; };
+export const peekMailboxLink = (k) => { const v = mbxPending.get(String(k || '')); return v && Date.now() - v.at < 1800_000 ? v : null; };
+export async function finishMailboxLink(k, tokens, user) {
+  const v = peekMailboxLink(k); if (!v) throw new Http(410, 'This link has expired. Ask the assistant for a new one.', 'expired');
+  if (user.email !== v.email) throw new Http(403, `You signed in as ${user.email}. Sign in as ${v.email} to link that mailbox.`, 'forbidden');
+  if (!(await sameCompany(v.by, v.email))) throw new Http(403, 'Only mailboxes of the same company can be linked.', 'forbidden');
+  mbxPending.delete(k);
+  await mkdir(DIR, { recursive: true });
+  await atomic(fileOf(`${v.by}>${v.email}`), JSON.stringify({ email: user.email, id: user.id, name: user.name, by: v.by, refresh: seal(tokens.refresh_token), at: Date.now() }));
+  cache.delete(`${v.by}>${v.email}`);
+  const l = (await linkedOf(v.by)).filter((m) => m.email !== v.email); l.push({ email: v.email, at: Date.now() }); await setLinked(v.by, l);
+  console.log('link: mailbox linked', v.email, 'for', v.by);
+  return v;
+}
 
 // one-time codes back to the connector (2 minutes)
 const codes = new Map();
@@ -49,13 +79,14 @@ setInterval(() => { const n = Date.now(); for (const [k, v] of codes) if (n - v.
 // access tokens per person, refreshed from the stored refresh token
 const cache = new Map();
 async function tokenFor(email, oidc) {
-  const k = String(email).toLowerCase(), c = cache.get(k);
+  const k = String(email).toLowerCase(), c = cache.get(k), linked = k.includes('>');
   if (c && c.exp - Date.now() > 30_000) return c;
   const l = await loadLink(k);
-  if (!l) throw new Http(401, 'This person is not connected. Connect again with the work email.', 'auth');
+  const lost = linked ? `The link to ${k.split('>')[1]} has ended (password change, suspension or sign-out). Link it again with ws_mailbox_link.` : 'The workspace sign-in has ended (password change, suspension or sign-out). Connect again with the work email.';
+  if (!l) throw new Http(401, linked ? `${k.split('>')[1]} is not linked. Link it with ws_mailbox_link.` : 'This person is not connected. Connect again with the work email.', linked ? 'not_linked' : 'auth');
   let t;
   try { t = await (await oidc()).refresh(open(l.refresh)); }
-  catch { await dropLink(k); throw new Http(401, 'The workspace sign-in has ended (password change, suspension or sign-out). Connect again with the work email.', 'auth'); }
+  catch { if (linked) { await unlink(fileOf(k)).catch(() => {}); cache.delete(k); } else await dropLink(k); throw new Http(401, lost, linked ? 'not_linked' : 'auth'); }
   if (t.refresh_token) await atomic(fileOf(k), JSON.stringify({ ...l, refresh: seal(t.refresh_token), at: Date.now() }), { mode: 0o600 }).catch(() => {});
   const v = { token: t.access_token, exp: (t.expires_at || 0) * 1000, user: { id: l.id, email: l.email, name: l.name } };
   cache.set(k, v); return v;
@@ -87,12 +118,42 @@ async function inbox(t) { const b = await W.boxes(t); if (!b.connected) throw ne
 const boxId = (b, name) => { const n = String(name || 'inbox').toLowerCase(); const x = b.boxes.find((m) => m.role === n || m.name.toLowerCase() === n) || (n === 'inbox' ? b.boxes[0] : null); if (!x) throw bad(`No folder "${name}". Folders: ${b.boxes.map((m) => m.role || m.name).join(', ')}`); return x; };
 
 const TOOLS = {
+  async mailboxes({ user }) {
+    const l = await linkedOf(user.email);
+    const out = [{ email: user.email, own: true, ok: true }];
+    for (const m of l) out.push({ email: m.email, own: false, linked_at: ts(m.at), ok: !!(await loadLink(`${user.email}>${m.email}`)) });
+    return { mailboxes: out, note: 'Pass mailbox to ws_mail_list, ws_mail_read, ws_mail_send and ws_mail_trash to work in a linked mailbox; ws_mail_list also takes mailbox "all".' };
+  },
+  async mailbox_link({ user }, a) {
+    const email = S(a.email, 254).trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('That is not a valid email address.');
+    if (email === user.email) throw bad('That is your own mailbox; it is always available.');
+    if (!(await sameCompany(user.email, email))) throw new Http(403, 'Only mailboxes of your own company can be linked.', 'forbidden');
+    if ((await linkedOf(user.email)).length >= 20) throw bad('Up to 20 mailboxes can be linked. Unlink one first.');
+    const k = randomBytes(24).toString('base64url'); mbxPending.set(k, { by: user.email, email, at: Date.now() });
+    return { link: `${APP()}/link/mailbox?k=${k}`, note: `Open this link and sign in as ${email} (its owner, or whoever holds the password of a shared address). It works once, within 30 minutes. The password is never typed in the chat.` };
+  },
+  async mailbox_unlink({ user }, a) {
+    const email = S(a.email, 254).trim().toLowerCase();
+    await unlink(fileOf(`${user.email}>${email}`)).catch(() => {}); cache.delete(`${user.email}>${email}`);
+    await setLinked(user.email, (await linkedOf(user.email)).filter((m) => m.email !== email));
+    return { unlinked: email };
+  },
   async whoami({ user, brand, plan }) {
     const tz = await tzOf(user, brand), pr = await Prefs.get(user.email).catch(() => ({}));
     return { email: user.email, name: user.name, company: brand?.name || null, plan: plan.name, apps: plan.apps, admin: !!brand && (brand.admins || []).includes(user.email),
       time_zone: tz, time_format: pr.hour12 ? '12-hour' : '24-hour', local_time_now: new Date().toLocaleString('en-GB', { timeZone: tz, dateStyle: 'full', timeStyle: 'short', hour12: !!pr.hour12 }) };
   },
-  async mail_list({ t }, a) {
+  async mail_list({ t, user, all }, a) {
+    if (all) {   // one combined list across my mailbox and every linked one, newest first
+      const lim = Math.min(50, N(a.limit, 20)), out = [], skipped = [];
+      for (const x of all) {
+        try { const r = await TOOLS.mail_list({ t: x.t }, { ...a, limit: lim }); out.push(...r.messages.map((m) => ({ mailbox: r.mailbox, ...m }))); }
+        catch (e) { skipped.push({ mailbox: x.email, reason: e.message }); }
+      }
+      out.sort((p, q) => String(q.date).localeCompare(String(p.date)));
+      return { mailbox: 'all', folder: String(a.folder || 'inbox'), messages: out.slice(0, lim), skipped };
+    }
     const b = await inbox(t), box = boxId(b, a.folder);
     const r = await W.messages(t, box.id, { q: a.query ? S(a.query, 120) : undefined, limit: Math.min(50, N(a.limit, 20)) });
     let m = r.messages; if (a.unread_only) m = m.filter((x) => x.unread);
@@ -166,6 +227,7 @@ const TOOLS = {
   async admin_reset_password({ admin }, a) { const r = await Admin.resetPassword(admin, S(a.email, 254).toLowerCase()); return { reset: r.email, temporary_password: reveal(admin, r.email, r.password) }; },
   async admin_set_active({ admin }, a) { const r = await Admin.setEnabled(admin, S(a.email, 254).toLowerCase(), a.active !== false); return { ok: true, note: r.note }; },
 };
+const MAILBOX_TOOLS = new Set(['mail_list', 'mail_read', 'mail_send', 'mail_trash']);
 const ADMIN = new Set(['admin_overview', 'admin_users', 'admin_add_user', 'admin_reset_password', 'admin_set_active']);
 
 // temporary passwords never go into the chat: a one-time link on the admin page shows it once (10 minutes)
@@ -180,16 +242,32 @@ setInterval(() => { const n = Date.now(); for (const [k, v] of reveals) if (n - 
 
 export async function call(email, tool, args, { oidc, links }) {
   const fn = TOOLS[tool];
+  email = String(email || '').toLowerCase();
   if (!fn) throw new Http(404, `Unknown workspace tool: ${tool}`, 'not_found');
-  const { token: t, user } = await tokenFor(email, oidc);
+  let { token: t, user } = await tokenFor(email, oidc);
   const brand = await Brands.byEmail(user.email);
+  const mb = String(args?.mailbox || '').trim().toLowerCase();
+  let all = null;
+  if (mb && mb !== user.email) {
+    if (!MAILBOX_TOOLS.has(tool)) throw bad(`mailbox can only be used with the mail tools.`);
+    const linked = (await linkedOf(user.email)).map((m) => m.email);
+    if (mb === 'all') {
+      if (tool !== 'mail_list') throw bad('mailbox "all" only works with ws_mail_list.');
+      all = [{ email: user.email, t }];
+      for (const m of linked) { try { if (!(await sameCompany(user.email, m))) continue; all.push({ email: m, t: (await tokenFor(`${user.email}>${m}`, oidc)).token }); } catch {} }
+    } else {
+      if (!linked.includes(mb)) throw new Http(403, `${mb} is not linked to ${user.email}. Link it first with ws_mailbox_link.`, 'not_linked');
+      if (!(await sameCompany(user.email, mb))) throw new Http(403, `${mb} is no longer in the same company.`, 'forbidden');
+      const o = await tokenFor(`${user.email}>${mb}`, oidc); t = o.token; user = { ...o.user, email: mb };
+    }
+  }
   const plan = Brands.tierOf(brand);
   let admin = null;
   if (ADMIN.has(tool)) {
     try { admin = await Admin.context(user); } catch (e) { throw new Http(403, 'Only company admins can use admin tools.', 'forbidden'); }
     if (!admin.b) throw new Http(403, 'Only company admins can use admin tools.', 'forbidden');
   }
-  try { return await fn({ t, user, brand, plan, links, admin }, args || {}); }
+  try { return await fn({ t, user, brand, plan, links, admin, all }, args || {}); }
   catch (e) { if (e instanceof Http) throw e; throw new Http(e.status || 502, e.status ? e.message : 'The workspace did not answer. Try again in a moment.', e.status === 403 ? 'forbidden' : e.status === 404 ? 'not_found' : e.status ? 'invalid' : 'unavailable'); }
 }
 export { Http };

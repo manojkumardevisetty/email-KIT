@@ -180,6 +180,12 @@ app.get('/auth/callback', async (req, res) => {
       const u = new URL(p.link.ret); u.searchParams.set('code', Link.makeCode({ ...user, company: b?.name || '', slug: b?.slug || '' })); u.searchParams.set('state', p.link.state);
       return res.redirect(u.toString());
     }
+    if (p.mbx) {                                      // linking a mailbox to someone's AI assistant
+      const user = { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || '', email: String(cl.email || '').toLowerCase() };
+      if (!tokens.refresh_token) return res.status(400).send('This sign-in cannot be linked. Ask GlobalHostia support.');
+      try { const v = await Link.finishMailboxLink(p.mbx, tokens, user); return res.send(mbxPage('Mailbox linked', `${esc(v.email)} can now be used by ${esc(v.by)}'s AI assistant. You can close this page. To stop it, ask the assistant to unlink it.`)); }
+      catch (e) { return res.status(e.status || 400).send(mbxPage('Not linked', esc(e.message))); }
+    }
     const sid = randomBytes(24).toString('base64url');
     sessions.set(sid, { tokens, until: Date.now() + 12 * 3600_000,
       user: { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || 'there', first: cl.given_name || (cl.name || '').split(' ')[0] || '', email: cl.email || '' } });
@@ -264,6 +270,24 @@ app.get('/link/start', async (req, res) => {
     res.redirect(c.authorizationUrl({ scope: 'openid email profile offline_access', state, nonce, redirect_uri: `${APP_URL}/auth/callback`, prompt: 'login',
       ...(hint ? { login_hint: hint } : {}), code_challenge: generators.codeChallenge(verifier), code_challenge_method: 'S256' }));
   } catch (e) { console.error('link start', e.message); res.status(503).send('Sign-in is not available right now. Try again in a minute.'); }
+});
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const mbxPage = (h, p, btn = '') => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(h)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:460px;margin:12vh auto;padding:0 20px;color:#111}a.b{display:inline-block;margin-top:12px;background:#5b4ee8;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none}</style><h2>${esc(h)}</h2><p>${p}</p>${btn}`;
+app.get('/link/mailbox', (req, res) => {
+  const k = String(req.query.k || ''), v = Link.peekMailboxLink(k);
+  res.set('Cache-Control', 'no-store');
+  if (!v) return res.status(410).send(mbxPage('Link expired', 'Ask the assistant for a new link.'));
+  res.send(mbxPage('Link a mailbox to an AI assistant', `<b>${esc(v.by)}</b> wants to use the mailbox <b>${esc(v.email)}</b> through their AI assistant (Claude, ChatGPT or similar): read, search, send and move mail to Trash. Sign in as ${esc(v.email)} to allow it. It can be unlinked at any time.`, `<a class="b" href="/link/mailbox/go?k=${encodeURIComponent(k)}">Sign in as ${esc(v.email)}</a>`));
+});
+app.get('/link/mailbox/go', async (req, res) => {
+  const k = String(req.query.k || ''), v = Link.peekMailboxLink(k);
+  if (!v) return res.status(410).send(mbxPage('Link expired', 'Ask the assistant for a new link.'));
+  try {
+    const c = await oidc(), state = generators.state(), nonce = generators.nonce(), verifier = generators.codeVerifier();
+    pending.set(state, { nonce, verifier, base: APP_URL, at: Date.now(), back: '/', mbx: k });
+    res.redirect(c.authorizationUrl({ scope: 'openid email profile offline_access', state, nonce, redirect_uri: `${APP_URL}/auth/callback`, prompt: 'login', login_hint: v.email,
+      code_challenge: generators.codeChallenge(verifier), code_challenge_method: 'S256' }));
+  } catch (e) { console.error('mailbox link', e.message); res.status(503).send(mbxPage('Not available', 'Sign-in is not available right now. Try again in a minute.')); }
 });
 const linkApi = [express.json({ limit: '200kb' }), (req, res, next) => (Link.secretOk(req) ? next() : res.status(401).json({ error: 'unauthorized' }))];
 app.post('/api/link/exchange', ...linkApi, (req, res) => {
