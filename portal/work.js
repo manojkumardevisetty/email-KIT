@@ -21,6 +21,15 @@ async function account(t) {
   const me = tokenEmail(t);
   return acc.find((a) => String(a.emailAddress || '').toLowerCase() === me) || acc[0];
 }
+const tokenName = (t) => { try { const c = JSON.parse(Buffer.from(String(t).split('.')[1], 'base64url').toString()); return String(c.name || [c.given_name, c.family_name].filter(Boolean).join(' ') || '').trim().slice(0, 100); } catch { return ''; } };
+const namedAt = new Map();   // account -> when we last filled in its sender name
+/** Mail shows the address as the sender when the account has no name: fill it in from the sign-in (best effort, once a day). */
+async function ensureSenderName(t, a) {
+  const id = a.accountId ?? a.id, cur = String(a.name || '').trim(), want = tokenName(t);
+  if (!want || (cur && cur.toLowerCase() !== String(a.emailAddress || '').toLowerCase()) || Date.now() - (namedAt.get(id) || 0) < 864e5) return;
+  namedAt.set(id, Date.now());
+  await nc(t, `/apps/mail/api/accounts/${id}`, json('PATCH', { accountName: want })).catch((e) => console.warn('mail: sender name', e.message));
+}
 /** Address the person would send from (null when Mail is not set up). */
 export async function fromAddress(t) { const a = await account(t); return a ? String(a.emailAddress || '').toLowerCase() : null; }
 const ROLE_ORDER = ['inbox', 'flagged', 'drafts', 'sent', 'archive', 'junk', 'trash'];
@@ -318,6 +327,7 @@ export async function send(t, body) {
     if (sendAt) throw bad('Send later is not available from a shared inbox yet.');
     return sendAsShared(t, from, { to, cc, bcc, subject, html, text, inReplyTo: clean(body.inReplyTo, 500) });
   }
+  await ensureSenderName(t, a);
   const ob = await j(await nc(t, '/apps/mail/api/outbox', json('POST', { accountId: a.accountId ?? a.id, subject, bodyPlain: text, bodyHtml: html, editorBody: html,
     isHtml: true, smimeSign: false, smimeEncrypt: false, to, cc, bcc, attachments, inReplyToMessageId: clean(body.inReplyTo, 500) || null, sendAt, requestMdn: false, isPgpMime: false })));
   const oid = ob?.data?.id ?? ob?.id;
