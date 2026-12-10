@@ -47,7 +47,7 @@ KC="docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh"
 $KC config credentials --server http://localhost:8080 --realm master --user "$KEYCLOAK_ADMIN" --password "$KEYCLOAK_ADMIN_PASSWORD" >/dev/null
 if ! $KC get realms/workspace >/dev/null 2>&1; then
   $KC create realms -s realm=workspace -s enabled=true -s displayName="$BRAND_NAME" -s loginTheme=globalhostia \
-    -s organizationsEnabled=true -s registrationAllowed=false -s resetPasswordAllowed=true -s rememberMe=true \
+    -s organizationsEnabled=true -s registrationAllowed=false -s resetPasswordAllowed=false -s rememberMe=true \
     -s bruteForceProtected=true -s sslRequired=external >/dev/null
   echo "Created SSO realm 'workspace'"
 fi

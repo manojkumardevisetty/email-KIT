@@ -137,6 +137,7 @@ app.get('/auth/login', async (req, res) => {
 const ACTIONS = { otp: 'CONFIGURE_TOTP', passkey: 'webauthn-register-passwordless', password: 'UPDATE_PASSWORD' };
 app.get('/auth/action', async (req, res) => {
   const what = String(req.query.do || ''), ret = String(req.query.return || '');
+  if (what === 'password') return res.redirect('/password');   // the portal changes it on sign-in and mail together
   if (!ACTIONS[what]) return res.status(400).send('Unknown action');
   if (ret && !Mobile.redirectAllowed(ret)) return res.status(400).send('This link is not valid. Open the app and try again.');
   try {
@@ -191,6 +192,7 @@ app.get('/auth/callback', async (req, res) => {
     sessions.set(sid, { tokens, until: Date.now() + 12 * 3600_000,
       user: { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || 'there', first: cl.given_name || (cl.name || '').split(' ')[0] || '', email: cl.email || '' } });
     setCookie(res, 'ghs', sign(sid), 12 * 3600);
+    if (await Admin.mustChange(String(cl.email || '').toLowerCase())) return res.redirect('/password?first=1');
     res.redirect(p.back);
   } catch (e) { console.error('callback', e.message); res.redirect('/auth/login'); }
 });
@@ -852,6 +854,8 @@ app.post('/api/admin/security/signout', A(async (c, r) => {
   await endPortalSessions(out.email);
   return { ok: true };
 }));
+app.post('/api/w/password', express.json({ limit: '10kb' }), W_(async (_t, r) => Admin.changeOwnPassword(String(r.s.user.email || ''), r.body || {})));
+app.get('/api/w/password', W_(async (_t, r) => ({ mustChange: await Admin.mustChange(String(r.s.user.email || '').toLowerCase()) })));
 app.get('/api/w/security', W_(async (t, r) => ({ ...(await Admin.myOtp(String(r.s.user.email || '').toLowerCase())), setupUrl: `${LINKS.account}#/account-security/signing-in`, passwordUrl: `${LINKS.account}#/account-security/signing-in` })));
 app.get('/api/admin/team', A((c) => Admin.team(c)));
 app.post('/api/admin/team/inbox', A((c, r) => Admin.saveInbox(c, r.body)));
@@ -881,6 +885,7 @@ app.get('/admin/reveal/:k', (req, res) => {             // temporary password fr
 <body><main class="main" style="max-width:520px;margin:60px auto"><div class="panel" style="padding:22px">${r ? `<h1 style="font-size:19px;margin-bottom:8px">Temporary password for ${esc(r.email)}</h1><p class="dim">Give it to them privately. They choose their own password at first sign-in. This page works only once.</p><p style="font:700 22px ui-monospace,monospace;letter-spacing:.05em;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--field);user-select:all">${esc(r.password)}</p>`
     : '<h1 style="font-size:19px">This link has expired or was already used</h1><p class="dim">Reset the password again from Company admin.</p>'}<p><a class="btn" href="/admin">Company admin</a></p></div></main></body>`);
 });
+app.get('/password', (_req, res) => res.sendFile('password.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 app.get('/admin', (_req, res) => res.sendFile('admin.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
 
 app.use(express.static('public', { maxAge: '1h', index: false }));

@@ -170,6 +170,7 @@ services:
       MAIL_HOST: "${MAIL_HOST}"
       NEXTCLOUD_URL: http://nextcloud
       PORTAL_ADMIN_SECRET: "${PORTAL_ADMIN_SECRET}"               # sign-in admin service account (scripts/portal.sh)
+      PWCHECK_SECRET: "${PWCHECK_SECRET:-}"                       # checks the current password when someone changes it (scripts/portal.sh)
       MEET_SECRET: "${LIVEKIT_API_SECRET}"                       # signs "may host a meeting" tickets for Meet (same value as meet)
       MEET_INTERNAL: http://meet:3000
       WORKSPACE_LINK_SECRET: "${WORKSPACE_LINK_SECRET}"           # AI connector link with globalhostia.com (same value in the website's env)

@@ -63,6 +63,18 @@ $OCC config:system:set overwriteprotocol --value=https >/dev/null
 
 setenv PORTAL_OIDC_SECRET "$CSECRET"
 setenv PORTAL_ADMIN_SECRET "$ASECRET"
+
+# One password for sign-in and mail: passwords are changed only through the portal (/password), which sets them on the
+# sign-in server and the mail server together. So: a client that may only check a password (direct grant, no other
+# flow), Keycloak's own "forgot password" and "update password" off (they would change the sign-in copy alone).
+if ! $KC get clients -r workspace -q clientId=workspace-pwcheck --fields id | jq -e '.[0].id' >/dev/null; then
+  $KC create clients -r workspace -s clientId=workspace-pwcheck -s enabled=true -s publicClient=false \
+    -s serviceAccountsEnabled=false -s standardFlowEnabled=false -s implicitFlowEnabled=false -s directAccessGrantsEnabled=true >/dev/null
+fi
+PID="$($KC get clients -r workspace -q clientId=workspace-pwcheck --fields id | jq -r '.[0].id')"
+setenv PWCHECK_SECRET "$($KC get "clients/$PID/client-secret" -r workspace | jq -r .value)"
+$KC update realms/workspace -s resetPasswordAllowed=false >/dev/null
+$KC update authentication/required-actions/UPDATE_PASSWORD -r workspace -s enabled=false >/dev/null 2>&1 || true
 # AI connector link (globalhostia.com connector ↔ this portal): shared secret + long-lived sign-in (offline_access) for the link
 grep -q '^WORKSPACE_LINK_SECRET=.\{32,\}' .env || setenv WORKSPACE_LINK_SECRET "$(gen 48)"
 OFF="$($KC get client-scopes -r workspace | jq -r '.[] | select(.name=="offline_access") | .id')"

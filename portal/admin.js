@@ -61,6 +61,52 @@ async function kc(path, { method = 'GET', body } = {}) {
   if (!r.ok) throw new Http(502, `Sign-in service: ${r.status}`);
   return r.status === 204 || r.status === 201 ? { location: r.headers.get('location') } : r.json();
 }
+// One password for sign-in and mail: the sign-in server (Keycloak) and the mail server (Stalwart) each keep a copy, so every
+// password change goes through the portal, which sets both. Keycloak's own password pages are off (scripts/portal.sh);
+// "must choose a new password" is our attribute ghMustChange (checked after web sign-in), not Keycloak's temporary flag.
+const MUST = 'ghMustChange';
+async function setAttr(u, k, on) {
+  const attributes = { ...(u.attributes || {}) }; if (on) attributes[k] = ['true']; else delete attributes[k];
+  const requiredActions = (u.requiredActions || []).filter((a) => a !== 'UPDATE_PASSWORD');
+  // send the whole profile back: with Keycloak's user profile a partial update can clear names
+  await kc(`/users/${u.id}`, { method: 'PUT', body: { username: u.username, email: u.email, firstName: u.firstName, lastName: u.lastName, enabled: u.enabled, emailVerified: u.emailVerified, attributes, requiredActions } });
+}
+/** Set the person's password on the sign-in server and the mail server together. */
+export async function setBothPasswords(email, pw, { mustChange = false } = {}) {
+  const u = await kcFind(email); if (!u) throw new Http(404, 'That user was not found');
+  await accUpdate(email, { credentials: { 0: { '@type': 'Password', secret: pw } } });
+  await kc(`/users/${u.id}/reset-password`, { method: 'PUT', body: { type: 'password', value: pw, temporary: false } });
+  await setAttr(await kcFind(email), MUST, mustChange);
+}
+export async function mustChange(email) { try { const u = await kcFind(email); return !!u?.attributes?.[MUST]?.length || (u?.requiredActions || []).includes('UPDATE_PASSWORD'); } catch { return false; } }
+// is this the person's current password? (direct check on the sign-in server; 2-step users add their code)
+async function passwordOk(email, pw, otp) {
+  const r = await fetch(`${KC}/realms/${REALM}/protocol/openid-connect/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'workspace-pwcheck', client_secret: env.PWCHECK_SECRET || '', username: email, password: pw, scope: 'openid', ...(otp ? { totp: otp } : {}) }),
+    signal: AbortSignal.timeout(10_000) });
+  if (r.ok) return 'ok';
+  const j = await r.json().catch(() => ({}));
+  if (/totp|otp/i.test(`${j.error_description || ''}`)) return 'otp';
+  if (j.error === 'unauthorized_client' || r.status >= 500) throw new Http(503, 'Password check is not set up yet (run scripts/portal.sh)');
+  return /not fully set up|required action/i.test(`${j.error_description || ''}`) ? 'ok' : 'bad';
+}
+const pwTries = new Map();
+export async function changeOwnPassword(email, { current, next, otp }) {
+  email = String(email || '').toLowerCase();
+  const t = (pwTries.get(email) || []).filter((x) => Date.now() - x < 15 * 60_000); if (t.length >= 5) throw new Http(429, 'Too many tries. Wait 15 minutes.');
+  next = String(next || '');
+  if (next.length < 10 || next.length > 128) throw bad('Choose a password of at least 10 characters');
+  if (next === String(current || '')) throw bad('Choose a password different from the current one');
+  if (next.toLowerCase().includes(email.split('@')[0]) && email.split('@')[0].length > 3) throw bad('Do not use your email name in the password');
+  const ok = await passwordOk(email, String(current || ''), String(otp || '').replace(/\D/g, ''));
+  if (ok === 'otp') throw new Http(400, 'Enter the 6-digit code from your authenticator app', 'otp');
+  if (ok !== 'ok') { t.push(Date.now()); pwTries.set(email, t); throw bad('Your current password is not right'); }
+  await setBothPasswords(email, next);
+  pwTries.delete(email);
+  const b = await Brands.byEmail(email).catch(() => null);
+  if (b) await audit(b, email, 'changed their password (sign-in and mail)');
+  return { ok: true };
+}
 const kcFind = async (email) => (await kc(`/users?email=${encodeURIComponent(email)}&exact=true&briefRepresentation=false`))[0] || null;
 
 // ---------- mail server API (Stalwart 1.2+ management over JMAP: x:Domain, x:Account, x:MailingList) ----------
@@ -229,8 +275,7 @@ export async function mySecurity(email) {
 export async function notMe(email) {
   const u = await kcFind(email); if (!u) return false;
   await kc(`/users/${u.id}/logout`, { method: 'POST' });
-  const ra = new Set(u.requiredActions || []); ra.add('UPDATE_PASSWORD');
-  await kc(`/users/${u.id}`, { method: 'PUT', body: { requiredActions: [...ra] } });
+  await setAttr(u, MUST, true);   // new password at the next web sign-in (set on sign-in and mail together)
   const b = await Brands.byEmail(email).catch(() => null);
   if (b) await audit(b, email, 'reported a sign-in that was not them: signed out everywhere, new password required');
   return true;
@@ -404,7 +449,7 @@ export async function createUser(ctx, body) {
   const newId = made.created?.u1?.id;
   try {
     await kc('/users', { method: 'POST', body: { username: email, email, emailVerified: true, firstName: first, lastName: last, enabled: true,
-      attributes: { company: [b.slug], ...(body.service ? { service: ['true'] } : {}) }, credentials: [{ type: 'password', value: pw, temporary: !body.service }],
+      attributes: { company: [b.slug], ...(body.service ? { service: ['true'] } : { [MUST]: ['true'] }) }, credentials: [{ type: 'password', value: pw, temporary: false }],
       requiredActions: !body.service && (await metaLoad(b.slug)).security?.require2fa ? ['CONFIGURE_TOTP'] : [] } });
   } catch (e) { if (newId) await jmap('x:Account/set', { destroy: [newId] }).catch(() => {}); throw e; }
   await audit(b, ctx.who, `created ${email}${body.service ? ' (service account: password does not expire on first sign-in)' : ''}`);
@@ -412,9 +457,7 @@ export async function createUser(ctx, body) {
 }
 export async function resetPassword(ctx, email, opts = {}) {
   domainOf(ctx.b, email); const pw = password();
-  await accUpdate(email, { credentials: { 0: { '@type': 'Password', secret: pw } } });
-  const u = await kcFind(email);
-  if (u) await kc(`/users/${u.id}/reset-password`, { method: 'PUT', body: { type: 'password', value: pw, temporary: !opts.service } });
+  await setBothPasswords(email, pw, { mustChange: !opts.service });
   await audit(ctx.b, ctx.who, `reset password ${email}${opts.service ? ' (no change needed at sign-in)' : ''}`);
   return { email, password: pw };
 }
