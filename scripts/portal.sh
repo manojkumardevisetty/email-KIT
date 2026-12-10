@@ -42,12 +42,20 @@ if ! $KC get "clients/$CID/protocol-mappers/models" -r workspace | jq -e '.[] | 
     -s 'config."jsonType.label"=String' -s 'config."access.token.claim"=true' -s 'config."id.token.claim"=true' -s 'config."userinfo.token.claim"=true' >/dev/null
 fi
 
-# the workspace app accepts the user's own sign-in token (used by the home page to read mail, calendar and files)
+# the access token carries the person's full name ("name"), so bearer requests from the apps and the AI connector keep the
+# workspace display name right (user_oidc only maps it from the token; Mail uses it as the sender name)
+if ! $KC get "clients/$CID/protocol-mappers/models" -r workspace | jq -e '.[] | select(.name=="full name")' >/dev/null; then
+  $KC create "clients/$CID/protocol-mappers/models" -r workspace -s name="full name" -s protocol=openid-connect \
+    -s protocolMapper=oidc-full-name-mapper -s 'config."access.token.claim"=true' -s 'config."id.token.claim"=true' -s 'config."userinfo.token.claim"=true' >/dev/null
+fi
+
+# the workspace app accepts the user's own sign-in token (used by the home page to read mail, calendar and files);
+# bearer provisioning: user_oidc updates display name, email and company group from that token, not only on web sign-in
 OCC="docker compose exec -T -u www-data nextcloud php occ"
 $OCC user_oidc:provider GlobalHostia --clientid=workspace-app --clientsecret="$CSECRET" \
   --discoveryuri="https://id.${BASE_DOMAIN}/realms/workspace/.well-known/openid-configuration" \
   --scope="openid email profile" --unique-uid=0 --mapping-uid=preferred_username --mapping-display-name=name --mapping-email=email \
-  --check-bearer=1 --bearer-provisioning=0 --group-provisioning=1 --mapping-groups=company --group-whitelist-regex='/^(?!admin$)/' >/dev/null
+  --check-bearer=1 --bearer-provisioning=1 --group-provisioning=1 --mapping-groups=company --group-whitelist-regex='/^(?!admin$)/' >/dev/null
 # the home page talks to the workspace over the internal network as "nextcloud"
 $OCC config:system:get trusted_domains | grep -qx nextcloud || $OCC config:system:set trusted_domains 9 --value=nextcloud >/dev/null
 $OCC config:system:set overwritehost --value="workspace.${BASE_DOMAIN}" >/dev/null       # share links and emails use the public address, not the internal name
