@@ -478,13 +478,25 @@ async function meta(file) {
 }
 const readOpt = (f) => Store.readText(f).catch(() => '');
 const isDone = async (n) => !!(await Store.head(`${n}.done`).catch(() => null)) || !!((await readOpt(`${n.replace(/\.mp4$/, '')}.txt`)) || (await readOpt(`${n}.txt`)));
+const has = async (n) => !!(await Store.head(n).catch(() => null));
+/** AI notes state of a recording: none (video only, no AI notes recorder) | preparing | ready (transcript or summary exists)
+ *  | nospeech (finished, nothing was said) | failed */
+async function aiState(file, m) {
+  const base = file.replace(/\.mp4$/, '');
+  if (await has(`${base}.txt`) || await has(`${base}.summary.md`) || await has(`${file}.txt`)) return 'ready';
+  if (recKind(m) === 'video') return 'none';
+  const done = await has(`${file}.done`) ? (await readOpt(`${file}.done`)).trim() : null;
+  if (done === null) return 'preparing';
+  if (done === 'video-only') return 'none';
+  return done === 'error' ? 'failed' : 'nospeech';
+}
 export async function recordings(email) {
   email = String(email).toLowerCase();
   let vids = []; try { vids = (await Store.list()).filter((v) => RFILE.test(v.file)); } catch (e) { console.error('recordings list', e?.name || 'error'); return []; }
   const out = [];
   for (const v of vids) {
     const m = await meta(v.file); if (!m || !(m.emails || []).map((x) => String(x).toLowerCase()).includes(email)) continue;
-    out.push({ file: v.file, title: m.title || m.room || 'Meeting', room: m.room || '', at: v.at, expires: expiresAt(v.at), keepDays: KEEP_DAYS, size: v.size, people: (m.emails || []).length, ready: await isDone(v.file), kind: recKind(m) });
+    out.push({ file: v.file, title: m.title || m.room || 'Meeting', room: m.room || '', at: v.at, expires: expiresAt(v.at), keepDays: KEEP_DAYS, size: v.size, people: (m.emails || []).length, kind: recKind(m), ...await (async () => { const ai = await aiState(v.file, m); return { ai, ready: ai === 'ready' }; })() });
   }
   return out.sort((a, b) => b.at - a.at);
 }
@@ -499,7 +511,7 @@ export async function recording(email, file) {
   const st = await Store.head(file).catch(() => null); const at = st?.at || Date.now();
   const notesRaw = await pick('.notes.json');
   return { file, title: m.title || m.room || 'Meeting', kind: recKind(m), at, expires: expiresAt(at), keepDays: KEEP_DAYS, size: st?.size || 0, emails: m.emails || [], transcript: await pick('.txt'), vtt: await pick('.vtt'), summary: await pick('.summary.md'),
-    notes: (() => { try { return JSON.parse(notesRaw) || null; } catch { return null; } })(), doc: !!(await Store.head(`${base}.notes.docx`).catch(() => null)), done: await isDone(file) };
+    notes: (() => { try { return JSON.parse(notesRaw) || null; } catch { return null; } })(), doc: !!(await Store.head(`${base}.notes.docx`).catch(() => null)), done: await isDone(file), ai: await aiState(file, m) };
 }
 /** delete a recording for everyone who received it: video, details, transcript, captions, summary and notes */
 export async function deleteRecording(email, file) {

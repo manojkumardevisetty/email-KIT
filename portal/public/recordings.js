@@ -1,4 +1,6 @@
 // Recordings: meetings you took part in, with the video, a clickable transcript, the assistant summary and "Ask about this meeting".
+const AI_LABEL = { none: 'No AI notes', preparing: 'Preparing transcript…', ready: 'Transcript and summary ready', nospeech: 'No speech found', failed: 'AI notes failed' };
+const AI_EMPTY = { none: 'No AI notes for this recording. Turn on AI notes in the meeting to get a transcript and summary.', preparing: 'The transcript is being prepared.', nospeech: 'No speech was found in this recording.', failed: 'The AI notes could not be made for this recording.' };
 (async () => {
   const { el, ico, btn, api, toast, size, when, field, modal } = GH;
   const page = GH.$('page');
@@ -19,7 +21,7 @@
   function render(arr) {
     if (!arr.length) { list.replaceChildren(el('div', 'empty', 'No recordings yet. Start one from the meeting controls (host only).')); return; }
     list.replaceChildren(...arr.map((r) => { const row = el('div', 'recrow' + (cur === r.file ? ' on' : ''), el('span', 'thumb', ico('play')),
-      el('div', 'ell', el('b', null, r.title), el('div', 'small dim', `${when(r.at)} · ${size(r.size)} · ${r.people} people`), el('div', 'small ' + (left(r.expires) <= 3 ? 'warn' : 'dim'), left(r.expires) <= 0 ? 'Deleted today' : `Deleted on ${short(r.expires)}`), r.ready ? el('span', 'pill', 'Transcript ready') : el('span', 'pill', 'Transcribing…')));
+      el('div', 'ell', el('b', null, r.title), el('div', 'small dim', `${when(r.at)} · ${size(r.size)} · ${r.people} people`), el('div', 'small ' + (left(r.expires) <= 3 ? 'warn' : 'dim'), left(r.expires) <= 0 ? 'Deleted today' : `Deleted on ${short(r.expires)}`), el('span', 'pill', AI_LABEL[r.ai] || (r.ready ? 'Transcript ready' : 'Preparing transcript…'))));
       row.onclick = () => openRec(r.file); row.tabIndex = 0; return row; }));
   }
   async function openRec(file) {
@@ -69,13 +71,13 @@
       quick: () => { const n = r.notes || {}; const box = el('div', 'md');
         if (n.quick?.length) { box.append(el('h3', null, 'Quick notes')); const ul = el('ul'); n.quick.forEach((x) => ul.append(el('li', null, x))); box.append(ul); }
         if (n.next_steps?.length) { box.append(el('h3', null, 'Next steps')); const ul = el('ul'); n.next_steps.forEach((x) => ul.append(el('li', null, [x.owner && `${x.owner}: `, x.task, x.due && ` (by ${x.due})`].filter(Boolean).join('')))); box.append(ul); }
-        return box.childNodes.length ? [box] : [r.summary ? md(r.summary) : el('div', 'empty', r.transcript ? 'No notes for this meeting. The transcript is ready.' : 'Notes appear here a few minutes after the meeting ends.')]; },
+        return box.childNodes.length ? [box] : [r.summary ? md(r.summary) : el('div', 'empty', r.transcript ? 'No notes for this meeting. The transcript is ready.' : (r.ai && r.ai !== 'preparing' ? AI_EMPTY[r.ai] : 'Notes appear here a few minutes after the meeting ends.'))]; },
       summary: () => { const n = r.notes;
         if (n && (n.sections?.length || n.decisions?.length || n.open_questions?.length)) { const box = el('div', 'md');
           const list = (h, xs) => { if (!xs?.length) return; box.append(el('h3', null, h)); const ul = el('ul'); xs.forEach((x) => ul.append(el('li', null, x))); box.append(ul); };
           (n.sections || []).forEach((s) => list(s.heading, s.points)); list('Decisions', n.decisions); list('Open questions', n.open_questions); return [box]; }
-        return [r.summary ? md(r.summary) : el('div', 'empty', r.transcript ? 'No summary for this meeting. The transcript is ready.' : 'The transcript and summary appear here a few minutes after the meeting ends.')]; },
-      transcript: () => lines.length ? lines : [r.transcript ? el('div', 'md', r.transcript) : el('div', 'empty', 'Not ready yet.')],
+        return [r.summary ? md(r.summary) : el('div', 'empty', r.transcript ? 'No summary for this meeting. The transcript is ready.' : (r.ai && r.ai !== 'preparing' ? AI_EMPTY[r.ai] : 'The transcript and summary appear here a few minutes after the meeting ends.'))]; },
+      transcript: () => lines.length ? lines : [r.transcript ? el('div', 'md', r.transcript) : el('div', 'empty', AI_EMPTY[r.ai] || 'Not ready yet.')],
       ask: () => [el('div', 'empty small', 'Ask anything about this meeting. Answers come only from what was said.'), el('div', 'ask', ask, go), answer]
     };
     tr.append(seg, pane);
