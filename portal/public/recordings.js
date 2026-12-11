@@ -10,6 +10,7 @@
   let items = [], cur = null;
   const left = (exp) => Math.max(0, Math.ceil((exp - Date.now()) / 864e5));
   const day = (t) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
+  const short = (t) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
   async function load() {
     list.replaceChildren(el('div', 'skel'), el('div', 'skel'));
     try { items = await api('/api/w/rec'); } catch (e) { list.replaceChildren(el('div', 'empty', e.message)); return; }
@@ -18,7 +19,7 @@
   function render(arr) {
     if (!arr.length) { list.replaceChildren(el('div', 'empty', 'No recordings yet. Start one from the meeting controls (host only).')); return; }
     list.replaceChildren(...arr.map((r) => { const row = el('div', 'recrow' + (cur === r.file ? ' on' : ''), el('span', 'thumb', ico('play')),
-      el('div', 'ell', el('b', null, r.title), el('div', 'small dim', `${when(r.at)} · ${size(r.size)} · ${r.people} people`), el('div', 'small ' + (left(r.expires) <= 3 ? 'warn' : 'dim'), `Deleted ${left(r.expires) <= 0 ? 'today' : `in ${left(r.expires)} day${left(r.expires) === 1 ? '' : 's'}`}`), r.ready ? el('span', 'pill', 'Transcript ready') : el('span', 'pill', 'Transcribing…')));
+      el('div', 'ell', el('b', null, r.title), el('div', 'small dim', `${when(r.at)} · ${size(r.size)} · ${r.people} people`), el('div', 'small ' + (left(r.expires) <= 3 ? 'warn' : 'dim'), left(r.expires) <= 0 ? 'Deleted today' : `Deleted on ${short(r.expires)}`), r.ready ? el('span', 'pill', 'Transcript ready') : el('span', 'pill', 'Transcribing…')));
       row.onclick = () => openRec(r.file); row.tabIndex = 0; return row; }));
   }
   async function openRec(file) {
@@ -29,6 +30,14 @@
     const tb = el('div', 'toolbar', btn('iconbtn back-m', 'back', null, () => { wrap.classList.remove('reading'); cur = null; render(items); }, 'Back'), el('h2', null, r.title));
     const dl = el('a', 'btn', ico('download'), 'Download'); dl.href = `${vid.src}?download=1`; dl.download = file; tb.append(dl);
     tb.append(btn('btn', 'share', 'Share', () => shareRec(file, r.title)));
+    tb.append(btn('btn btn--danger', 'trash', 'Delete', () => {
+      const go = btn('btn btn--danger', null, 'Delete for everyone', async () => {
+        go.disabled = true;
+        try { await api(`/api/w/rec/${encodeURIComponent(file)}/delete`, { method: 'POST', body: {} }); close(); items = items.filter((x) => x.file !== file); cur = null; wrap.classList.remove('reading'); render(items); empty(); history.replaceState(null, '', '/recordings'); toast('Recording deleted'); }
+        catch (e) { go.disabled = false; toast(e.message); }
+      });
+      const close = modal('Delete this recording?', el('p', null, `The video, transcript, summary and notes are deleted right away for all ${r.emails.length} people who received it, and its share link stops working. This cannot be undone.`), [btn('btn', null, 'Cancel', () => close()), go]);
+    }));
     // the notes document (quick notes, summary notes, transcript): open/download, or save a copy to Files
     if (r.doc) {
       const doc = el('a', 'btn', ico('download'), 'Notes document'); doc.href = `/api/w/rec/${encodeURIComponent(file)}/doc`; tb.append(doc);

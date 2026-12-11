@@ -117,6 +117,23 @@ picked up by the cron line within 5 minutes: `*/5 * * * * /opt/gh-workspace/scri
 
 Privacy check (each Mail account belongs to its own user): `15 3 * * * /opt/gh-workspace/scripts/mail-account-audit.sh >> /var/log/gh-mail-audit.log 2>&1` (run with `--fix` to detach wrong ones).
 
+## Meeting recordings in object storage
+
+With `REC_S3_BUCKET` empty, recordings stay in the `recordings` volume exactly as before.
+Set the five `REC_S3_*` lines in `.env` to keep them in GlobalHostia Object Storage instead:
+
+- The recorder uploads straight to the bucket as `rec/<room>/<file>.mp4`, with the `.json` details next to it. No video is kept on the server disk.
+- The Recordings page and share links play and download through links valid for 15 minutes; the bucket stays private.
+- The transcriber reads only the audio through such a link into a temporary file, uploads the transcript, summary and notes next to the video, and deletes the temporary file at once.
+- Recordings are deleted after `RECORDING_KEEP_DAYS` (7), together with their transcript, summary and notes. Deleting one on the Recordings page removes all its files immediately.
+- Use one access key limited to this bucket. Keys and links are never written to the logs.
+
+Optional safety net: a lifecycle rule on the bucket that expires everything under `rec/` after 8 days, in case the server is off when a recording is due:
+
+```json
+{"Rules":[{"ID":"expire-recordings","Status":"Enabled","Filter":{"Prefix":"rec/"},"Expiration":{"Days":8}}]}
+```
+
 ## Updating
 
 ```bash

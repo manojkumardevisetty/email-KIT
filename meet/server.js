@@ -2,7 +2,8 @@
 // Tokens are short-lived and scoped to one room. Recording writes <room>-<time>.mp4 plus a .json sidecar
 // (room, title, who to email the transcript to), which the transcriber picks up when the file is complete.
 import express from 'express';
-import { AccessToken, DataPacket_Kind, EgressClient, EncodedFileOutput, EncodedFileType, RoomServiceClient } from 'livekit-server-sdk';
+import { AccessToken, DataPacket_Kind, EgressClient, EncodedFileOutput, EncodedFileType, RoomServiceClient, S3Upload } from 'livekit-server-sdk';
+import * as Store from './recstore.js';
 import { writeFile, readFile, stat, readdir, unlink, mkdir, rename } from 'node:fs/promises';
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -90,25 +91,16 @@ async function tokenFor(room, name, host) {
 // captions, summary and notes. Deleted recordings cannot be restored. Runs at start and every hour.
 const KEEP_DAYS = Math.max(1, Number(process.env.RECORDING_KEEP_DAYS) || 7);
 async function sweepRecordings() {
-  let names; try { names = await readdir('/recordings'); } catch { return; }
+  // works the same on the local disk and in the Object Storage bucket (recstore.js)
+  let all; try { all = await Store.listAll(); } catch (e) { console.error('recordings sweep', e?.name || 'error'); return; }
   const cutoff = Date.now() - KEEP_DAYS * 864e5; let gone = 0;
-  for (const n of names.filter((x) => /^[\w.-]{3,160}\.mp4$/.test(x))) {
-    const st = await stat(`/recordings/${n}`).catch(() => null); if (!st || st.mtimeMs > cutoff) continue;
-    const base = n.replace(/\.mp4$/, '');
-    for (const f of names.filter((x) => x === n || x.startsWith(`${n}.`) || x.startsWith(`${base}.`))) await unlink(`/recordings/${f}`).catch(() => {});
-    gone++;
-  }
+  for (const v of all.filter((x) => Store.FILE.test(x.name) && x.at <= cutoff)) { await Store.remove(v.name).catch((e) => console.error('recordings delete', e?.name || 'error')); gone++; }
   // leftovers with no video (failed or cancelled recordings): transcripts, captions, notes, metadata
-  let left; try { left = await readdir('/recordings'); } catch { left = []; }
-  const videos = new Set(left.filter((x) => x.endsWith('.mp4')).map((x) => x.replace(/\.mp4$/, '')));
-  let orphans = 0;
-  for (const f of left.filter((x) => !x.endsWith('.mp4') && /^[\w.-]+$/.test(x))) {
-    const base = f.replace(/\.mp4\..*$/, '').replace(/\.(json|txt|vtt|summary\.md|done|md)$/, '');
-    if (videos.has(base)) continue;
-    const st = await stat(`/recordings/${f}`).catch(() => null); if (!st || !st.isFile() || st.mtimeMs > cutoff) continue;
-    await unlink(`/recordings/${f}`).catch(() => {}); orphans++;
-  }
-  if (gone || orphans) console.log(`recordings: deleted ${gone} older than ${KEEP_DAYS} days${orphans ? `, ${orphans} leftover file(s) with no video` : ''}`);
+  const videos = new Set(all.filter((x) => Store.FILE.test(x.name)).map((x) => x.name.replace(/\.mp4$/, '')));
+  const orphans = all.filter((x) => !x.name.endsWith('.mp4') && /^[\w.-]+$/.test(x.name) && x.at <= cutoff
+    && !videos.has(x.name.replace(/\.mp4\..*$/, '').replace(/\.(json|txt|vtt|summary\.md|notes\.json|notes\.docx|done|md)$/, '')));
+  await Store.removeNames(orphans).catch((e) => console.error('recordings delete', e?.name || 'error'));
+  if (gone || orphans.length) console.log(`recordings: deleted ${gone} older than ${KEEP_DAYS} days${orphans.length ? `, ${orphans.length} leftover file(s) with no video` : ''}${Store.s3on ? ' (object storage)' : ''}`);
 }
 sweepRecordings(); setInterval(sweepRecordings, 3600e3).unref?.();
 
@@ -270,7 +262,10 @@ app.post('/api/record/start', async (req, res) => {
   const file = kind === 'notes' ? `${room}-${stamp}-notes.mp4` : `${room}-${stamp}.mp4`;
   try {
     const info = await egress.startRoomCompositeEgress(room,
-      { file: new EncodedFileOutput({ fileType: EncodedFileType.MP4, filepath: `/out/${file}` }) },
+      { file: Store.s3on
+        // straight into the private Object Storage bucket: nothing is written to this server's disk
+        ? new EncodedFileOutput({ fileType: EncodedFileType.MP4, filepath: Store.egressKey(file), output: { case: 's3', value: new S3Upload(Store.egressS3()) } })
+        : new EncodedFileOutput({ fileType: EncodedFileType.MP4, filepath: `/out/${file}` }) },
       kind === 'notes' ? { audioOnly: true } : { layout: 'grid' });
     r.room = room; r.title = clean(req.body?.title, 120) || r.title || room;
     Object.assign(h, { egressId: info.egressId, recStarted: Date.now(), file }); savePending(r, h);
@@ -298,7 +293,7 @@ async function recoverPending() {
     if ([...rooms.values()].some((r) => holders(r).some((h) => h.file === file && h.egressId))) continue;   // still recording here
     // still recording after a restart: take it back into the room, so Stop works and the end is saved as usual
     let pm = null; try { pm = JSON.parse(await readFile(`${PENDING}/${n}`, 'utf8')); } catch {}
-    if (pm?.egressId && ROOM.test(String(pm.room || '')) && !(await stat(`/recordings/${file}.json`).catch(() => null))) {
+    if (pm?.egressId && ROOM.test(String(pm.room || '')) && !(await Store.head(`${file}.json`).catch(() => null))) {
       const info = (await egress.listEgress({ egressId: pm.egressId }).catch(() => []))[0];
       if (info && Number(info.status) <= 2) {                                           // 0 starting, 1 active, 2 ending
         const r = roomOf(pm.room); const h = holder(r, pm.notes ? 'notes' : 'video');
@@ -306,12 +301,12 @@ async function recoverPending() {
         continue;
       }
     }
-    const v = await stat(`/recordings/${file}`).catch(() => null);
-    if (await stat(`/recordings/${file}.json`).catch(() => null)) { await dropPending(file); continue; }
+    const v = await Store.head(file).catch(() => null);
+    if (await Store.head(`${file}.json`).catch(() => null)) { await dropPending(file); continue; }
     if (!v) { const p = await stat(`${PENDING}/${n}`).catch(() => null); if (p && Date.now() - p.mtimeMs > 6 * 3600_000) await dropPending(file); continue; }
-    if (!v.size || Date.now() - v.mtimeMs < 120_000) continue;                          // still being written: next round
-    try { const { egressId, recStarted, hostKey, ...meta } = pm || {}; await writeFile(`/recordings/${file}.json`, JSON.stringify(meta), 'utf8'); await dropPending(file); console.log('recording recovered after restart', file); }
-    catch (e) { console.error('recover', file, e?.message || e); }
+    if (!v.size || Date.now() - v.at < 120_000) continue;                          // still being written: next round
+    try { const { egressId, recStarted, hostKey, ...meta } = pm || {}; await Store.write(`${file}.json`, JSON.stringify(meta), 'application/json'); await dropPending(file); console.log('recording recovered after restart', file); }
+    catch (e) { console.error('recover', file, e?.name || 'error'); }
   }
 }
 setTimeout(recoverPending, 5_000); setInterval(recoverPending, 5 * 60_000);
@@ -322,9 +317,9 @@ async function finishRecording(h, job) {
     let info; try { info = (await egress.listEgress({ egressId: job.id }))[0]; } catch (e) { console.error('record status', e?.message || e); continue; }
     const st = Number(info?.status);                                 // 3 = complete, 4 = failed, 5 = aborted, 6 = limit reached
     if (st === 3 || st === 6) {
-      const ok = await stat(`/recordings/${job.file}`).then((x) => x.size > 0).catch(() => false);
+      const ok = await Store.head(job.file).then((x) => !!x && x.size > 0).catch(() => false);
       if (!ok) { h.lastRecording = { file: job.file, status: 'failed', error: 'The recording file is missing.' }; console.error('record missing file', job.file); return; }
-      await writeFile(`/recordings/${job.file}.json`, JSON.stringify(job.meta), 'utf8').catch((e) => console.error('sidecar', e?.message || e));
+      await Store.write(`${job.file}.json`, JSON.stringify(job.meta), 'application/json').catch((e) => console.error('sidecar', e?.name || 'error'));
       dropPending(job.file); h.lastRecording = { file: job.file, status: 'saved' }; return;
     }
     if (st === 4 || st === 5) { dropPending(job.file); h.lastRecording = { file: job.file, status: 'failed', error: String(info?.error || 'Recording failed').slice(0, 200) }; console.error('record failed', info?.error); return; }

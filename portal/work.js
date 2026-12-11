@@ -1,5 +1,6 @@
 // Mail, Calendar, Files and Recordings for the portal's own pages. Everything goes through the workspace app (Nextcloud)
 // with the signed-in person's token, so people only ever see their own data. Recordings are read from the shared recordings volume.
+import * as Store from './recstore.js';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { randomUUID, createHash } from 'node:crypto';
 import { nc, enc, tag, unxml, NC_URL, calendars } from './nextcloud.js';
@@ -463,24 +464,27 @@ export async function shares(t) {
 export async function unshare(t, id) { if (!/^\d+$/.test(String(id))) throw bad('Bad share'); await nc(t, `${OCS}/${id}?format=json`, { method: 'DELETE' }); return { ok: true }; }
 
 // ================= RECORDINGS =================
-const REC = process.env.RECORDINGS_DIR || '/recordings';
-const RFILE = /^[\w.-]{3,160}\.mp4$/;
+// Stored in GlobalHostia Object Storage when REC_S3_BUCKET is set, else in /recordings (recstore.js decides).
+const RFILE = Store.FILE;
 export const KEEP_DAYS = Math.max(1, Number(process.env.RECORDING_KEEP_DAYS) || 7);
 const expiresAt = (at) => at + KEEP_DAYS * 864e5;
+const metaCache = new Map();                     // a recording's details never change once written
 async function meta(file) {
-  for (const f of [`${file}.json`, `${file.replace(/\.mp4$/, '')}.json`]) { try { return JSON.parse(await readFile(`${REC}/${f}`, 'utf8')); } catch {} }
+  if (metaCache.has(file)) return metaCache.get(file);
+  for (const f of [`${file}.json`, `${file.replace(/\.mp4$/, '')}.json`]) {
+    try { const t = await Store.readText(f); if (!t) continue; const m = JSON.parse(t); if (metaCache.size > 2000) metaCache.clear(); metaCache.set(file, m); return m; } catch {}
+  }
   return null;
 }
-const readOpt = (f) => readFile(`${REC}/${f}`, 'utf8').catch(() => '');
+const readOpt = (f) => Store.readText(f).catch(() => '');
+const isDone = async (n) => !!(await Store.head(`${n}.done`).catch(() => null)) || !!((await readOpt(`${n.replace(/\.mp4$/, '')}.txt`)) || (await readOpt(`${n}.txt`)));
 export async function recordings(email) {
   email = String(email).toLowerCase();
-  let names = []; try { names = (await readdir(REC)).filter((n) => RFILE.test(n)); } catch { return []; }
+  let vids = []; try { vids = (await Store.list()).filter((v) => RFILE.test(v.file)); } catch (e) { console.error('recordings list', e?.name || 'error'); return []; }
   const out = [];
-  for (const n of names) {
-    const m = await meta(n); if (!m || !(m.emails || []).map((x) => String(x).toLowerCase()).includes(email)) continue;
-    const s = await stat(`${REC}/${n}`).catch(() => null); if (!s) continue;
-    const done = !!(await stat(`${REC}/${n}.done`).catch(() => null)) || !!(await readOpt(`${n.replace(/\.mp4$/, '')}.txt`) || await readOpt(`${n}.txt`));
-    out.push({ file: n, title: m.title || m.room || 'Meeting', room: m.room || '', at: s.mtimeMs, expires: expiresAt(s.mtimeMs), keepDays: KEEP_DAYS, size: s.size, people: (m.emails || []).length, ready: done, kind: recKind(m) });
+  for (const v of vids) {
+    const m = await meta(v.file); if (!m || !(m.emails || []).map((x) => String(x).toLowerCase()).includes(email)) continue;
+    out.push({ file: v.file, title: m.title || m.room || 'Meeting', room: m.room || '', at: v.at, expires: expiresAt(v.at), keepDays: KEEP_DAYS, size: v.size, people: (m.emails || []).length, ready: await isDone(v.file), kind: recKind(m) });
   }
   return out.sort((a, b) => b.at - a.at);
 }
@@ -492,14 +496,21 @@ export async function recording(email, file) {
   if (!m || !(m.emails || []).map((x) => String(x).toLowerCase()).includes(String(email).toLowerCase())) throw new Http(404, 'Recording not found');
   const base = file.replace(/\.mp4$/, '');
   const pick = async (ext) => (await readOpt(`${file}${ext}`)) || (await readOpt(`${base}${ext}`));
-  const st = await stat(`${REC}/${file}`).catch(() => null); const at = st?.mtimeMs || Date.now();
+  const st = await Store.head(file).catch(() => null); const at = st?.at || Date.now();
   const notesRaw = await pick('.notes.json');
   return { file, title: m.title || m.room || 'Meeting', kind: recKind(m), at, expires: expiresAt(at), keepDays: KEEP_DAYS, size: st?.size || 0, emails: m.emails || [], transcript: await pick('.txt'), vtt: await pick('.vtt'), summary: await pick('.summary.md'),
-    notes: (() => { try { return JSON.parse(notesRaw) || null; } catch { return null; } })(), doc: !!(await stat(`${REC}/${base}.notes.docx`).catch(() => null)) };
+    notes: (() => { try { return JSON.parse(notesRaw) || null; } catch { return null; } })(), doc: !!(await Store.head(`${base}.notes.docx`).catch(() => null)), done: await isDone(file) };
+}
+/** delete a recording for everyone who received it: video, details, transcript, captions, summary and notes */
+export async function deleteRecording(email, file) {
+  await recording(email, file);                    // only someone who received it
+  const n = await Store.remove(file); metaCache.delete(file); return { ok: true, removed: n };
 }
 // the meeting notes document (quick notes, summary notes, transcript) written by the transcriber
-export const notesDocPath = (file) => { if (!RFILE.test(file)) throw bad('Bad recording'); return `${REC}/${file.replace(/\.mp4$/, '')}.notes.docx`; };
-export const recordingPath = (file) => { if (!RFILE.test(file)) throw bad('Bad recording'); return `${REC}/${file}`; };
+export const notesDocName = (file) => { if (!RFILE.test(file)) throw bad('Bad recording'); return `${file.replace(/\.mp4$/, '')}.notes.docx`; };
+export const notesDocPath = (file) => Store.pathOf(notesDocName(file));
+export const recordingPath = (file) => { if (!RFILE.test(file)) throw bad('Bad recording'); return Store.pathOf(file); };
+export { Store };
 
 // ================= PEOPLE (contacts + company directory) =================
 const vval = (card, key) => { const m = new RegExp(`^${key}(?:;[^:\\n]*)?:(.*)$`, 'im').exec(card); return m ? m[1].trim().replace(/\\([,;\\])/g, '$1').replace(/\\n/gi, ' ') : ''; };

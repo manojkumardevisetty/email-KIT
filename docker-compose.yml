@@ -158,6 +158,11 @@ services:
       PORTAL_PUBLIC: "https://app.${BASE_DOMAIN}"
       MEET_SECRET: "${LIVEKIT_API_SECRET}"            # only signed-in subscribers start meetings (same value as the portal)
       RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-7}"   # recordings + transcripts are deleted after this many days
+      REC_S3_ENDPOINT: "${REC_S3_ENDPOINT:-}"           # recordings in GlobalHostia Object Storage (empty REC_S3_BUCKET = local disk)
+      REC_S3_REGION: "${REC_S3_REGION:-us-east-1}"
+      REC_S3_BUCKET: "${REC_S3_BUCKET:-}"
+      REC_S3_ACCESS_KEY: "${REC_S3_ACCESS_KEY:-}"
+      REC_S3_SECRET_KEY: "${REC_S3_SECRET_KEY:-}"
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: [recordings:/recordings]
     mem_limit: 512m
@@ -182,6 +187,11 @@ services:
       MOBILE_REDIRECTS: "${MOBILE_REDIRECTS:-globalhostia-workspace://auth}"
       PRIVACY_EMAIL: "${PRIVACY_EMAIL:-support@globalhostia.com}"
       RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-7}"
+      REC_S3_ENDPOINT: "${REC_S3_ENDPOINT:-}"           # recordings in GlobalHostia Object Storage (empty REC_S3_BUCKET = local disk)
+      REC_S3_REGION: "${REC_S3_REGION:-us-east-1}"
+      REC_S3_BUCKET: "${REC_S3_BUCKET:-}"
+      REC_S3_ACCESS_KEY: "${REC_S3_ACCESS_KEY:-}"
+      REC_S3_SECRET_KEY: "${REC_S3_SECRET_KEY:-}"
       NEXTCLOUD_ADMIN_USER: "${NEXTCLOUD_ADMIN_USER}"           # to remove a deleted person's files account
       NEXTCLOUD_ADMIN_PASSWORD: "${NEXTCLOUD_ADMIN_PASSWORD}"
       NEXTCLOUD_DB_PASSWORD: "${NEXTCLOUD_DB_PASSWORD}"             # company backups read calendars and contacts
@@ -264,6 +274,11 @@ services:
       SMTP_PASSWORD: "${TRANSCRIPT_SMTP_PASSWORD}"
       MAIL_FROM: "${TRANSCRIPT_FROM}"
       RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-7}"
+      REC_S3_ENDPOINT: "${REC_S3_ENDPOINT:-}"           # recordings in GlobalHostia Object Storage (empty REC_S3_BUCKET = local disk)
+      REC_S3_REGION: "${REC_S3_REGION:-us-east-1}"
+      REC_S3_BUCKET: "${REC_S3_BUCKET:-}"
+      REC_S3_ACCESS_KEY: "${REC_S3_ACCESS_KEY:-}"
+      REC_S3_SECRET_KEY: "${REC_S3_SECRET_KEY:-}"
     volumes:
       - recordings:/recordings
       - whisper_models:/models
