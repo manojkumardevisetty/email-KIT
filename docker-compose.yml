@@ -118,6 +118,9 @@ services:
     <<: *restart
     image: ${NEXTCLOUD_IMAGE}
     entrypoint: /cron.sh
+    environment:                        # same cache/lock server as nextcloud, or background mail sync stalls
+      REDIS_HOST: valkey
+      REDIS_HOST_PASSWORD: "${VALKEY_PASSWORD}"
     volumes: [nextcloud_html:/var/www/html]
     depends_on: [nextcloud]
     mem_limit: 256m
