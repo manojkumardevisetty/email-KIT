@@ -45,6 +45,8 @@ for i in $(seq 1 60); do
 # ---------- 4. single sign-on (realm "workspace", one Organization per client company) ----------
 KC="docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh"
 $KC config credentials --server http://localhost:8080 --realm master --user "$KEYCLOAK_ADMIN" --password "$KEYCLOAK_ADMIN_PASSWORD" >/dev/null
+# admin (master) realm: lock after 5 wrong passwords; its pages are also blocked from outside in caddy/Caddyfile
+$KC update realms/master -s bruteForceProtected=true -s failureFactor=5 -s permanentLockout=false -s waitIncrementSeconds=60 -s maxFailureWaitSeconds=900 >/dev/null
 if ! $KC get realms/workspace >/dev/null 2>&1; then
   $KC create realms -s realm=workspace -s enabled=true -s displayName="$BRAND_NAME" -s loginTheme=globalhostia \
     -s organizationsEnabled=true -s registrationAllowed=false -s resetPasswordAllowed=false -s rememberMe=true \
@@ -93,7 +95,7 @@ cat <<TXT
     Home (start page for everyone)           https://app.${BASE_DOMAIN}
     Workspace (mail, calendar, files, chat)  https://workspace.${BASE_DOMAIN}
     Meetings                                 https://meet.${BASE_DOMAIN}
-    Sign-in / company & user admin           https://id.${BASE_DOMAIN}/admin   (user: ${KEYCLOAK_ADMIN})
+    Sign-in / company & user admin           https://id.${BASE_DOMAIN}/admin   (blocked from outside: add your IP to KC_ADMIN_IPS in .env, user: ${KEYCLOAK_ADMIN})
     Mail server admin                        https://${MAIL_HOST}       (password: docker compose logs stalwart | grep -i password)
     Status page                              https://status.${BASE_DOMAIN}
 

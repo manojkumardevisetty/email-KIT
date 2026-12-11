@@ -150,7 +150,7 @@ if [ -n "${S3_ACCESS_KEY:-}" ]; then bash scripts/backup.sh >> /var/log/gh-backu
 cat >> "$REPORT" <<TXT
 
 Running:
-  Home https://app.$D | Workspace https://workspace.$D | Meet https://meet.$D | Sign-in admin https://id.$D/admin | Mail admin https://$MAIL_HOST
+  Home https://app.$D | Workspace https://workspace.$D | Meet https://meet.$D | Sign-in admin https://id.$D/admin (only from IPs in KC_ADMIN_IPS) | Mail admin https://$MAIL_HOST
 All new passwords are in /opt/gh-workspace/.env (chmod 600). Copy it to the password manager; never into chat or git.
 
 Publish in DNS for $D (replace the OLD DKIM records - the old keys must stop working):

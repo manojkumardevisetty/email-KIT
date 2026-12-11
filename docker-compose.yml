@@ -12,7 +12,7 @@ services:
     <<: *restart
     image: caddy:2
     ports: ["80:80", "443:443", "443:443/udp"]
-    environment: { BASE_DOMAIN: "${BASE_DOMAIN}", MAIL_HOST: "${MAIL_HOST}", ACME_EMAIL: "${ACME_EMAIL}" }
+    environment: { BASE_DOMAIN: "${BASE_DOMAIN}", MAIL_HOST: "${MAIL_HOST}", ACME_EMAIL: "${ACME_EMAIL}", KC_ADMIN_IPS: "${KC_ADMIN_IPS:-127.0.0.1/32}" }
     volumes:
       - ./caddy:/etc/caddy:ro
       - caddy_data:/data
