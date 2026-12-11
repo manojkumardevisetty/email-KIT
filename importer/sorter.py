@@ -122,16 +122,51 @@ def save(path, data):
     os.replace(tmp, path)
 
 
+# One IMAP connection per mailbox stays open between passes (checked with NOOP), instead of a new TLS connection and
+# login for every mailbox on every pass. A connection the server closed (EOF, timeout) is reopened once, quietly.
+POOL = {}
+
+def _open(email):
+    ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE   # internal network only
+    im = imaplib.IMAP4_SSL(MAIL_HOST, 993, ssl_context=ctx, timeout=30)
+    im.login(f"{email}%{MASTER_USER}", MASTER_PASS)
+    return im
+
+def conn(email):
+    im = POOL.get(email)
+    if im is not None:
+        try:
+            if im.noop()[0] == "OK": return im
+        except Exception: pass
+        drop(email)
+    im = POOL[email] = _open(email)
+    return im
+
+def drop(email):
+    im = POOL.pop(email, None)
+    if im is None: return
+    try: im.logout()
+    except Exception: pass
+
+def prune(people):
+    for e in [e for e in POOL if e not in set(people)]: drop(e)
+
+LOST = (imaplib.IMAP4.abort, ssl.SSLError, ConnectionError, TimeoutError, OSError, EOFError)
+
 def sort_one(email, state):
+    try: return _sort_one(email, state)
+    except LOST:
+        drop(email)                       # the server closed the connection: reopen once and carry on
+        return _sort_one(email, state)
+
+def _sort_one(email, state):
     prefs = load(pref_path(email), {})
     blocked = "junk" in {*(prefs.get("senders") or {}).values(), *(prefs.get("domains") or {}).values()}
     if prefs.get("off") and not blocked:
         state.pop(email, None)   # turned back on later: start from the next new email, never sort what came in while off
         return 0
-    ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE   # internal network only
-    im = imaplib.IMAP4_SSL(MAIL_HOST, 993, ssl_context=ctx, timeout=30)
-    try:
-        im.login(f"{email}%{MASTER_USER}", MASTER_PASS)
+    im = conn(email)
+    if True:
         typ, d = im.select("INBOX")
         if typ != "OK": return 0
         uv = (im.response("UIDVALIDITY")[1] or [b"0"])[0].decode()
@@ -177,9 +212,6 @@ def sort_one(email, state):
                 moved += 1
             st["last"] = max(st["last"], u)
         return moved
-    finally:
-        try: im.logout()
-        except Exception: pass
 
 
 # ---------- data rules (set by company admins in the admin console; the portal writes /imports/policy.json) ----------
@@ -290,11 +322,12 @@ def main():
         AI_CACHE.clear(); AI_CACHE.update(load(ai_path, {})); AI_BUDGET[0] = AI_PER_RUN
         try: people = mailboxes()
         except Exception as e: print("account list:", e); people = list(state)
+        prune(people)
         for email in people:
             try:
                 n = sort_one(email, state)
                 if n: print(f"sorted {n} for {hashlib.sha1(email.encode()).hexdigest()[:8]}")
-            except Exception as e: print(f"{hashlib.sha1(email.encode()).hexdigest()[:8]}: {e}")
+            except Exception as e: drop(email); print(f"{hashlib.sha1(email.encode()).hexdigest()[:8]}: {type(e).__name__}: {e}")
         save(state_path, state)
         rstate = load(f"{DIR}/rules.json", {}); data_rules(people, rstate); save(f"{DIR}/rules.json", rstate)
         if len(AI_CACHE) > 20000: [AI_CACHE.pop(k) for k in list(AI_CACHE)[:5000]]

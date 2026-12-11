@@ -2,8 +2,8 @@
 #   docker compose -f docker-compose.yml -f docker-compose.lowmem.yml up -d
 # and in .env: WHISPER_MODEL=base, WHISPER_THREADS=1.  Capacity ~80-100 users, 20 people in calls.
 services:
-  nextcloud: { mem_limit: 1500m, environment: { PHP_MEMORY_LIMIT: 384M } }
+  nextcloud: { mem_limit: 1500m, environment: { PHP_MEMORY_LIMIT: 512M } }
   egress: { mem_limit: 1500m }
   transcriber: { mem_limit: 1g, cpus: 1 }
-  keycloak: { mem_limit: 768m }
+  keycloak: { mem_limit: 1g }
   postgres: { mem_limit: 768m }

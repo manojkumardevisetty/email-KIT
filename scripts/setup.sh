@@ -74,6 +74,7 @@ $OCC config:system:set knowledgebaseenabled --value=false --type=boolean
 $OCC config:system:set maintenance_window_start --value=1 --type=integer
 $OCC config:system:set default_phone_region --value=AE
 $OCC config:system:set overwrite.cli.url --value="https://workspace.${BASE_DOMAIN}"
+$OCC config:system:set memcache.local --value='\OC\Memcache\APCu'   # in-memory cache (APCu is in the image, apc.enable_cli=1)
 # sharing stays inside each company (group); no public user search
 $OCC config:app:set core shareapi_only_share_with_group_members --value=yes
 $OCC config:app:set core shareapi_allow_share_dialog_user_enumeration --value=yes

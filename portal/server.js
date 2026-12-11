@@ -2,6 +2,7 @@
 // then shows one home page with their mail, today's meetings, files, storage and a short briefing.
 // Data is read live from the workspace app with the user's own token; nothing is stored here except the login session (memory).
 import * as AssistCache from './assistcache.js';
+import { sendPage, staticOptions } from './assetver.js';
 import express from 'express';
 import { Issuer, generators } from 'openid-client';
 import { createHmac, randomBytes, timingSafeEqual, createHash, createCipheriv, createDecipheriv } from 'node:crypto';
@@ -897,12 +898,12 @@ app.get('/admin/reveal/:k', (req, res) => {             // temporary password fr
 <body><main class="main" style="max-width:520px;margin:60px auto"><div class="panel" style="padding:22px">${r ? `<h1 style="font-size:19px;margin-bottom:8px">Temporary password for ${esc(r.email)}</h1><p class="dim">Give it to them privately. They choose their own password at first sign-in. This page works only once.</p><p style="font:700 22px ui-monospace,monospace;letter-spacing:.05em;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--field);user-select:all">${esc(r.password)}</p>`
     : '<h1 style="font-size:19px">This link has expired or was already used</h1><p class="dim">Reset the password again from Company admin.</p>'}<p><a class="btn" href="/admin">Company admin</a></p></div></main></body>`);
 });
-app.get('/password', (_req, res) => res.sendFile('password.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
-app.get('/admin', (_req, res) => res.sendFile('admin.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
+app.get('/password', (_req, res) => sendPage(res, 'password.html'));
+app.get('/admin', (_req, res) => sendPage(res, 'admin.html'));
 
-app.use(express.static('public', { maxAge: '1h', index: false }));
-for (const p of ['mail', 'calendar', 'files', 'recordings', 'people', 'settings', 'chat']) app.get(`/${p}`, (_req, res) => res.sendFile(`${p}.html`, { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
-app.get(['/', '/home'], (_req, res) => res.sendFile('index.html', { root: 'public', headers: { 'Cache-Control': 'no-store' } }));
+app.use(express.static('public', staticOptions));
+for (const p of ['mail', 'calendar', 'files', 'recordings', 'people', 'settings', 'chat']) app.get(`/${p}`, (_req, res) => sendPage(res, `${p}.html`));
+app.get(['/', '/home'], (_req, res) => sendPage(res, 'index.html'));
 // weekly automatic company backups: Sunday 03:00 local time, for companies that turned them on
 setInterval(async () => {
   const local = new Date(new Date().toLocaleString('en-US', { timeZone: env.TZ || 'Asia/Dubai' }));

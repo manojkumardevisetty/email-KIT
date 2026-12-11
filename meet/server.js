@@ -3,6 +3,7 @@
 // (room, title, who to email the transcript to), which the transcriber picks up when the file is complete.
 import express from 'express';
 import { AccessToken, DataPacket_Kind, EgressClient, EncodedFileOutput, EncodedFileType, EncodingOptions, RoomServiceClient, S3Upload } from 'livekit-server-sdk';
+import { staticOptions, versioned } from './assetver.js';
 // Video recordings: the person talking fills the frame (a big tile makes the recorder receive the sharpest
 // camera layer instead of a small grid copy), encoded at 1080p30, ~4.5 Mbit/s, keyframe every 2 s.
 const VIDEO_REC = { layout: 'speaker', encodingOptions: new EncodingOptions({ width: 1920, height: 1080, framerate: 30, videoBitrate: 4500, keyFrameInterval: 2, audioBitrate: 128, audioFrequency: 48000 }) };
@@ -57,7 +58,7 @@ app.use((_req, res, next) => {
     'Permissions-Policy': 'camera=(self), microphone=(self), display-capture=(self)' });
   next();
 });
-app.use(express.static('public', { maxAge: '1h', index: false }));   // pages go through the preview-card handler below
+app.use(express.static('public', staticOptions));   // pages go through the preview-card handler below
 
 const ROOM = /^[a-z0-9][a-z0-9-]{2,62}$/;
 const clean = (s, n) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
@@ -365,7 +366,7 @@ app.post('/api/clientlog', (req, res) => {
 app.get('/healthz', (_req, res) => res.send('ok'));
 // a shared meeting link shows a preview card in WhatsApp, Slack, LinkedIn and others (like Google Meet's):
 // title, short description and the company logo (PNG/JPG) of the host's company, or the GlobalHostia Meet image
-const PAGE = readFileSync('public/index.html', 'utf8');
+const PAGE = versioned(readFileSync('public/index.html', 'utf8'));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const ogImg = new Map();                          // logo url -> usable in previews (png/jpeg)?
 async function previewLogo(url) {

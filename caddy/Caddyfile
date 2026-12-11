@@ -5,6 +5,7 @@
 
 # Mail server admin + JMAP + autoconfig. Its certificate is also reused by Stalwart for SMTP/IMAP (see README step 5).
 {$MAIL_HOST} {
+	encode zstd gzip
 	# bot probes: answer here, never reach Stalwart (Caddy sends X-Forwarded-For; see scripts/stalwart-trust.sh)
 	@probes path_regexp (?i)(^|/)(wp-[^/]*|wordpress|xmlrpc\.php|\.env|\.git)(/|$)
 	respond @probes 404
@@ -12,6 +13,7 @@
 }
 
 id.{$BASE_DOMAIN} {
+	encode zstd gzip
 	# Keycloak admin console and master realm are not reachable from the internet (2026-12-10 incident).
 	# Allow your own IP by setting KC_ADMIN_IPS in .env (space-separated), then: docker compose restart caddy
 	@kcadmin {
@@ -23,6 +25,7 @@ id.{$BASE_DOMAIN} {
 }
 
 workspace.{$BASE_DOMAIN} {
+	encode zstd gzip
 	request_body {
 		max_size 4GB
 	}
@@ -33,11 +36,13 @@ workspace.{$BASE_DOMAIN} {
 }
 
 app.{$BASE_DOMAIN} {
+	encode zstd gzip
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	reverse_proxy portal:3000
 }
 
 meet.{$BASE_DOMAIN} {
+	encode zstd gzip
 	reverse_proxy meet:3000
 }
 
@@ -47,6 +52,7 @@ livekit.{$BASE_DOMAIN} {
 }
 
 status.{$BASE_DOMAIN} {
+	encode zstd gzip
 	reverse_proxy status:3001
 }
 
