@@ -117,7 +117,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', 'loopback, uniquelocal');
 app.use((_req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" });
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:" + REC_MEDIA + "; frame-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" });
   next();
 });
 
@@ -197,7 +197,14 @@ app.get('/auth/callback', async (req, res) => {
   } catch (e) { console.error('callback', e.message); res.redirect('/auth/login'); }
 });
 // ---------- public recording links (/r/<token>) ----------
-function streamRecording(req, res, file) {
+// Object Storage: video and notes are played / downloaded through a link to the private bucket valid 15 minutes
+// (never logged). Local disk: streamed from here as before.
+const REC_MEDIA = W.Store.origin() ? ` ${W.Store.origin()}` : '';
+async function streamRecording(req, res, file) {
+    if (W.Store.s3on) {
+      const url = await W.Store.link(file, { type: 'video/mp4', ...(req.query.download ? { download: file } : {}) });
+      return res.set('Cache-Control', 'no-store').redirect(302, url);
+    }
     const p = W.recordingPath(file), size = statSync(p).size, m = /bytes=(\d*)-(\d*)/.exec(req.get('range') || '');
     res.set({ 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600' });
     if (req.query.download) res.set('Content-Disposition', `attachment; filename="${file.replace(/[^\w.-]/g, '_')}"`);
@@ -209,22 +216,24 @@ function streamRecording(req, res, file) {
 }
 async function sharedRec(token) {
   const sh = await RecShare.byToken(token); if (!sh) return null;
-  try { const st = statSync(W.recordingPath(sh.file)); return { sh, st }; } catch { await RecShare.remove(sh.file); return null; }
+  const h = await W.Store.head(sh.file).catch(() => null);
+  if (!h) { await RecShare.remove(sh.file); return null; }
+  return { sh, st: { mtimeMs: h.at, size: h.size } };
 }
-const PUBLIC_CSP = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PUBLIC_CSP = "default-src 'none'; img-src 'self'; media-src 'self'" + REC_MEDIA + "; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 app.get('/r/_/logo.svg', (_req, res) => res.sendFile('logo.svg', { root: 'public', maxAge: '1d' }));
 app.get('/r/:token', async (req, res) => {
   const x = await sharedRec(req.params.token);
   res.set({ 'Content-Security-Policy': PUBLIC_CSP, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' });
   if (!x) return res.status(404).type('html').send(RecShare.gone());
-  let title = 'Meeting'; try { const m = JSON.parse(readFileSync(`${W.recordingPath(x.sh.file)}.json`, 'utf8')); title = m.title || m.room || title; } catch {}
+  let title = 'Meeting'; try { const m = JSON.parse(await W.Store.readText(`${x.sh.file}.json`)); title = m.title || m.room || title; } catch {}
   res.type('html').send(RecShare.page({ token: req.params.token, title, at: x.st.mtimeMs, expires: x.st.mtimeMs + W.KEEP_DAYS * 864e5, size: x.st.size, brand: 'GlobalHostia' }).replace('src="/logo.svg"', 'src="/r/_/logo.svg"'));
 });
 app.get('/r/:token/video', async (req, res) => {
   const x = await sharedRec(req.params.token); if (!x) return res.status(404).send('Not found');
-  try { streamRecording(req, res, x.sh.file); } catch { res.status(404).send('Not found'); }
+  try { await streamRecording(req, res, x.sh.file); } catch { res.status(404).send('Not found'); }
 });
-setInterval(() => RecShare.prune(async (f) => { try { statSync(W.recordingPath(f)); return true; } catch { return false; } }).catch(() => {}), 3600e3).unref();
+setInterval(() => RecShare.prune(async (f) => !!(await W.Store.head(f).catch(() => true))).catch(() => {}), 3600e3).unref();
 // ---------- public legal pages (store listings link here) ----------
 app.get('/legal/:page', (req, res, next) => {
   const html = Legal.page(req.params.page); if (!html) return next();
@@ -754,12 +763,13 @@ const docName = (t) => `Meeting notes - ${String(t || 'Meeting').replace(/[^\w .
 app.get('/api/w/rec/:file/doc', async (req, res) => {
   try {
     const x = await W.recording(req.s.user.email, req.params.file); if (!x.doc) return res.status(404).send('Not ready yet');
+    if (W.Store.s3on) return res.set('Cache-Control', 'no-store').redirect(302, await W.Store.link(W.notesDocName(req.params.file), { download: docName(x.title) }));
     res.set('Cache-Control', 'no-store').download(W.notesDocPath(req.params.file), docName(x.title));
   } catch (e) { res.status(e.status || 404).send('Not found'); }
 });
 app.post('/api/w/rec/:file/save', jsonBody, needs('files', 'Files are part of the Business and Pro plans.'), W_(async (t, r) => {
   const x = await W.recording(r.s.user.email, r.params.file); if (!x.doc) { const e = new Error('The notes document is not ready yet.'); e.status = 409; throw e; }
-  const buf = readFileSync(W.notesDocPath(r.params.file));
+  const buf = await W.Store.read(W.notesDocName(r.params.file)); if (!buf) { const e = new Error('The notes document is not ready yet.'); e.status = 409; throw e; }
   await W.mkdir(t, uid(r), '/Meeting notes').catch(() => {});
   const path = `/Meeting notes/${docName(x.title).replace(/\.docx$/, '')} ${new Date(x.at).toISOString().slice(0, 10)}.docx`;
   await W.upload(t, uid(r), path, buf, buf.length);
@@ -769,9 +779,11 @@ app.get('/api/w/rec/:file/video', async (req, res, next) => (await videoOk(req))
 app.get('/api/w/rec/:file/video', async (req, res) => {
   try {
     await W.recording(req.s.user.email, req.params.file);
-    streamRecording(req, res, req.params.file);
+    await streamRecording(req, res, req.params.file);
   } catch (e) { res.status(e.status || 404).send('Not found'); }
 });
+// delete a recording for everyone who received it (and its share link), right away
+app.post('/api/w/rec/:file/delete', jsonBody, W_(async (_t, r) => { const out = await W.deleteRecording(r.s.user.email, r.params.file); await RecShare.remove(r.params.file); return out; }));
 // public share link (anyone who received the recording can turn it on/off)
 app.get('/api/w/rec/:file/share', W_(async (_t, r) => { await W.recording(r.s.user.email, r.params.file); const x = await RecShare.forFile(r.params.file);
   return { on: !!x, url: x ? `${await baseUrl(r)}/r/${x.token}` : null }; }));
