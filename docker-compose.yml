@@ -268,7 +268,7 @@ services:
       SUMMARY_API_URL: "${SUMMARY_API_URL}"
       SUMMARY_API_KEY: "${SUMMARY_API_KEY}"
       SUMMARY_MODEL: "${SUMMARY_MODEL}"
-      SMTP_HOST: stalwart
+      SMTP_HOST: "${MAIL_HOST}"   # certificate is for MAIL_HOST and the transcriber checks it; the internal name fails
       SMTP_PORT: "587"
       SMTP_USER: "${TRANSCRIPT_SMTP_USER}"
       SMTP_PASSWORD: "${TRANSCRIPT_SMTP_PASSWORD}"
