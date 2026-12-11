@@ -1,6 +1,6 @@
 // Public share links for meeting recordings. Anyone who received a recording can create a link; whoever has the link
 // can watch and download it without signing in. A link stops working when it is turned off or when the recording
-// is deleted (30 days after the meeting). One link per recording, stored as /data/recshares/<token>.json.
+// is deleted (7 days after the meeting). One link per recording, stored as /data/recshares/<token>.json.
 import { mkdir, readFile, writeFile, unlink, readdir, rename } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 
@@ -51,11 +51,11 @@ footer{margin-top:28px;color:var(--dim);font-size:12.5px}</style></head><body><m
 <header><img src="/logo.svg" alt="">${esc(brand)} Meet</header>
 <h1>${esc(title)}</h1><div class="dim">Meeting recording · ${esc(day(at))} · ${esc(mb)}</div>
 <video controls preload="metadata" playsinline src="${src}"></video>
-<div class="note"><div><b>This recording will be deleted on ${esc(day(expires))}.</b><br>Recordings are kept for 30 days after the meeting and then deleted automatically. This cannot be undone. Download it to keep a copy.</div>
+<div class="note"><div><b>This recording will be deleted on ${esc(day(expires))}.</b><br>Recordings are kept for 7 days after the meeting and then deleted automatically. This cannot be undone. Download it to keep a copy.</div>
 <a class="btn" href="${src}?download=1" download>Download video</a></div>
 <footer>Shared with you by a ${esc(brand)} Workspace user. Anyone with this link can watch it. <a href="/legal/privacy" style="color:inherit">Privacy</a></footer>
 </main></body></html>`;
 }
 export const gone = () => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recording not available</title>
 <style>body{margin:0;display:grid;place-items:center;min-height:100vh;font:15px/1.5 system-ui,sans-serif;background:#f6f5fa;color:#171a26;padding:16px;text-align:center}@media(prefers-color-scheme:dark){body{background:#0b0b0f;color:#f2f2f2}}</style></head>
-<body><div><h1 style="font-size:22px">This recording is no longer available</h1><p>The link was turned off, or the recording was deleted (recordings are kept for 30 days).</p></div></body></html>`;
+<body><div><h1 style="font-size:22px">This recording is no longer available</h1><p>The link was turned off, or the recording was deleted (recordings are kept for 7 days).</p></div></body></html>`;

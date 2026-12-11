@@ -179,7 +179,7 @@ def notes_docx(path, meta, n, transcript, when):
                 q.add_run(line)
     else:
         d.add_paragraph("No speech was found in this recording.")
-    days = int(os.environ.get("RECORDING_KEEP_DAYS", "30") or 30)
+    days = int(os.environ.get("RECORDING_KEEP_DAYS", "7") or 7)
     f = d.add_paragraph(); fr = f.add_run(f"Notes are written by the meeting assistant from the recording and can contain mistakes. The recording and these notes are deleted from {BRAND} {days} days after the meeting; save this document to keep them.")
     fr.italic = True; fr.font.size = Pt(9); fr.font.color.rgb = RGBColor(0x6B, 0x6F, 0x80)
     d.core_properties.title = f"Meeting notes: {title}"; d.core_properties.author = BRAND
@@ -198,7 +198,7 @@ def send(meta, transcript, vtt, notes, docx_path):
     msg["Subject"] = f"Meeting notes: {title}"
     msg["From"] = f"{BRAND} Meet <{os.environ.get('MAIL_FROM', user)}>"
     msg["To"] = ", ".join(to)
-    days = int(os.environ.get("RECORDING_KEEP_DAYS", "30") or 30)
+    days = int(os.environ.get("RECORDING_KEEP_DAYS", "7") or 7)
     quick = "\n".join(f"- {x}" for x in notes.get("quick", []))
     steps = "\n".join(f"- {step_line(x)}" for x in notes.get("next_steps", []))
     body = ((f"Quick notes\n{quick}\n\n" if quick else "")

@@ -5,7 +5,7 @@
   const wrap = el('div', 'app3 recs'); const listC = el('section', 'panel col rlist'); const view = el('section', 'panel col rview');
   wrap.append(listC, view); page.append(wrap);
   const list = el('div', 'scroll'); listC.append(el('div', 'toolbar', el('h2', null, 'Meeting recordings'), btn('iconbtn', 'refresh', null, () => load(), 'Refresh')), list);
-  const empty = () => view.replaceChildren(el('div', 'empty-big', el('div', null, ico('rec'), el('b', null, 'Pick a recording'), el('div', 'small', 'Hosts can record any meeting. Everyone who joined with their email gets the recording, transcript and summary here for 30 days.'))));
+  const empty = () => view.replaceChildren(el('div', 'empty-big', el('div', null, ico('rec'), el('b', null, 'Pick a recording'), el('div', 'small', 'Hosts can record any meeting. Everyone who joined with their email gets the recording, transcript and summary here for 7 days, then they are deleted automatically.'))));
   empty();
   let items = [], cur = null;
   const left = (exp) => Math.max(0, Math.ceil((exp - Date.now()) / 864e5));
@@ -74,7 +74,7 @@
     const n = left(r.expires);
     const notice = el('div', 'expiry' + (n <= 3 ? ' expiry--soon' : ''), ico('clock'),
       el('div', null, el('b', null, `This recording will be deleted on ${day(r.expires)}${n <= 0 ? ' (today)' : ` (in ${n} day${n === 1 ? '' : 's'})`}.`),
-        el('div', 'small', `Recordings, transcripts and summaries are kept for ${r.keepDays || 30} days after the meeting, then deleted automatically. This cannot be undone. Download the video to keep a copy.`)), dl2);
+        el('div', 'small', `Recordings, transcripts and summaries are kept for ${r.keepDays || 7} days after the meeting, then deleted automatically. This cannot be undone. Download the video to keep a copy.`)), dl2);
     const leftCol = el('div', 'col', vid, notice, el('div', 'small dim', `${r.emails.length} people received this recording.`)); leftCol.style.gap = '10px';
     view.replaceChildren(tb, el('div', 'player', leftCol, tr));
     show(r.notes?.quick?.length || r.summary ? 'quick' : 'transcript');
@@ -93,12 +93,12 @@
         const link = el('input', 'inp'); link.readOnly = true; link.value = st.url; link.onfocus = () => link.select();
         const copy = btn('btn btn--pri', 'copy', 'Copy link', async () => { try { await navigator.clipboard.writeText(st.url); toast('Link copied'); } catch { link.focus(); link.select(); toast('Press Ctrl+C to copy'); } });
         const acts = el('div', 'shareacts', copy);
-        const mailTo = el('a', 'btn', ico('mail'), 'Email the link'); mailTo.href = `/mail?compose=1&subject=${encodeURIComponent(`Meeting recording: ${title}`)}&body=${encodeURIComponent(`Hi,\n\nHere is the recording of "${title}":\n${st.url}\n\nYou can watch or download it. The recording is deleted automatically 30 days after the meeting.\n`)}`;
+        const mailTo = el('a', 'btn', ico('mail'), 'Email the link'); mailTo.href = `/mail?compose=1&subject=${encodeURIComponent(`Meeting recording: ${title}`)}&body=${encodeURIComponent(`Hi,\n\nHere is the recording of "${title}":\n${st.url}\n\nYou can watch or download it. The recording is deleted automatically ${r.keepDays || 7} days after the meeting.\n`)}`;
         acts.append(mailTo);
         if (navigator.share) acts.append(btn('btn', 'share', 'More…', () => navigator.share({ title: `Meeting recording: ${title}`, url: st.url }).catch(() => {})));
         box.append(link, acts);
       }
-      box.append(el('div', 'small dim', 'The link stops working automatically when the recording is deleted, 30 days after the meeting.'));
+      box.append(el('div', 'small dim', `The link stops working automatically when the recording is deleted, ${r.keepDays || 7} days after the meeting.`));
     };
     try { draw(await api(`/api/w/rec/${encodeURIComponent(file)}/share`)); } catch (e) { status.textContent = e.message; }
   }

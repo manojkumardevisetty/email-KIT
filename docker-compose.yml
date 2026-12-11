@@ -157,7 +157,7 @@ services:
       PORTAL_INTERNAL: http://portal:3000          # company name, colour and logo for meetings
       PORTAL_PUBLIC: "https://app.${BASE_DOMAIN}"
       MEET_SECRET: "${LIVEKIT_API_SECRET}"            # only signed-in subscribers start meetings (same value as the portal)
-      RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-30}"   # recordings + transcripts are deleted after this many days
+      RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-7}"   # recordings + transcripts are deleted after this many days
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: [recordings:/recordings]
     mem_limit: 512m
@@ -181,7 +181,7 @@ services:
       WORKSPACE_TIMEZONE: "${WORKSPACE_TIMEZONE:-UTC}"                # events made without a browser zone (mobile, AI connector)
       MOBILE_REDIRECTS: "${MOBILE_REDIRECTS:-globalhostia-workspace://auth}"
       PRIVACY_EMAIL: "${PRIVACY_EMAIL:-support@globalhostia.com}"
-      RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-30}"
+      RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-7}"
       NEXTCLOUD_ADMIN_USER: "${NEXTCLOUD_ADMIN_USER}"           # to remove a deleted person's files account
       NEXTCLOUD_ADMIN_PASSWORD: "${NEXTCLOUD_ADMIN_PASSWORD}"
       NEXTCLOUD_DB_PASSWORD: "${NEXTCLOUD_DB_PASSWORD}"             # company backups read calendars and contacts
@@ -263,7 +263,7 @@ services:
       SMTP_USER: "${TRANSCRIPT_SMTP_USER}"
       SMTP_PASSWORD: "${TRANSCRIPT_SMTP_PASSWORD}"
       MAIL_FROM: "${TRANSCRIPT_FROM}"
-      RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-30}"
+      RECORDING_KEEP_DAYS: "${RECORDING_KEEP_DAYS:-7}"
     volumes:
       - recordings:/recordings
       - whisper_models:/models

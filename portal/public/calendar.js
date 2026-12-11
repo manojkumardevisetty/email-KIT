@@ -172,7 +172,7 @@
     const online = el('input'); online.type = 'checkbox'; online.checked = true;
     const autoRec = el('input'); autoRec.type = 'checkbox'; autoRec.checked = false;
     const autoNotes = el('input'); autoNotes.type = 'checkbox'; autoNotes.checked = false;
-    const recRow = el('div', 'checks', el('label', 'check', autoRec, ico('rec'), 'Record the meeting (video, kept 30 days)'), el('label', 'check', autoNotes, ico('spark'), 'AI notes (transcript and summary emailed after)'));
+    const recRow = el('div', 'checks', el('label', 'check', autoRec, ico('rec'), 'Record the meeting (video, deleted after 7 days)'), el('label', 'check', autoNotes, ico('spark'), 'AI notes (transcript and summary emailed after)'));
     online.onchange = () => { recRow.hidden = !online.checked; };
     const desc = el('textarea'); desc.placeholder = 'Agenda or notes';
     const alarm = el('select'); for (const [v, l] of [[10, '10 minutes before'], [5, '5 minutes before'], [30, '30 minutes before'], [60, '1 hour before'], [1440, '1 day before'], [-1, 'No reminder']]) { const o = el('option', null, l); o.value = v; alarm.append(o); }

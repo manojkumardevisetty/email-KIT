@@ -724,7 +724,7 @@
     toast(stopping ? 'Saving the recording…' : 'Recording started. Everyone sees the REC sign.');
     if (stopping) (async () => { for (let i = 0; i < 70; i++) { await new Promise((ok) => setTimeout(ok, 3000));
       const st = await fetch(`/api/record/status/${encodeURIComponent(S.code)}`).then((x) => x.json()).catch(() => ({}));
-      if (st.status === 'saved') return toast('Recording saved. It is in Recordings for 30 days, then deleted for good.', 7000);
+      if (st.status === 'saved') return toast('Recording saved. It is in Recordings for 7 days, then deleted automatically.', 7000);
       if (st.status === 'failed') return toast(`The recording could not be saved: ${st.error || 'unknown error'}`); } })();
   }
   async function toggleNotes() {

@@ -86,9 +86,9 @@ async function tokenFor(room, name, host) {
   at.addGrant({ room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true, roomAdmin: !!host });
   return at.toJwt();
 }
-// Recordings are kept for RECORDING_KEEP_DAYS (default 30) after the meeting, then deleted with their transcript,
+// Recordings are kept for RECORDING_KEEP_DAYS (default 7) after the meeting, then deleted with their transcript,
 // captions, summary and notes. Deleted recordings cannot be restored. Runs at start and every hour.
-const KEEP_DAYS = Math.max(1, Number(process.env.RECORDING_KEEP_DAYS) || 30);
+const KEEP_DAYS = Math.max(1, Number(process.env.RECORDING_KEEP_DAYS) || 7);
 async function sweepRecordings() {
   let names; try { names = await readdir('/recordings'); } catch { return; }
   const cutoff = Date.now() - KEEP_DAYS * 864e5; let gone = 0;

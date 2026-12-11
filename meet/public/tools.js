@@ -132,7 +132,7 @@
   const chev = () => { const s = svgUse('i-up'); s.classList.add('chev'); return s; };
   function paintTools() {
     const box = $('toolsPane'); if (!box) return; box.replaceChildren();
-    if (S.isHost) box.appendChild(row('i-rec', 'Record the meeting', S.recording ? 'Recording the video · kept 30 days' : 'Video saved in Recordings · everyone sees REC', pill(S.recording ? 'ON' : 'OFF', S.recording ? 'on' : ''), () => $('rec').click()));
+    if (S.isHost) box.appendChild(row('i-rec', 'Record the meeting', S.recording ? 'Recording the video · kept 7 days' : 'Video saved in Recordings · everyone sees REC', pill(S.recording ? 'ON' : 'OFF', S.recording ? 'on' : ''), () => $('rec').click()));
     if (S.isHost) box.appendChild(row('i-spark', 'AI notes', S.notesRun ? 'Transcript and summary emailed after the call' : 'Transcript, summary, decisions and action items', pill(S.notesRun ? 'ON' : 'OFF', S.notesRun ? 'on' : ''), () => $('notesBtn').click()));
     // timer
     const tr = row('i-timer', 'Timer', T.timerEnd ? `${fmt(T.timerEnd - Date.now())} left` : 'Show a countdown to everyone', T.timerEnd ? pill('ON', 'on') : chev(), S.isHost ? null : undefined);

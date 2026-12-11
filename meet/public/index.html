@@ -76,7 +76,7 @@
     <ul class="facts">
       <li><svg><use href="#i-shield"/></svg><div><b>Encrypted in transit</b><span>Media and chat are encrypted between every device and the server.</span></div></li>
       <li><svg><use href="#i-clock"/></svg><div><b>Waiting room</b><span>Guests wait until the host lets them in.</span></div></li>
-      <li><svg><use href="#i-rec"/></svg><div><b>Recording with notice</b><span>Everyone sees when a meeting is recorded. Kept for 30 days.</span></div></li>
+      <li><svg><use href="#i-rec"/></svg><div><b>Recording with notice</b><span>Everyone sees when a meeting is recorded. Deleted automatically after 7 days.</span></div></li>
       <li><svg><use href="#i-spark"/></svg><div><b>Transcript and summary</b><span>Emailed to participants after the meeting.</span></div></li>
     </ul>
   </section>
@@ -137,7 +137,7 @@
       <label class="field"><span>Email · to get the AI notes</span><input id="email" type="email" maxlength="254" autocomplete="email"></label>
       <button type="button" class="assist" id="recToggle" aria-pressed="false" hidden>
         <span class="assist__ic assist__ic--rec"><svg><use href="#i-rec"/></svg></span>
-        <span class="assist__t"><b>Record the meeting</b><small>Saves the video in Recordings for 30 days. Everyone sees a REC sign.</small></span>
+        <span class="assist__t"><b>Record the meeting</b><small>Saves the video in Recordings for 7 days, then deletes it automatically. Everyone sees a REC sign.</small></span>
         <span class="switch"><i></i></span>
       </button>
       <button type="button" class="assist" id="notesToggle" aria-pressed="false" hidden>

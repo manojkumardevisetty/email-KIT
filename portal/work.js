@@ -465,7 +465,7 @@ export async function unshare(t, id) { if (!/^\d+$/.test(String(id))) throw bad(
 // ================= RECORDINGS =================
 const REC = process.env.RECORDINGS_DIR || '/recordings';
 const RFILE = /^[\w.-]{3,160}\.mp4$/;
-export const KEEP_DAYS = Math.max(1, Number(process.env.RECORDING_KEEP_DAYS) || 30);
+export const KEEP_DAYS = Math.max(1, Number(process.env.RECORDING_KEEP_DAYS) || 7);
 const expiresAt = (at) => at + KEEP_DAYS * 864e5;
 async function meta(file) {
   for (const f of [`${file}.json`, `${file.replace(/\.mp4$/, '')}.json`]) { try { return JSON.parse(await readFile(`${REC}/${f}`, 'utf8')); } catch {} }
