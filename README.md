@@ -30,7 +30,7 @@ with DirectAdmin hosting.
 |---|---|
 | `workspace.BASE_DOMAIN` | The GlobalHostia Workspace app (Mail opens first) |
 | `meet.BASE_DOMAIN` | Meetings |
-| `id.BASE_DOMAIN` | Sign-in for everything; `/admin` to manage companies and users |
+| `id.BASE_DOMAIN` | Sign-in for everything; `/admin` to manage companies and users (only from IPs listed in `KC_ADMIN_IPS` in `.env`) |
 | `MAIL_HOST` (e.g. `mx.globalhostia.com`) | Mail server (SMTP/IMAP host for clients' apps) and mail admin |
 | `status.BASE_DOMAIN` | Uptime / status page |
 | `campaigns.BASE_DOMAIN` | Marketing (off until the marketing IP exists) |
@@ -164,3 +164,14 @@ branding inside the mail server: recommended once you sell mail to many companie
 - Company admin portal in the GlobalHostia account (users, groups, quotas, DNS status) and WHMCS provisioning module.
 - Meet sign-in through the GlobalHostia login and per-company meeting rooms.
 - Workspace tools in the GlobalHostia Claude/ChatGPT connector (send mail, book meetings).
+
+## Blocking IP addresses
+
+`ufw` rules do not apply to ports published by Docker (80, 443, mail ports). To block an address, add it to the `DOCKER-USER` chain and save it so it survives a reboot:
+
+```
+iptables -I DOCKER-USER -s 203.0.113.7 -j DROP
+apt install -y iptables-persistent && netfilter-persistent save
+```
+
+Or install [ufw-docker](https://github.com/chaifeng/ufw-docker) and use `ufw-docker` rules instead.

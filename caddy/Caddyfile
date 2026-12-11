@@ -12,6 +12,13 @@
 }
 
 id.{$BASE_DOMAIN} {
+	# Keycloak admin console and master realm are not reachable from the internet (2026-12-10 incident).
+	# Allow your own IP by setting KC_ADMIN_IPS in .env (space-separated), then: docker compose restart caddy
+	@kcadmin {
+		path /admin /admin/* /realms/master /realms/master/*
+		not remote_ip {$KC_ADMIN_IPS:127.0.0.1/32}
+	}
+	respond @kcadmin 404
 	reverse_proxy keycloak:8080
 }
 
