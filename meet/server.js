@@ -2,7 +2,10 @@
 // Tokens are short-lived and scoped to one room. Recording writes <room>-<time>.mp4 plus a .json sidecar
 // (room, title, who to email the transcript to), which the transcriber picks up when the file is complete.
 import express from 'express';
-import { AccessToken, DataPacket_Kind, EgressClient, EncodedFileOutput, EncodedFileType, RoomServiceClient, S3Upload } from 'livekit-server-sdk';
+import { AccessToken, DataPacket_Kind, EgressClient, EncodedFileOutput, EncodedFileType, EncodingOptions, RoomServiceClient, S3Upload } from 'livekit-server-sdk';
+// Video recordings: the person talking fills the frame (a big tile makes the recorder receive the sharpest
+// camera layer instead of a small grid copy), encoded at 1080p30, ~4.5 Mbit/s, keyframe every 2 s.
+const VIDEO_REC = { layout: 'speaker', encodingOptions: new EncodingOptions({ width: 1920, height: 1080, framerate: 30, videoBitrate: 4500, keyFrameInterval: 2, audioBitrate: 128, audioFrequency: 48000 }) };
 import * as Store from './recstore.js';
 import { writeFile, readFile, stat, readdir, unlink, mkdir, rename } from 'node:fs/promises';
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
@@ -235,7 +238,7 @@ app.post('/api/host/:room', async (req, res) => {
 });
 
 /* ---------- two separate recorders per meeting (so plans can offer them separately) ----------
-   video: the meeting as an .mp4 (grid layout); kept in Recordings; NOT transcribed.
+   video: the meeting as an .mp4 (speaker layout, 1080p30); kept in Recordings; NOT transcribed.
    notes: audio only (<room>-<time>-notes.mp4); the transcriber writes the transcript, summary, decisions and action
           items and emails them. Either, both or neither can run; both start off. */
 const KINDS = ['video', 'notes'];
@@ -266,7 +269,7 @@ app.post('/api/record/start', async (req, res) => {
         // straight into the private Object Storage bucket: nothing is written to this server's disk
         ? new EncodedFileOutput({ fileType: EncodedFileType.MP4, filepath: Store.egressKey(file), output: { case: 's3', value: new S3Upload(Store.egressS3()) } })
         : new EncodedFileOutput({ fileType: EncodedFileType.MP4, filepath: `/out/${file}` }) },
-      kind === 'notes' ? { audioOnly: true } : { layout: 'grid' });
+      kind === 'notes' ? { audioOnly: true } : VIDEO_REC);
     r.room = room; r.title = clean(req.body?.title, 120) || r.title || room;
     Object.assign(h, { egressId: info.egressId, recStarted: Date.now(), file }); savePending(r, h);
     res.json({ ok: true });
