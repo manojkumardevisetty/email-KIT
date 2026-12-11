@@ -46,7 +46,7 @@ for i in $(seq 1 60); do
 KC="docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh"
 $KC config credentials --server http://localhost:8080 --realm master --user "$KEYCLOAK_ADMIN" --password "$KEYCLOAK_ADMIN_PASSWORD" >/dev/null
 # admin (master) realm: lock after 5 wrong passwords; its pages are also blocked from outside in caddy/Caddyfile
-$KC update realms/master -s bruteForceProtected=true -s failureFactor=5 -s permanentLockout=false -s waitIncrementSeconds=60 -s maxFailureWaitSeconds=900 >/dev/null
+$KC update realms/master -s bruteForceProtected=true -s failureFactor=5 -s permanentLockout=false -s waitIncrementSeconds=900 -s maxFailureWaitSeconds=86400 >/dev/null
 if ! $KC get realms/workspace >/dev/null 2>&1; then
   $KC create realms -s realm=workspace -s enabled=true -s displayName="$BRAND_NAME" -s loginTheme=globalhostia \
     -s organizationsEnabled=true -s registrationAllowed=false -s resetPasswordAllowed=false -s rememberMe=true \
