@@ -4,6 +4,7 @@ egress/egress.yaml
 caddy/sites/*.caddy
 *.log
 !caddy/sites/_empty.caddy
+!caddy/sites/relay.caddy.example
 meet/effects/node_modules/
 meet/public/vendor/
 __pycache__/

@@ -259,6 +259,15 @@ services:
     cpus: 0.5
     mem_limit: 128m
 
+  relay:                                # optional fixed-IP relay for IP-locked APIs (COMPOSE_PROFILES=relay)
+    <<: *restart
+    build: ./relay
+    profiles: ["relay"]
+    environment:
+      RELAY_KEY: "${RELAY_KEY:-}"
+      RELAY_TARGETS: "${RELAY_TARGETS:-}"
+    mem_limit: 96m
+
   transcriber:                          # recording -> transcript -> AI summary -> email
     <<: *restart
     build: ./transcriber

@@ -1,0 +1,6 @@
+# Fixed-IP relay (optional). Copy to caddy/sites/relay.caddy, point relay.<domain> at this server (DNS only, no proxy),
+# set COMPOSE_PROFILES=relay plus RELAY_KEY / RELAY_TARGETS in .env, then: docker compose up -d relay caddy
+relay.{$BASE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy relay:8080
+}
