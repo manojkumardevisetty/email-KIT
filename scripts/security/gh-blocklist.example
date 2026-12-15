@@ -1,0 +1,5 @@
+# /etc/gh-blocklist: one IP per line (comments allowed). gh-watch appends auto-bans here;
+# gh-blocklist.service re-applies them to Docker's DOCKER-USER chain at boot.
+8.210.170.57      # attacker (Dec 2026 incident)
+66.45.252.178     # attacker (Dec 2026 incident)
+192.109.139.159   # attacker (Dec 2026 incident)

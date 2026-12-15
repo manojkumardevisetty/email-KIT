@@ -1,0 +1,8 @@
+#!/bin/sh
+# Re-applies /etc/gh-blocklist to Docker's DOCKER-USER chain (ufw rules do not cover Docker-published ports).
+iptables -N DOCKER-USER 2>/dev/null || true
+ip6tables -N DOCKER-USER 2>/dev/null || true
+sed 's/#.*//' /etc/gh-blocklist | awk 'NF{print $1}' | while read -r ip; do
+  case "$ip" in *:*) t=ip6tables ;; *) t=iptables ;; esac
+  $t -C DOCKER-USER -s "$ip" -j DROP 2>/dev/null || $t -I DOCKER-USER -s "$ip" -j DROP
+done

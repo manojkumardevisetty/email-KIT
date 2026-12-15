@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# gh-watch: every 5 minutes, look for signs of an attack on this server and email an alert.
+# Automatic actions: kill known crypto-miner processes; auto-ban IPs with 5+ failed SSH/Keycloak logins in 10 min.
+# State: /var/lib/gh-watch. Config: /etc/gh-watch.conf. Never prints secrets.
+set -uo pipefail
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+exec 9>/run/gh-watch.lock; flock -n 9 || exit 0
+S=/var/lib/gh-watch; mkdir -p "$S"; chmod 700 "$S"
+. /etc/gh-watch.conf            # ALERT_TO, KNOWN_SSH_IPS, ENV_FILE, COMPOSE_DIR, OUT_PORTS
+ALERTS=(); ACTIONS=()
+add() { ALERTS+=("$1"); }
+act() { ACTIONS+=("$1"); }
+
+# ---- 1. SSH logins from IPs never seen before ----
+touch "$S/ssh_ips"; for ip in $KNOWN_SSH_IPS; do grep -qx "$ip" "$S/ssh_ips" || echo "$ip" >> "$S/ssh_ips"; done
+while read -r line; do
+  ip=$(grep -oP 'from \K[0-9a-fA-F:.]+' <<<"$line"); user=$(grep -oP 'for \K\S+' <<<"$line")
+  [ -z "$ip" ] && continue
+  if ! grep -qx "$ip" "$S/ssh_ips"; then
+    add "SSH LOGIN FROM NEW IP $ip as '$user'. If this wasn't you: the server may be compromised. Line: $line"
+    echo "$ip" >> "$S/ssh_ips"
+  fi
+done < <(journalctl -u ssh --since "-6min" --no-pager -o short-iso 2>/dev/null | grep "Accepted ")
+
+# ---- 2. Files that should almost never change ----
+FILES="/etc/passwd /etc/group /etc/shadow /etc/sudoers /home/ubuntu/.ssh/authorized_keys /root/.ssh/authorized_keys \
+/etc/ssh/sshd_config $COMPOSE_DIR/docker-compose.yml $COMPOSE_DIR/Caddyfile $ENV_FILE /etc/ufw/user.rules /etc/ufw/user6.rules /etc/crontab"
+DIRS="/etc/sudoers.d /etc/ssh/sshd_config.d /etc/cron.d /etc/cron.hourly /etc/cron.daily /var/spool/cron/crontabs /etc/systemd/system /etc/profile.d /etc/ld.so.preload"
+snap() { for f in $FILES; do [ -e "$f" ] && sha256sum "$f"; done
+         for d in $DIRS; do [ -e "$d" ] && find "$d" -type f -exec sha256sum {} + 2>/dev/null; done | sort -k2; }
+snap > "$S/files.new"
+if [ -s "$S/files" ]; then
+  ch=$(diff <(awk '{print $2" "$1}' "$S/files") <(awk '{print $2" "$1}' "$S/files.new") | grep '^[<>]' | awk '{print $2}' | sort -u)
+  [ -n "$ch" ] && add "SECURITY FILES CHANGED (users, SSH keys, sudo, cron, services, firewall, .env or compose): $(echo $ch | tr '\n' ' ')"
+fi
+mv "$S/files.new" "$S/files"; chmod 600 "$S/files"
+
+# ---- 3. New listening ports ----
+ss -H -ltnu 2>/dev/null | awk '{print $1" "$5}' | sed -E 's/%[a-z0-9]+//' | sort -u > "$S/ports.new"
+if [ -s "$S/ports" ]; then
+  np=$(comm -13 "$S/ports" "$S/ports.new"); [ -n "$np" ] && add "NEW LISTENING PORT(S): $(echo $np)"
+fi
+mv "$S/ports.new" "$S/ports"
+
+# ---- 4. Docker: unknown containers, changed images, stopped/unhealthy services ----
+docker ps -a --format '{{.Names}} {{.Image}} {{.Label "com.docker.compose.project"}}' 2>/dev/null | sort > "$S/ctr.new"
+unk=$(awk '$3!="gh-workspace"{print $1" ("$2")"}' "$S/ctr.new"); [ -n "$unk" ] && add "CONTAINER NOT PART OF THE WORKSPACE: $unk"
+if [ -s "$S/ctr" ]; then nc=$(comm -13 "$S/ctr" "$S/ctr.new" | awk '{print $1" "$2}'); [ -n "$nc" ] && add "NEW/CHANGED CONTAINER(S): $(echo $nc)"; fi
+mv "$S/ctr.new" "$S/ctr"
+bad=$(docker ps -a --filter label=com.docker.compose.project=gh-workspace --format '{{.Names}} {{.Status}}' 2>/dev/null | grep -vE ' Up ' ; \
+      docker ps --filter health=unhealthy --format '{{.Names}} unhealthy' 2>/dev/null)
+[ -n "$bad" ] && add "SERVICE DOWN OR UNHEALTHY: $(echo $bad)"
+priv=$(docker ps -q 2>/dev/null | xargs -r docker inspect --format '{{.Name}} {{.HostConfig.Privileged}}' | awk '$2=="true"{print $1}')
+[ -n "$priv" ] && add "PRIVILEGED CONTAINER RUNNING: $priv"
+
+# ---- 5. Crypto-miners / CPU hogs (auto-kill known miners) ----
+MINERS='xmrig|kdevtmpfsi|kinsing|minerd|cpuminer|xmr-stak|nbminer|t-rex|lolminer|\bkthreaddk\b|sysupdate|networkservice|dbused'
+while read -r pid comm; do
+  [ -z "$pid" ] && continue
+  kill -9 "$pid" 2>/dev/null && act "Killed suspected crypto-miner process '$comm' (pid $pid)"
+  add "CRYPTO-MINER PROCESS FOUND AND KILLED: $comm (pid $pid). Treat the server as compromised."
+done < <(ps -eo pid=,comm= | grep -Ei " ($MINERS)$")
+hog=$(ps -eo pid=,pcpu=,etimes=,comm= --sort=-pcpu | awk '$2>90 && $3>600 {print $4" pid "$1" "$2"% CPU"}' | head -3)
+if [ -n "$hog" ]; then
+  echo "$hog" >> "$S/hog_count"
+  [ "$(wc -l < "$S/hog_count")" -ge 3 ] && { add "PROCESS USING >90% CPU FOR 15+ MIN: $(echo $hog)"; : > "$S/hog_count"; }
+else : > "$S/hog_count"; fi
+
+# ---- 6. Outbound connections to unusual ports (miner pools, reverse shells) ----
+odd=$(ss -H -tnp state established 2>/dev/null | awk '{print $3" "$4" "$5}' | while read -r l r p; do
+        rp=${r##*:}; lp=${l##*:}
+        case " $OUT_PORTS " in *" $rp "*) continue;; esac
+        case "$r" in 127.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|10.*|192.168.*|\[::1\]*|\[::ffff:127*) continue;; esac
+        ss -H -ltn "sport = :$lp" | grep -q . && continue      # inbound to one of our own services
+        echo "$r ${p}"; done | sort -u | head -5)
+if [ -n "$odd" ]; then
+  add "OUTBOUND CONNECTION TO UNUSUAL PORT: $(echo $odd)"
+fi
+
+# ---- 7. Auto-ban: 5+ failed SSH or Keycloak logins from one IP in 10 minutes ----
+# Ban = DOCKER-USER DROP (Docker ports) + ufw deny (host ports) + /etc/gh-blocklist (re-applied at boot) + banned.log.
+# Never banned: 86.98.0.0/16 (owner's Etisalat UAE network), the owner's known SSH IPs, this server's own IPs, private ranges.
+BAN_MIN=5
+OWN_IPS=" $(hostname -I 2>/dev/null) 51.222.156.43 "
+never_ban() {
+  local ip=$1
+  [[ $ip =~ ^86\.98\. ]] && return 0
+  [[ $ip =~ ^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|0\.|::1$|[fF][eE]80:|[fF][cCdD]) ]] && return 0
+  case "$OWN_IPS" in *" $ip "*) return 0;; esac
+  grep -qx "$ip" "$S/ssh_ips" && return 0
+  return 1
+}
+ban() {
+  local ip=$1 why=$2 ipt=iptables
+  never_ban "$ip" && return 0
+  awk '{print $1}' /etc/gh-blocklist 2>/dev/null | grep -qxF "$ip" && return 0     # already banned
+  [[ $ip == *:* ]] && { ipt=ip6tables; ip6tables -N DOCKER-USER 2>/dev/null; }
+  $ipt -C DOCKER-USER -s "$ip" -j DROP 2>/dev/null || $ipt -I DOCKER-USER -s "$ip" -j DROP
+  ufw status | grep -qE "DENY.*[[:space:]]${ip//./\\.}([[:space:]]|$)" || ufw prepend deny from "$ip" comment "gh-watch auto-ban $(date -u +%F)" >/dev/null
+  echo "$ip  # gh-watch auto-ban $(date -u '+%F %T') UTC: $why" >> /etc/gh-blocklist
+  echo "$(date -u '+%F %T') $ip $why" >> "$S/banned.log"
+  act "auto-banned $ip ($why)"
+  add "AUTO-BANNED $ip: $why. Blocked for all services (firewall + Docker) and kept after reboot."
+}
+# SSH: count failed sessions (one per sshd process) per IP
+while read -r n ip; do
+  [ "$n" -ge "$BAN_MIN" ] && ban "$ip" "$n failed SSH logins in 10 min"
+done < <(journalctl -u ssh --since "-10min" --no-pager -o short 2>/dev/null \
+  | grep -P 'Invalid user|Failed \S+ for|Connection (closed|reset) by (authenticating|invalid) user|Disconnected from (authenticating|invalid) user|maximum authentication attempts' \
+  | perl -ne 'print "$1 $2\n" if /\[(\d+)\]:.*?(?:from |user \S+ )([0-9a-fA-F:.]+) port/' | sort -u | awk '{print $2}' | sort | uniq -c)
+# Keycloak: wrong password / unknown user / wrong client secret, any realm
+while read -r n ip; do
+  [ "$n" -ge "$BAN_MIN" ] && ban "$ip" "$n failed Keycloak logins in 10 min"
+done < <(docker logs --since 10m gh-workspace-keycloak-1 2>&1 \
+  | grep -E 'type="?(LOGIN_ERROR|CLIENT_LOGIN_ERROR)' | grep -E 'error="?(invalid_user_credentials|user_not_found|invalid_client_credentials|invalid_client)' \
+  | grep -oE 'ipAddress="?[0-9a-fA-F:.]+' | sed -E 's/ipAddress="?//' | sort | uniq -c)
+
+# ---- 8. Disk ----
+du=$(df --output=pcent / | tail -1 | tr -dc 0-9); [ "$du" -ge 90 ] && add "DISK ${du}% FULL"
+
+# ---- 9. Keycloak admin-console logins and admin user changes (last 6 min) ----
+kclog=$(docker logs --since 6m gh-workspace-keycloak-1 2>&1)
+kc=$(printf '%s\n' "$kclog" | grep -E 'type="?LOGIN"?[ ,]' | grep -E 'realmName="?master' | grep -oE 'ipAddress="?[0-9a-fA-F:.]+' | tr -d '"' | sed 's/ipAddress=//' | sort -u | tr '\n' ' ')
+[ -n "$kc" ] && add "KEYCLOAK MASTER (super-admin) SUCCESSFUL LOGIN from $kc"
+kcf=$(printf '%s\n' "$kclog" | grep -E 'type="?(LOGIN_ERROR|CLIENT_LOGIN_ERROR)' | grep -E 'realmName="?master|clientId="?admin-cli|grant_type="?client_credentials' | grep -oE 'ipAddress="?[0-9a-fA-F:.]+' | tr -d '"' | sed 's/ipAddress=//' | sort | uniq -c | awk '{printf "%s (%s tries) ", $2, $1}')
+[ -n "$kcf" ] && add "FAILED Keycloak admin/service login attempts (nobody got in) from $kcf"
+
+# ---- send (each distinct alert at most once per 6 hours) ----
+[ ${#ALERTS[@]} -eq 0 ] && exit 0
+touch "$S/sent"; NEW=()
+for a in "${ALERTS[@]}"; do
+  h=$(printf '%s' "$a" | sed -E 's/[0-9]{2}:[0-9]{2}:[0-9]{2}//g' | md5sum | cut -c1-16)
+  last=$(awk -v h="$h" '$1==h{print $2}' "$S/sent" | tail -1)
+  if [ -z "$last" ] || [ $(( $(date +%s) - last )) -gt 21600 ]; then NEW+=("$a"); echo "$h $(date +%s)" >> "$S/sent"; fi
+done
+tail -500 "$S/sent" > "$S/sent.t" && mv "$S/sent.t" "$S/sent"
+[ ${#NEW[@]} -eq 0 ] && exit 0
+logger -t gh-watch "ALERT: ${NEW[*]}"
+/usr/local/sbin/gh-alert "Server alert on $(hostname) ($(hostname -I | awk '{print $1}'))" \
+  "$(printf -- '- %s\n' "${NEW[@]}"; [ ${#ACTIONS[@]} -gt 0 ] && { echo; echo 'Done automatically:'; printf -- '- %s\n' "${ACTIONS[@]}"; }
+     echo; echo "Time: $(date -u '+%F %T') UTC / $(TZ=Asia/Dubai date '+%T') Dubai"
+     echo "Recent logins:"; journalctl -u ssh --since -1h --no-pager | grep Accepted | tail -5
+     echo; echo "Look on the server: sudo journalctl -t gh-watch ; sudo cat /var/lib/gh-watch/banned.log")"

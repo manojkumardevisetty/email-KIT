@@ -1,0 +1,8 @@
+# /etc/gh-watch.conf (root-only, chmod 600). Copy from this file and fill in.
+ALERT_TO=you@example.com
+# SSH source IPs already used by the owner (new ones get an alert, then are remembered)
+KNOWN_SSH_IPS=""
+ENV_FILE=/opt/gh-workspace/.env
+COMPOSE_DIR=/opt/gh-workspace
+# remote TCP ports that are normal for outbound connections
+OUT_PORTS="22 25 53 80 443 465 587 853 993 995 123 3478 5349 7881 8443 9418 11371"

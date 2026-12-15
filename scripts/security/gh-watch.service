@@ -1,0 +1,7 @@
+[Unit]
+Description=GlobalHostia security watcher (alerts by email)
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/gh-watch
+Nice=10

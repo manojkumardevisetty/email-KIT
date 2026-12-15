@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# gh-alert "subject" "body": email ALERT_TO through the server's own mail (noreply sender). Credentials stay in .env, never on argv.
+set -uo pipefail
+. /etc/gh-watch.conf
+SUBJ="$1"; BODY="$2"
+U=$(grep -m1 '^WORKSPACE_SMTP_USER=' "$ENV_FILE" | cut -d= -f2-); P=$(grep -m1 '^WORKSPACE_SMTP_PASSWORD=' "$ENV_FILE" | cut -d= -f2-)
+U=${U%\"}; U=${U#\"}; P=${P%\"}; P=${P#\"}
+MSG=$(printf 'From: GlobalHostia Security <%s>\r\nTo: %s\r\nSubject: [SECURITY] %s\r\nDate: %s\r\nMessage-ID: <%s.ghwatch@globalhostia.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n' \
+      "$U" "$ALERT_TO" "$SUBJ" "$(date -R)" "$(date +%s%N)" "$BODY")
+printf 'user = "%s:%s"\n' "$U" "$P" | curl -sS --max-time 30 --ssl-reqd "smtp://mx.globalhostia.com:587" -K - \
+  --mail-from "$U" --mail-rcpt "$ALERT_TO" -T <(printf '%s' "$MSG") \
+  && logger -t gh-watch "alert emailed: $SUBJ" || logger -t gh-watch "ALERT EMAIL FAILED: $SUBJ"

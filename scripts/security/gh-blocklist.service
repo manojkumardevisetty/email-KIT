@@ -1,0 +1,12 @@
+[Unit]
+Description=GlobalHostia IP blocklist for Docker-published ports
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/gh-blocklist
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
