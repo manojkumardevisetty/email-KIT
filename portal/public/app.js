@@ -192,4 +192,9 @@
 (() => { const c = document.getElementById('clock'), d = document.getElementById('ptDate'); if (!c) return;
   const tick = () => { const n = new Date(); c.textContent = `${n.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${n.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; if (d) d.textContent = n.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }); };
   tick(); setInterval(tick, 30_000); })();
-
+// meeting links open inside the workspace (/meet/<code>), not on the separate meet site
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[href]'); if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  let u; try { u = new URL(a.href); } catch { return; }
+  if (/^meet\./.test(u.hostname) && u.hostname.slice(5) === location.hostname.replace(/^[^.]+\./, '')) { e.preventDefault(); location.href = `/meet${u.pathname === '/' ? '' : u.pathname}${u.search}${u.hash}`; }
+}, true);

@@ -123,7 +123,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', 'loopback, uniquelocal');
 app.use((_req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:" + REC_MEDIA + "; frame-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" });
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:" + REC_MEDIA + "; frame-src 'self' https://meet." + BASE + "; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" });
   next();
 });
 
@@ -956,6 +956,7 @@ app.get('/admin', (_req, res) => sendPage(res, 'admin.html'));
 
 app.use(express.static('public', staticOptions));
 for (const p of ['mail', 'calendar', 'files', 'recordings', 'people', 'settings', 'chat']) app.get(`/${p}`, (_req, res) => sendPage(res, `${p}.html`));
+app.get(['/meet', '/meet/:code'], (req, res) => (!req.params.code || /^[a-z0-9-]{3,40}$/i.test(req.params.code) ? sendPage(res, 'meet.html') : res.redirect('/meet')));   // Meet inside the workspace
 app.get(['/', '/home'], (_req, res) => sendPage(res, 'index.html'));
 // weekly automatic company backups: Sunday 03:00 local time, for companies that turned them on
 setInterval(async () => {

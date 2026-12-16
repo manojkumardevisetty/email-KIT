@@ -86,7 +86,7 @@
 
   // ----- frame -----
   const app = document.body.dataset.app;
-  const RAIL = [['home', 'Home', '/'], ['mail', 'Mail', '/mail'], ['chat', 'Chat', '/chat'], ['meet', 'Meet', 'meet'], ['cal', 'Calendar', '/calendar'], ['files', 'Files', '/files'], ['rec', 'Recordings', '/recordings'], ['people', 'People', '/people']];
+  const RAIL = [['home', 'Home', '/'], ['mail', 'Mail', '/mail'], ['chat', 'Chat', '/chat'], ['meet', 'Meet', '/meet'], ['cal', 'Calendar', '/calendar'], ['files', 'Files', '/files'], ['rec', 'Recordings', '/recordings'], ['people', 'People', '/people']];
   const page = $('page');
   const top = el('header', 'top');
   const mark = el('span', 'brand__mark'); const logo = el('img'); logo.src = '/logo.svg'; logo.alt = ''; logo.width = 18; logo.height = 18; mark.append(logo);
@@ -102,7 +102,7 @@
   meBtn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
   document.addEventListener('click', () => { menu.hidden = true; });
   // 2.0: the page title sits in the top bar (the brand mark moves to the top of the rail on wide screens), with the date and time
-  const TITLES = { home: ['Home', ''], mail: ['Mail', ''], chat: ['Chat', ''], cal: ['Calendar', ''], files: ['Files', ''], rec: ['Recordings', 'Kept for 7 days'], people: ['People', 'Company directory and contacts'], settings: ['Settings', ''], admin: ['Company admin', ''] };
+  const TITLES = { home: ['Home', ''], mail: ['Mail', ''], chat: ['Chat', ''], cal: ['Calendar', ''], files: ['Files', ''], rec: ['Recordings', 'Kept for 7 days'], people: ['People', 'Company directory and contacts'], meet: ['Meet', 'Workspace Meet'], settings: ['Settings', ''], admin: ['Company admin', ''] };
   const [tt, ts] = TITLES[app || (location.pathname === '/' || /index\.html$/.test(location.pathname) ? 'home' : '')] || [document.title.split(/\s[·|–-]\s/)[0] || 'Workspace', ''];
   const ptitle = el('div', 'ptitle', el('b', null, tt), el('span', 'dim', ts || (tt === 'Home' ? new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) : '')));
   const clock = el('span', 'clock');
@@ -119,6 +119,11 @@
   rail.append(el('span', 'grow'));
   const set = el('a', app === 'settings' ? 'on' : '', ico('gear'), 'Settings'); set.href = '/settings'; set.dataset.key = '/settings'; rail.append(set);
   const shell = el('div', 'shell', rail); page.before(top); page.before(shell); shell.append(page);
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[href]'); if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    let u; try { u = new URL(a.href); } catch { return; }
+    if (/^meet\./.test(u.hostname) && u.hostname.slice(5) === location.hostname.replace(/^[^.]+\./, '') && app !== 'meet') { e.preventDefault(); location.href = `/meet${u.pathname === '/' ? '' : u.pathname}${u.search}${u.hash}`; }
+  }, true);
   document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !document.activeElement.isContentEditable) { e.preventDefault(); q.focus(); } });
 
   // The company's look and plan apps from the last visit, applied before /api/me answers: no flash of the GlobalHostia
