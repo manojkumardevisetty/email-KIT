@@ -343,3 +343,25 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .btn--danger{color:#c62828!important}
 .mrow .pick .av{grid-row:auto}
 .checks{display:grid;gap:8px;padding-left:4px}.checks[hidden]{display:none}
+
+/* ---- Workspace 2.0: Mail "Rows" view (full-width rows; the email opens full width with Back) ---- */
+.viewseg button{display:inline-flex;align-items:center;gap:5px}.viewseg svg{width:13px;height:13px}
+@media (min-width:901px){.mail.rows{grid-template-columns:210px minmax(0,1fr)}}
+.mail:not(.rows) .viewseg button{font-size:0;gap:0;padding:0 8px}.mail:not(.rows) .viewseg svg{width:14px;height:14px}
+.mlist .toolbar h2{flex:none}
+.mail.rows .read{display:none}
+.mail.rows.reading .mlist{display:none}
+.mail.rows.reading .read{display:flex}
+.mail.rows .back-m{display:inline-flex!important}
+.mail.rows .mrow{grid-template-columns:30px minmax(120px,190px) minmax(0,max-content) minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:8px 16px;min-height:44px}
+.mail.rows .mrow .av,.mail.rows .mrow .pick{grid-row:1;width:26px;height:26px}
+.mail.rows .mrow .who{grid-column:2;grid-row:1}
+.mail.rows .mrow .sub{grid-column:3;grid-row:1;max-width:46vw}
+.mail.rows .mrow .pre{grid-column:4;grid-row:1;font-size:12.5px}
+.mail.rows .mrow .pre::before{content:"– ";color:var(--line)}
+.mail.rows .mrow .meta{grid-column:5;grid-row:1}
+.mail.rows .mrow.unread::before{top:50%;margin-top:-3px}
+.mail.rows .mrow.unread .meta time,.mail.rows .mrow.unread .meta{color:var(--ink);font-weight:600}
+.mail.rows .daysep{position:sticky;top:0;z-index:1;background:var(--field)}
+@media (max-width:900px){.mail.rows .mrow{grid-template-columns:30px minmax(0,1fr) auto}.mail.rows .mrow .sub{grid-column:2;grid-row:2;max-width:none}.mail.rows .mrow .pre{display:none}.mail.rows .mrow .meta{grid-column:3}}
+@media (max-width:900px){.viewseg{display:none}}

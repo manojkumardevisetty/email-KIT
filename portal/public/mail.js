@@ -13,10 +13,17 @@
   const listCol = el('section', 'panel col mlist');
   const read = el('section', 'panel col read');
   wrap.append(side, listCol, read); page.append(wrap);
+  // view: Rows (full-width rows, Gmail/Outlook style; opens the email full width) or List (list + reading pane). Remembered per browser.
+  let VIEW = 'rows'; try { VIEW = localStorage.getItem('gh-mail-view') || 'rows'; } catch {}
+  const setView = (v) => { VIEW = v; try { localStorage.setItem('gh-mail-view', v); } catch {} wrap.classList.toggle('rows', v === 'rows'); wrap.classList.remove('reading'); viewSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === v)); };
+  const viewSeg = el('div', 'seg viewseg');
+  for (const [v, l, i] of [['rows', 'Rows', 'menu'], ['list', 'List', 'list']]) { const b = btn(v === VIEW ? 'on' : '', i, l, () => setView(v)); b.dataset.v = v; viewSeg.append(b); }
+  wrap.classList.toggle('rows', VIEW === 'rows');
+  const openFull = (id) => openMsg(id);
   const listHead = el('div', 'toolbar'); const listTitle = el('h2', null, 'Inbox');
   const chips = el('div', 'seg'); const FIL = [['all', 'All'], ['unread', 'Unread'], ['flagged', 'Starred'], ['att', 'Files']];
   for (const [k, l] of FIL) { const b = btn(k === 'all' ? 'on' : '', null, l, () => { S.filter = k; chips.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); renderList(); }); chips.append(b); }
-  listHead.append(listTitle, chips, btn('iconbtn', 'check', null, () => readAll(), 'Mark all as read'), btn('iconbtn', 'refresh', null, () => loadList(), 'Refresh'));
+  listHead.append(listTitle, viewSeg, chips, btn('iconbtn', 'check', null, () => readAll(), 'Mark all as read'), btn('iconbtn', 'refresh', null, () => loadList(), 'Refresh'));
   // several emails at once: tick the avatar (or Ctrl/Cmd-click a row), then act on all of them
   const bulkBar = el('div', 'toolbar bulkbar'); bulkBar.hidden = true;
   function renderBulk() {
@@ -181,7 +188,7 @@
       pick.title = picked ? 'Unselect' : 'Select'; pick.setAttribute('role', 'checkbox'); pick.setAttribute('aria-checked', String(picked));
       pick.onclick = (e) => { e.stopPropagation(); if (picked) S.picked.delete(m.id); else S.picked.add(m.id); renderList(); };
       const r = el('div', 'mrow' + (m.unread ? ' unread' : '') + (S.sel === m.id ? ' on' : '') + (picked ? ' picked' : '') + (m.flagged ? ' starred' : ''), pick, el('span', 'who', who), meta, sub, el('span', 'pre', m.preview));
-      r.tabIndex = 0; r.onclick = (e) => { if (e.ctrlKey || e.metaKey || S.picked.size) { pick.onclick(e); return; } openMsg(m.id); }; r.onkeydown = (e) => { if (e.key === 'Enter') openMsg(m.id); if (e.key === 's') star(m); }; r.dataset.id = m.id;
+      r.tabIndex = 0; r.onclick = (e) => { if (e.ctrlKey || e.metaKey || S.picked.size) { pick.onclick(e); return; } openFull(m.id); }; r.onkeydown = (e) => { if (e.key === 'Enter') openFull(m.id); if (e.key === 's') star(m); }; r.dataset.id = m.id;
       r.draggable = true; r.ondragstart = (e) => { e.dataTransfer.setData('text/x-gh-mail', String(m.id)); e.dataTransfer.effectAllowed = 'move'; r.classList.add('dragging'); }; r.ondragend = () => r.classList.remove('dragging');
       out.push(r);
     }
