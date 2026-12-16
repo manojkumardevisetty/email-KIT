@@ -114,7 +114,7 @@ export async function setPush(bearer, prefs) {
   const rec = await deviceOf(bearer); if (!rec) return false;
   const token = String(prefs.token || '');
   const push = token && /^(Expo|Exponent)PushToken\[[\w-]{10,80}\]$/.test(token)
-    ? { token, mail: prefs.mail !== false, chat: prefs.chat !== false, preview: prefs.preview !== false, brief: prefs.brief !== false, tz: /^[A-Za-z_]+\/[A-Za-z_]+(\/[A-Za-z_]+)?$/.test(prefs.tz || '') ? prefs.tz : (rec.push?.tz || 'Asia/Dubai'), seen: rec.push?.seen || {} } : null;
+    ? { token, mail: prefs.mail !== false, chat: prefs.chat !== false, preview: prefs.preview !== false, brief: prefs.brief !== false, prep: prefs.prep !== false, tz: /^[A-Za-z_]+\/[A-Za-z_]+(\/[A-Za-z_]+)?$/.test(prefs.tz || '') ? prefs.tz : (rec.push?.tz || 'Asia/Dubai'), seen: rec.push?.seen || {} } : null;
   const next = { ...rec, push };
   await saveFile(fileOf(rec.id), JSON.stringify(next), { mode: 0o600 });
   const c = cache.get(rec.id); if (c) c.rec = next;

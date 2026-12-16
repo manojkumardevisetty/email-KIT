@@ -259,6 +259,7 @@ li.skel{list-style:none;margin:0}
 .bai__ask input::placeholder{color:var(--dim)}
 .bai__ask button{width:32px;height:32px;border-radius:50%;border:0;background:#8b6cff;color:#fff;font:700 16px/1 system-ui;cursor:pointer}
 .bai__ask button:disabled{background:rgba(255,255,255,.14);color:var(--dim);cursor:default}
+.bai__speak{margin-left:auto}.bai__speak+.bai__again{margin-left:0}.bai__speak.on{color:#c4b5fd;background:var(--soft)}
 .bai__again{margin-left:auto;border:0;background:transparent;color:var(--dim);cursor:pointer;padding:4px;border-radius:8px}.bai__again:hover{color:var(--ink);background:var(--soft)}
 .bai__mark.busy{animation:baispin 1.6s linear infinite}
 @keyframes baispin{to{transform:rotate(360deg)}}

@@ -195,11 +195,15 @@
     const todo = $('brief'); todo.replaceChildren(...(b?.ai?.actions || []).map((x) => el('li', null, x))); todo.hidden = !todo.children.length;
     const src = $('briefSrc'); src.replaceChildren();
     const chip = (label, href) => { const a = el('a', null, label); a.href = href; a.title = label; src.appendChild(a); };
+    for (const n of b?.steps || []) chip(`📝 ${n.meeting} · ${n.task}`, `/recordings?r=${encodeURIComponent(n.file)}`);
     for (const e of b?.events || []) chip(`📅 ${e.time} · ${e.title}`, e.meet ? `/meet/${String(e.meet).replace(/^https?:\/\/[^/]+\//, '')}` : L.calendar || '/calendar');
     for (const m of (b?.mail || []).slice(0, 5)) chip(`${m.flagged ? '★' : '✉'} ${m.from} · ${m.subject}`, `/mail?box=${b.mailboxId}&m=${m.id}`);
     for (const c of b?.chats || []) chip(`💬 ${c.name} · ${c.unread} new`, `/chat?c=${encodeURIComponent(c.token)}`);
     src.hidden = !src.children.length;
     if (!src.hidden) src.before(Object.assign(el('div', 'bai__lbl', 'BASED ON'), { id: 'briefLbl' }));
+    // read aloud (the browser's own voice)
+    B.say = [text, ...(b?.ai?.actions?.length ? ['To do.', ...b.ai.actions.map((x, i) => `${i + 1}. ${x}.`)] : [])].join(' ');
+    $('briefSpeak').hidden = !('speechSynthesis' in window);
     if (B.can) {
       $('briefAsk').hidden = false;
       const chips = $('briefChips'); chips.replaceChildren(...['What needs my reply today?', 'Summarise my unread email', evening ? 'What is on tomorrow?' : 'What meetings do I have this week?']
@@ -221,6 +225,12 @@
     B.thread.push({ role: 'me', text: q }, { role: 'ai', text });
     await stream(ans, text); scrollEnd(); B.busy = false;
   }
+  $('briefSpeak').addEventListener('click', () => {
+    const sp = window.speechSynthesis, btn = $('briefSpeak');
+    if (sp.speaking) { sp.cancel(); btn.classList.remove('on'); return; }
+    const u = new SpeechSynthesisUtterance(B.say || $('briefText').textContent); u.rate = 1.02; u.lang = document.documentElement.lang || 'en';
+    u.onend = u.onerror = () => btn.classList.remove('on'); btn.classList.add('on'); sp.speak(u);
+  });
   $('briefAsk').addEventListener('submit', (e) => { e.preventDefault(); ask($('briefQ').value); });
   $('briefAgain').addEventListener('click', () => { B.thread = []; $('briefThread').replaceChildren(); $('briefLbl')?.remove(); $('briefText').replaceChildren(Object.assign(el('span', 'bai__dots'), { innerHTML: '<i></i><i></i><i></i>' })); if (B.home) briefing(B.home); });
   // free trial / unpaid invoice: the same line as on the other pages (shell.js), above the page
