@@ -60,3 +60,12 @@ export async function answerSearch({ question, context }) {
   return chat('Answer the question using only the workspace items given (emails, chats, files, people). Two or three sentences. Mention which item the answer comes from. If they do not answer it, say you could not find it. Answer in the language of the question.',
     `Question: ${String(question).slice(0, 300)}\n\nItems:\n${context.slice(0, 20000)}`, 300);
 }
+
+// Daily briefing: a short, friendly read of the day from unread email, chats and today's meetings
+export async function dailyBriefing({ name, mail, chats, events }) {
+  if (!enabled()) return null;
+  const out = await chat('You are a calm executive assistant. Write the person\'s daily briefing from their workspace data. Return JSON only: {"summary":"2-3 sentences, warm and direct, what matters most today","actions":[up to 4 short to-do strings, most important first]}. Use only the data given; never invent names, times or numbers.',
+    `Person: ${name}\nUnread emails:\n${mail.map((m) => `- ${m.from}: "${m.subject}" — ${m.preview}`).join('\n') || '(none)'}\nChats with unread messages:\n${chats.map((c) => `- ${c.name} (${c.unread} unread)${c.last ? `: ${c.last.who}: ${c.last.text}` : ''}`).join('\n') || '(none)'}\nToday\'s meetings:\n${events.map((e) => `- ${e.title} at ${e.time}${e.meet ? ' (online)' : ''}`).join('\n') || '(none)'}`, 500);
+  const p = JSON.parse(out.replace(/^```json|```$/g, '').trim());
+  return { summary: String(p.summary || ''), actions: (p.actions || []).map(String).slice(0, 4) };
+}
