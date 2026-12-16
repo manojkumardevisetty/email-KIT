@@ -1,13 +1,13 @@
 /* GlobalHostia Meet - light by default, dark on request. Compact enterprise layout, glass only on floating controls. */
 :root{
-  --ink:#171a26;--sub:#6b6f80;--line:#e7e5ef;--line2:#f0eef6;--bg:#f6f5fa;--panel:#fff;--field:#f6f5fb;--soft:#efeafd;--soft-ink:#5b34d0;
-  --violet:#5b34d0;--violet-2:#7c4dff;--stage:#eeecf5;--tile:#2b2742;--glass:rgba(255,255,255,.72);--glass-b:rgba(255,255,255,.95);
+  --ink:#0b0b12;--sub:#71717a;--line:#e7e5ef;--line2:#f0eef6;--bg:#f6f5fb;--panel:#fff;--field:#f6f5fb;--soft:#ede9fe;--soft-ink:#6d28d9;
+  --violet:#6d4cff;--violet-2:#8b6cff;--stage:#ecebf2;--tile:#1c1c1e;--glass:rgba(255,255,255,.72);--glass-b:rgba(255,255,255,.95);
   --shadow:0 1px 2px rgba(20,16,50,.04),0 12px 32px -18px rgba(40,25,110,.3);
   --ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.34,1.56,.64,1);
   --body:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--head:"Plus Jakarta Sans",Inter,system-ui,sans-serif;color-scheme:light}
 [data-theme=dark]{
-  --ink:#f2f2f2;--sub:#a3a3a3;--line:#262626;--line2:#1c1c1c;--bg:#000;--panel:#121212;--field:#1a1a1a;--soft:#232323;--soft-ink:#c4b5fd;
-  --stage:#0a0a0a;--tile:#1c1c1c;--glass:rgba(18,18,18,.78);--glass-b:rgba(255,255,255,.08);
+  --ink:#f5f5f5;--sub:#8e8e93;--line:#232325;--line2:#1c1c1e;--bg:#000;--panel:#111;--field:#1c1c1e;--soft:#1d1730;--soft-ink:#c4b5fd;
+  --stage:#000;--tile:#1c1c1e;--glass:rgba(18,18,18,.78);--glass-b:rgba(255,255,255,.08);
   --shadow:0 12px 32px -18px rgba(0,0,0,.7);color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
@@ -134,7 +134,7 @@ button{font:inherit;color:inherit}
 .tile__name svg{width:13px;height:13px;color:#ff8d9e}
 .tile__hand{position:absolute;right:10px;top:10px;height:28px;padding:0 9px;border-radius:8px;background:#ffd43b;color:#3b2c00;font-size:12px;font-weight:700;display:flex;align-items:center;gap:5px;animation:pop .35s var(--spring) both}
 .tile__hand svg{width:14px;height:14px}
-.tile.is-speaking{box-shadow:0 0 0 2px #7c4dff,0 0 0 6px rgba(124,77,255,.22),0 14px 30px -16px rgba(124,77,255,.8)}
+.tile.is-speaking{box-shadow:0 0 0 2px #22c55e,0 0 0 6px rgba(34,197,94,.22)}
 @keyframes pop{from{opacity:0;transform:scale(.95)}}
 .dock{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px;border-radius:16px;background:var(--glass);border:1px solid var(--glass-b);
   -webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 18px 40px -18px rgba(40,25,110,.5);max-width:calc(100% - 20px);overflow-x:auto}
@@ -227,7 +227,7 @@ button{font:inherit;color:inherit}
 .bgsheet__note{margin:6px 0 14px;font-size:13px;color:var(--dim,#6b6f80)}
 .bgsheet__grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 @media(max-width:480px){.bgsheet__grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.bgopt{position:relative;aspect-ratio:16/10;border-radius:12px;border:2px solid transparent;background:#2b2742 center/cover no-repeat;cursor:pointer;color:#fff;font:600 12px/1.2 inherit;display:flex;align-items:flex-end;padding:6px;overflow:hidden}
+.bgopt{position:relative;aspect-ratio:16/10;border-radius:12px;border:2px solid transparent;background:#2c2c2e center/cover no-repeat;cursor:pointer;color:#fff;font:600 12px/1.2 inherit;display:flex;align-items:flex-end;padding:6px;overflow:hidden}
 .bgopt span{position:relative;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .bgopt[aria-pressed=true]{border-color:var(--violet-2);box-shadow:0 0 0 3px rgba(124,77,255,.25)}
 .bgopt--plain{background:var(--field,#f1f0f6);color:var(--ink,#171a26);align-items:center;justify-content:center;text-align:center}
@@ -756,7 +756,7 @@ button.tool{cursor:pointer}button.tool:hover{background:var(--line2)}
 .tile.is-pinned .tile__pin{background:var(--accent,#5b34d0)}
 .tile{cursor:pointer}
 /* the person talking: ring plus moving bars next to their name */
-.tile.is-speaking{box-shadow:0 0 0 3px var(--accent,#7c4dff),0 0 24px rgba(124,77,255,.35)}
+.tile.is-speaking{box-shadow:0 0 0 3px #22c55e,0 0 20px rgba(34,197,94,.3)}
 .tile.is-speaking .tile__name::before{content:"";display:inline-block;width:14px;height:12px;margin-right:6px;vertical-align:-1px;
   background:linear-gradient(currentColor,currentColor) 0 100%/3px 40% no-repeat,linear-gradient(currentColor,currentColor) 5px 100%/3px 90% no-repeat,linear-gradient(currentColor,currentColor) 10px 100%/3px 60% no-repeat;animation:ghbars .7s ease-in-out infinite alternate}
 @keyframes ghbars{to{background-size:3px 90%,3px 35%,3px 80%}}
@@ -782,3 +782,5 @@ button.tool{cursor:pointer}button.tool:hover{background:var(--line2)}
   .tile__acts{top:auto;bottom:8px;right:8px}
   .tile.is-main .tile__acts{bottom:10px}
 }
+/* Workspace 2.0: the call itself is always on black (light or dark app), grey tiles, green ring on whoever is talking */
+.stage{background:#000!important;border-color:#1c1c1e!important}
