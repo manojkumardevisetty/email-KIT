@@ -761,16 +761,18 @@ app.get('/api/w/briefing', async (req, res) => {
   const { tokens, user } = req.s, t = tokens.access_token, now = Date.now();
   const tz = /^[A-Za-z_]+\/[A-Za-z_]+$/.test(req.query.tz || '') ? req.query.tz : 'Asia/Dubai';
   const dayStart = startOfDay(now, tz);
-  const [mail, events, rooms] = await Promise.all([settle(NC.mail(t, 20)), settle(NC.agenda(t, user.id, dayStart, dayStart + 86_400_000)), settle(W.rooms(t))]);
+  const evening = req.query.mode === 'evening';
+  const [mail, events, rooms] = await Promise.all([settle(NC.mail(t, 20)), settle(NC.agenda(t, user.id, dayStart, dayStart + 2 * 86_400_000)), settle(W.rooms(t))]);
   const unread = (mail?.messages || []).filter((m) => m.unread).slice(0, 8);
   const chats = (rooms || []).filter((r) => r.unread).slice(0, 6);
-  const today = (events || []).filter((e) => !e.allDay && e.end > now).slice(0, 6);
+  // the morning briefing shows what is left today; the evening wrap-up shows tomorrow
+  const today = (events || []).filter((e) => !e.allDay && (evening ? e.start >= dayStart + 86_400_000 : e.end > now && e.start < dayStart + 86_400_000)).slice(0, 6);
   const time = (x) => new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz });
   let ai = null;
   if (AI.enabled() && Brands.can(await Brands.byEmail(user.email), 'assistant')) {
-    ai = await AI.dailyBriefing({ name: user.name || user.email, mail: unread, chats, events: today.map((e) => ({ ...e, time: time(e.start) })) }).catch((e) => (console.warn('briefing', e.message), null));
+    ai = await AI.dailyBriefing({ evening, name: user.name || user.email, mail: unread, chats, events: today.map((e) => ({ ...e, time: time(e.start) })) }).catch((e) => (console.warn('briefing', e.message), null));
   }
-  res.set('Cache-Control', 'no-store').json({ now, name: (user.name || '').split(' ')[0] || '', ai, points: briefing({ mail, events, now }),
+  res.set('Cache-Control', 'no-store').json({ now, mode: evening ? 'evening' : 'morning', mailboxId: mail?.mailboxId, name: (user.name || '').split(' ')[0] || '', ai, points: briefing({ mail, events, now }),
     unreadTotal: mail?.unread || 0, mail: unread, chats, events: today.map((e) => ({ ...e, time: time(e.start) })) });
 });
 // Follow-up questions in the briefing ("What needs my reply today?"): answered from today's unread mail (with text), chats and meetings

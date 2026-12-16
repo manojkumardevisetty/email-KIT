@@ -238,3 +238,31 @@ li.skel{list-style:none;margin:0}
   .cols>article,.cols .stack>article{overflow:hidden;display:flex;flex-direction:column}
 }
 @media (min-width:761px){.rail .rail__brand.has-logo{background:#fff}.rail__brand.has-logo img{filter:none;width:28px;height:28px}}
+
+/* Home briefing, assistant style: streamed summary, to-dos, source chips and a follow-up chat */
+.bai{display:flex;flex-direction:column;gap:10px;min-height:0;flex:1;padding:4px 16px 14px}
+.bai__scroll{display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:0;flex:1;max-height:520px}
+.bai__text{margin:0;font-size:15px;line-height:1.6;color:var(--ink)}
+.bai__todo{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;line-height:1.5}
+.bai__todo li::marker{color:var(--soft-ink,#8b6cff);font-weight:700}
+.bai__src{display:flex;flex-wrap:wrap;gap:6px}
+.bai__src a{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-size:12.5px;font-weight:600;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .2s}
+.bai__src a:hover{background:rgba(255,255,255,.14)}
+.bai__lbl{font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--dim);margin:2px 0 -4px}
+.bai__thread{display:flex;flex-direction:column;gap:10px}
+.bai__me{align-self:flex-end;max-width:85%;background:rgba(255,255,255,.12);border-radius:16px 16px 4px 16px;padding:8px 12px;font-size:14px}
+.bai__ai{font-size:14.5px;line-height:1.6;white-space:pre-wrap}
+.bai__chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.bai__chips button{flex:none;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:12px;padding:7px 11px;font:500 12.5px var(--body,inherit);cursor:pointer}
+.bai__ask{display:flex;gap:6px;align-items:center;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:999px;padding:4px 4px 4px 14px}
+.bai__ask input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:400 14px var(--body,inherit);outline:none;padding:6px 0}
+.bai__ask input::placeholder{color:var(--dim)}
+.bai__ask button{width:32px;height:32px;border-radius:50%;border:0;background:#8b6cff;color:#fff;font:700 16px/1 system-ui;cursor:pointer}
+.bai__ask button:disabled{background:rgba(255,255,255,.14);color:var(--dim);cursor:default}
+.bai__again{margin-left:auto;border:0;background:transparent;color:var(--dim);cursor:pointer;padding:4px;border-radius:8px}.bai__again:hover{color:var(--ink);background:var(--soft)}
+.bai__mark.busy{animation:baispin 1.6s linear infinite}
+@keyframes baispin{to{transform:rotate(360deg)}}
+.bai__dots{display:inline-flex;gap:4px;vertical-align:middle}.bai__dots i{width:6px;height:6px;border-radius:50%;background:#a78bfa;animation:baidot 1.2s infinite}.bai__dots i:nth-child(2){animation-delay:.2s}.bai__dots i:nth-child(3){animation-delay:.4s}
+@keyframes baidot{0%,100%{opacity:.25}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.bai__mark.busy,.bai__dots i{animation:none}}
+.brief{display:flex;flex-direction:column}
