@@ -34,3 +34,16 @@ Updated **16 December 2026**. Notes for developers and AI agents. No secrets her
 
 ## Design direction (in progress)
 - New Workspace UI is being designed as a desktop-style shell (IceWarp Epos inspired): app rail, floating windows, taskbar, AI everywhere. Prototype: the "GlobalHostia Workspace 2.0" Design artifact (sign-in → Mail, Chat, Meet, Calendar, People, Drive, Tasks, Admin). Owner rejected generic/"AI-looking" designs; wants enterprise, professional, with real motion.
+
+## Workflows
+- **Deploy:** push to `main` → on the server `cd /opt/gh-workspace && git pull && sudo docker compose up -d --build --no-deps <service>`. Hand server work to the deployment assistant as exact commands, `.env` variable names (never values) and test steps.
+- **Security alert:** auto-ban handles brute force. For a repeat hosting network, send an abuse notice from info@globalhostia.com to its abuse contact (skip residential ISPs) and add its range: `sudo iptables -I DOCKER-USER -s <cidr> -j DROP; echo <cidr> | sudo tee -a /etc/gh-blocklist`.
+- **After meaningful work:** update this file, the website `docs/HANDOFF.md` §0, the app `AGENTS.md`, and the claude.ai project doc `claude/handoff-<date>.md`.
+
+## Issues & fixes log
+- Notes emails failed (cert for `stalwart`) → transcriber `SMTP_HOST=${MAIL_HOST}`.
+- Meet crash-loop → `meet/Dockerfile` must copy `recstore.js`.
+- Low-quality recordings → recorder uses the high simulcast layer, 1080p30 ~4.5 Mbps.
+- Sender name showed the address → user_oidc bearer provisioning syncs display names.
+- WHMCS mail blocked by hosting firewall → provider allow-listed the WHMCS user; port 2525 added.
+- Open: block 92.118.39.0/24 and 195.178.110.0/24 in full.
