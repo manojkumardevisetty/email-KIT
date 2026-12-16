@@ -21,6 +21,7 @@ import * as Push from './push.js';
 import * as Followup from './followup.js';
 import * as RecShare from './recshare.js';
 import * as Prefs from './prefs.js';
+import * as Avatar from './avatar.js';
 import * as MeetLink from './meetlink.js';
 import * as Importer from './importer.js';
 import { createReadStream, statSync, readFileSync } from 'node:fs';
@@ -745,6 +746,13 @@ app.post('/api/w/chat/:token/call', jsonBody, W_(async (t, r) => {
 app.post('/api/w/chat/:token/react', jsonBody, W_((t, r) => W.react(t, r.params.token, r.body?.id, r.body?.emoji, r.body?.on)));
 app.post('/api/w/chat-new', jsonBody, W_((t, r) => W.openRoom(t, r.body || {})));
 // people
+// sender pictures (Gravatar photo, verified brand logo, company site icon); 404 = show the coloured letters
+app.get('/api/w/avatar', async (req, res) => {
+  if (!req.s?.user) return res.status(401).end();
+  const img = await Avatar.avatar(req.query.e).catch(() => null);
+  if (!img) return res.status(404).set('Cache-Control', 'private, max-age=86400').end();
+  res.set({ 'Content-Type': img.type, 'Cache-Control': 'private, max-age=604800', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:", 'Content-Disposition': 'inline' }).send(img.buf);
+});
 app.get('/api/w/people', W_(async (t, r) => { const b = (await Brands.byEmail(r.s.user.email)); return W.people(t, uid(r), b?.domains || [String(r.s.user.email).split('@')[1]]); }));
 app.post('/api/w/people', jsonBody, W_((t, r) => W.saveContact(t, uid(r), r.body || {})));
 // bring your old calendar and contacts: an .ics / .vcf file exported from Google, Outlook or Apple (sent as text)

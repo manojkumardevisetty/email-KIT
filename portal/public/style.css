@@ -167,3 +167,6 @@ li.skel{list-style:none;margin:0}
 .stat,.cols>article,.stack>article{transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
 .stat:hover,.cols>article:hover,.stack>article:hover{transform:translateY(-2px)}
 #greet{background:linear-gradient(90deg,var(--ink) 55%,var(--violet-2));-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* sender pictures: photo or company logo over the coloured letters */
+.av{position:relative;overflow:hidden;flex:none}.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;background:#fff}

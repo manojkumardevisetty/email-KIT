@@ -50,7 +50,10 @@
   const COLORS = ['#3b6ff0', '#14a89c', '#e8475d', '#8a5cf0', '#f28a26', '#2492e6', '#c5386f', '#2fb35a'];
   const colorFor = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
   const initials = (n) => String(n || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
-  const av = (name, key, size) => { const a = el('span', 'av', initials(name)); a.style.background = colorFor(key || name); if (size) { a.style.width = a.style.height = size + 'px'; } return a; };
+  // coloured letters, replaced by the sender's picture (photo or company logo) when the server finds one
+  const avPic = (a, email) => { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || ''))) return; const i = el('img'); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async';
+    i.onload = () => a.classList.add('has-pic'); i.onerror = () => i.remove(); i.src = '/api/w/avatar?e=' + encodeURIComponent(String(email).toLowerCase()); a.append(i); };
+  const av = (name, key, size) => { const a = el('span', 'av', initials(name)); a.style.background = colorFor(key || name); if (size) { a.style.width = a.style.height = size + 'px'; } avPic(a, key); return a; };
   const hm = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const when = (t) => { const d = new Date(t), now = new Date(); if (d.toDateString() === now.toDateString()) return hm(t);
     if (now - d < 6 * 864e5 && now >= d) return d.toLocaleDateString([], { weekday: 'short' }); return d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }); };
@@ -167,5 +170,5 @@
   };
   /** epoch ms -> { date: "2026-12-08", time: "09:00" } in zone tz */
   const zlocal = (ms, tz) => { const p = zparts(ms, tz); return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` }; };
-  window.GH = { $, el, ico, btn, api, toast, modal, field, input, av, colorFor, initials, hm, when, size, ready, q, search, railLinks, zoned, zlocal };
+  window.GH = { avPic, $, el, ico, btn, api, toast, modal, field, input, av, colorFor, initials, hm, when, size, ready, q, search, railLinks, zoned, zlocal };
 })();

@@ -136,7 +136,7 @@ export async function agenda(token, uid, from, to) {
 /** Ask Mail to fetch new mail for a folder now (it otherwise waits for its background sync). Never throws. */
 export async function syncBox(token, id) {
   const go = (init) => nc(token, `/apps/mail/api/mailboxes/${enc(id)}/sync`, { method: 'POST', body: JSON.stringify({ ids: [], init, sortOrder: 'newest' }), headers: { 'Content-Type': 'application/json' }, timeout: 15000 });
-  try { await go(false); } catch (e) { if (/-> 428$/.test(String(e?.message))) await go(true).catch(() => {}); }
+  try { await go(false); } catch (e) { if (/-> (409|428)$/.test(String(e?.message))) await go(true).catch(() => {}); }
 }
 export async function mail(token, limit = 8, { sync = false } = {}) {
   const accounts = await (await nc(token, '/apps/mail/api/accounts')).json();
@@ -147,7 +147,10 @@ export async function mail(token, limit = 8, { sync = false } = {}) {
   const inbox = list.find((b) => (b.specialRole === 'inbox') || /^inbox$/i.test(b.name || b.displayName || '')) || list[0];
   if (!inbox) return { connected: true, unread: 0, messages: [], email: acc.emailAddress };
   if (sync) await syncBox(token, inbox.databaseId ?? inbox.id);   // push poller: see mail that arrived since Mail's last sync
-  const msgs = await (await nc(token, `/apps/mail/api/messages?mailboxId=${enc(inbox.databaseId ?? inbox.id)}&limit=${limit}`)).json();
+  const boxId = inbox.databaseId ?? inbox.id;
+  const readList = async () => (await nc(token, `/apps/mail/api/messages?mailboxId=${enc(boxId)}&limit=${limit}`)).json();
+  // a mailbox Mail has never synced answers 409: sync it once (first sync), then read again — Home works before Mail is ever opened
+  let msgs; try { msgs = await readList(); } catch (e) { if (!/-> 409$/.test(String(e?.message))) throw e; await syncBox(token, boxId); msgs = await readList(); }
   const arr = Array.isArray(msgs) ? msgs : (msgs?.messages || []);
   return {
     connected: true, email: acc.emailAddress, unread: Number(inbox.unread || 0), mailboxId: inbox.databaseId ?? inbox.id,

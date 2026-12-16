@@ -354,7 +354,7 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .mail.rows.reading .read{display:flex}
 .mail.rows .back-m{display:inline-flex!important}
 .mail.rows .mrow{grid-template-columns:30px minmax(120px,190px) minmax(0,max-content) minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:8px 16px;min-height:44px}
-.mail.rows .mrow .av,.mail.rows .mrow .pick{grid-row:1;width:26px;height:26px}
+.mail.rows .mrow .av,.mail.rows .mrow .pick{grid-row:1}
 .mail.rows .mrow .who{grid-column:2;grid-row:1}
 .mail.rows .mrow .sub{grid-column:3;grid-row:1;max-width:46vw}
 .mail.rows .mrow .pre{grid-column:4;grid-row:1;font-size:12.5px}
@@ -390,3 +390,12 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .bsum .btn{align-self:flex-start;margin-top:auto;background:#fff!important;color:#0b0b12!important;border-color:transparent!important}.bsum .btn svg{color:#0b0b12}
 @media (max-width:1100px){.bento-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.bneeds{grid-row:auto;grid-column:1/-1}.brest{grid-column:1/-1}}
 @media (max-width:900px){.bento-grid{grid-template-columns:minmax(0,1fr)}}
+/* List view: the list column is narrow — let its toolbar take two lines (title, view switch, ✓, refresh / then the filters) instead of overlapping the tabs */
+.mail:not(.rows) .mlist>.toolbar:first-child{flex-wrap:wrap;height:auto;min-height:44px;padding-top:6px;padding-bottom:6px;row-gap:6px}
+.mail:not(.rows) .mlist>.toolbar:first-child h2{order:0;flex:1 1 auto}
+.mail:not(.rows) .mlist>.toolbar:first-child .viewseg{order:1}
+.mail:not(.rows) .mlist>.toolbar:first-child .iconbtn{order:2}
+.mail:not(.rows) .mlist>.toolbar:first-child .seg:not(.viewseg){order:3;flex:0 0 auto}
+/* Rows: sender circle exactly like Home and Bento (letters on a colour), never cropped */
+.mail.rows .mrow .pick{width:28px;height:28px;overflow:hidden;flex:none;border-radius:50%}
+.mail.rows .mrow .pick .av{width:28px!important;height:28px!important;border-radius:50%;font-size:10px;line-height:1;display:grid;place-items:center;margin:0}
