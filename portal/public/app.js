@@ -82,7 +82,7 @@
       const a = el('a', 'row'); a.href = `/mail?box=${m.mailboxId}&m=${x.id}`;
       a.dataset.find = `${x.from} ${x.subject} ${x.preview}`.toLowerCase();
       const av = el('span', 'av', initials(x.from)); av.style.background = colorFor(x.fromEmail || x.from);
-      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.fromEmail || '')) { const i = el('img'); i.alt = ''; i.loading = 'lazy'; i.onload = () => av.classList.add('has-pic'); i.onerror = () => i.remove(); i.src = '/api/w/avatar?e=' + encodeURIComponent(x.fromEmail.toLowerCase()); av.appendChild(i); }
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.fromEmail || '')) { const i = el('img'); i.alt = ''; i.loading = 'lazy'; i.onload = () => av.classList.add('has-pic'); i.onerror = () => i.remove(); i.src = '/api/w/avatar?v=2&e=' + encodeURIComponent(x.fromEmail.toLowerCase()); av.appendChild(i); }
       const from = el('span', 'ell' + (x.unread ? ' b' : ''), x.from);
       const sub = el('span', 'ell sub'); sub.appendChild(el('span', x.unread ? 'b' : '', x.subject)); if (x.preview) sub.appendChild(el('span', 'dim', ` · ${x.preview}`));
       a.append(av, from, sub, el('span', 'time', when(x.date)));

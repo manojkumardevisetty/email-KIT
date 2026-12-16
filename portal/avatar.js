@@ -57,12 +57,16 @@ async function find(email) {
   const hit = logos.get(base); if (hit && Date.now() - hit.at < (hit.img ? TTL : NEG)) return hit.img;
   const img = await companyLogo(domain, base); if (logos.size > MAXN) logos.delete(logos.keys().next().value); logos.set(base, { at: Date.now(), img }); return img;
 }
+function goodIcon(f) {
+  if (f.type !== 'image/png' || f.buf.length < 24 || f.buf.toString('ascii', 12, 16) !== 'IHDR') return false;
+  const w = f.buf.readUInt32BE(16), h = f.buf.readUInt32BE(20);
+  return w >= 96 && h >= 96 && w / h > 0.85 && w / h < 1.18;
+}
 const logos = new Map();   // one lookup per company, shared by everyone who writes from it
 async function companyLogo(domain, base) {
   const b = (await bimi(domain)) || (domain !== base ? await bimi(base) : null); if (b) return b;
-  for (const host of [base, `www.${base}`]) {
-    for (const path of ['/apple-touch-icon.png', '/favicon.ico']) { const f = await get(`https://${host}${path}`); if (f) return f; }
-  }
+  // a site icon only when it is a real, square, big-enough PNG (tiny favicons look broken when enlarged)
+  for (const host of [base, `www.${base}`]) { const f = await get(`https://${host}/apple-touch-icon.png`); if (f && goodIcon(f)) return f; }
   return null;
 }
 // ---------- the person's own picture: an uploaded photo/selfie, or one of the ready-made avatars ----------
