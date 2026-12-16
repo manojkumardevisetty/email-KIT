@@ -69,3 +69,7 @@ export async function dailyBriefing({ name, mail, chats, events }) {
   const p = JSON.parse(out.replace(/^```json|```$/g, '').trim());
   return { summary: String(p.summary || ''), actions: (p.actions || []).map(String).slice(0, 4) };
 }
+export async function askDay({ question, context, history, name }) {
+  return chat(`You are ${name ? name.split(' ')[0] + "'s" : 'a'} workspace assistant, like a helpful chat assistant. Answer using only the workspace items given (unread emails, chats, meetings). Be concise and conversational; use short bullet points when listing. Name the sender or meeting you refer to. If the items do not answer it, say so. Answer in the language of the question.`,
+    `Workspace items:\n${context || '(nothing unread and no meetings)'}\n\n${history ? `Conversation so far:\n${history}\n\n` : ''}Question: ${question}`, 600);
+}

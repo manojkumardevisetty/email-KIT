@@ -773,6 +773,22 @@ app.get('/api/w/briefing', async (req, res) => {
   res.set('Cache-Control', 'no-store').json({ now, name: (user.name || '').split(' ')[0] || '', ai, points: briefing({ mail, events, now }),
     unreadTotal: mail?.unread || 0, mail: unread, chats, events: today.map((e) => ({ ...e, time: time(e.start) })) });
 });
+// Follow-up questions in the briefing ("What needs my reply today?"): answered from today's unread mail (with text), chats and meetings
+app.post('/api/w/briefing/ask', jsonBody, needs('assistant', 'The assistant is part of the Business and Pro plans.'), async (req, res) => {
+  const q = String(req.body?.q || '').trim().slice(0, 400); if (q.length < 2) return res.status(400).json({ error: 'Ask a question' });
+  if (!AI.enabled()) return res.json({ answer: 'The assistant is not switched on for this workspace yet.' });
+  const { tokens, user } = req.s, t = tokens.access_token, now = Date.now();
+  const tz = /^[A-Za-z_]+\/[A-Za-z_]+$/.test(req.body?.tz || '') ? req.body.tz : 'Asia/Dubai'; const dayStart = startOfDay(now, tz);
+  const [mail, events, rooms] = await Promise.all([settle(NC.mail(t, 20)), settle(NC.agenda(t, user.id, dayStart, dayStart + 7 * 86_400_000)), settle(W.rooms(t))]);
+  const unread = (mail?.messages || []).filter((m) => m.unread).slice(0, 6);
+  const bodies = await Promise.all(unread.slice(0, 4).map((m) => W.message(t, m.id).then((x) => `Email from ${m.from} "${m.subject}":\n${String(x.text || '').slice(0, 2500)}`).catch(() => `Email from ${m.from} "${m.subject}": ${m.preview || ''}`)));
+  const ctx = [...bodies, ...unread.slice(4).map((m) => `Email from ${m.from} "${m.subject}": ${m.preview || ''}`),
+    ...(rooms || []).filter((r) => r.unread).slice(0, 6).map((r) => `Chat ${r.name} (${r.unread} unread)${r.last ? `: ${r.last.who}: ${r.last.text}` : ''}`),
+    ...(events || []).filter((e) => e.end > now).slice(0, 10).map((e) => `Meeting "${e.title}" ${new Date(e.start).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz })}${e.meet ? ' (online)' : ''}`)].join('\n\n');
+  const history = (Array.isArray(req.body?.history) ? req.body.history : []).slice(-6).map((h) => `${h.role === 'me' ? 'User' : 'Assistant'}: ${String(h.text || '').slice(0, 800)}`).join('\n');
+  const answer = await AI.askDay({ question: q, context: ctx, history, name: user.name || '' }).catch((e) => (console.warn('brief ask', e.message), null));
+  res.set('Cache-Control', 'no-store').json({ answer: answer || 'I could not answer that right now. Try again in a moment.' });
+});
 app.get('/api/w/search/answer', needs('assistant', 'Answers in search are part of the Pro plan.'), W_(async (t, r) => {
   const q = String(r.query.q || '').trim().slice(0, 300); if (q.length < 3 || !AI.enabled()) return { answer: null };
   const res = await W.everything(t, q);
