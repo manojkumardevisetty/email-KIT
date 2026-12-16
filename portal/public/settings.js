@@ -45,17 +45,20 @@
         toast('Profile photo saved'); show(); load();
       } catch (e) { toast(e.message); } finally { note.textContent = 'Shown next to your name in mail, chat and meetings.'; }
     }
-    const up = el('label', 'btn btn--pri', ico('upload'), 'Upload photo', fileIn(false));
-    const cam = el('label', 'btn', ico('camera'), 'Take a selfie', fileIn(true));
+    const up = el('label', 'btn btn--pri', ico('upload'), 'Upload a photo or file', fileIn(false));
+    const cam = el('label', 'btn', ico('camera'), 'Take a photo', fileIn(true));
     const rm = btn('btn', 'trash', 'Remove', async () => { try { await api('/api/w/me/avatar', { method: 'DELETE' }); toast('Photo removed'); show(); load(); } catch (e) { toast(e.message); } });
     async function load() {
       const d = await api('/api/w/me/avatar').catch(() => null); if (!d) return; rm.hidden = d.kind === 'none';
-      grid.replaceChildren(...d.presets.map((p) => { const b = el('button', 'ppreset' + (d.kind === 'preset' && d.preset === p.n ? ' on' : '')); b.type = 'button'; b.title = 'Use this avatar';
+      const co = d.company ? (() => { const b = el('button', 'ppreset ppco' + (d.kind === 'company' ? ' on' : '')); b.type = 'button'; b.title = `Use the ${d.company.name} logo`;
+        const im = el('img'); im.alt = ''; im.src = me.brand?.logo || ''; im.onerror = () => { im.remove(); b.textContent = (d.company.name || '?')[0]; }; b.append(im);
+        b.onclick = async () => { try { await api('/api/w/me/avatar/preset', { method: 'POST', body: { company: true } }); toast('Company logo set as your picture'); show(); load(); } catch (e) { toast(e.message); } }; return b; })() : null;
+      grid.replaceChildren(...(co ? [co] : []), ...d.presets.map((p) => { const b = el('button', 'ppreset' + (d.kind === 'preset' && d.preset === p.n ? ' on' : '')); b.type = 'button'; b.title = p.name || 'Use this avatar';
         const im = el('img'); im.alt = ''; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.svg); b.append(im);
         b.onclick = async () => { try { await api('/api/w/me/avatar/preset', { method: 'POST', body: { n: p.n } }); toast('Avatar saved'); show(); load(); } catch (e) { toast(e.message); } }; return b; }));
     }
     show(); load();
-    return card('user', 'Profile photo', el('div', 'pphead', pic, el('div', 'top__r', up, cam, rm)), note, el('div', 'small', el('b', null, 'Or pick an avatar')), grid);
+    return card('user', 'Profile photo', el('div', 'pphead', pic, el('div', 'top__r', up, cam, rm)), note, el('div', 'small', el('b', null, 'Or pick one: your company logo or an avatar')), grid);
   }
   box.append(el('div', 'setg',
     card('user', 'Profile', el('div', 'from', GH.av(me.user.name, me.user.email, 48), el('div', null, el('b', null, me.user.name), el('div', 'small dim', me.user.email), el('div', 'small dim', me.brand?.name ? `${me.brand.name} · ${me.user.role === 'user' ? 'Member' : me.user.role === 'admin' ? 'Company admin' : 'GlobalHostia staff'}` : '')))),

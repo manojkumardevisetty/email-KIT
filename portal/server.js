@@ -747,9 +747,10 @@ app.post('/api/w/chat/:token/react', jsonBody, W_((t, r) => W.react(t, r.params.
 app.post('/api/w/chat-new', jsonBody, W_((t, r) => W.openRoom(t, r.body || {})));
 // people
 // your own picture: upload a photo or selfie, pick a ready-made avatar, or remove it (everyone who gets your mail sees it)
-app.get('/api/w/me/avatar', W_(async (t, r) => { const m = await Avatar.own(r.s.user.email); return { kind: m?.own || 'none', preset: m?.preset ?? null, at: m?.at || 0, presets: Avatar.presets() }; }));
+app.get('/api/w/me/avatar', W_(async (t, r) => { const m = await Avatar.own(r.s.user.email); const b = await Brands.byEmail(r.s.user.email); return { kind: m?.own || 'none', preset: m?.preset ?? null, at: m?.at || 0, presets: Avatar.presets(), company: b?.logo ? { name: b.name } : null }; }));
 app.post('/api/w/me/avatar', express.raw({ type: () => true, limit: '3mb' }), W_(async (t, r) => { await Avatar.setOwn(r.s.user.email, r.body); return { ok: true }; }));
-app.post('/api/w/me/avatar/preset', jsonBody, W_(async (t, r) => { await Avatar.setPreset(r.s.user.email, r.body?.n); return { ok: true }; }));
+app.post('/api/w/me/avatar/preset', jsonBody, W_(async (t, r) => { if (r.body?.company) { if (!(await Brands.logoFile(await Brands.byEmail(r.s.user.email)))) throw Object.assign(new Error('Your company has no logo yet. A company admin adds it in Admin → Logo and colours.'), { status: 400 }); await Avatar.setCompany(r.s.user.email); } else await Avatar.setPreset(r.s.user.email, r.body?.n); return { ok: true }; }));
+Avatar.useCompanyLogo(async (email) => { const f = await Brands.logoFile(await Brands.byEmail(email)); if (!f?.type) return null; const { readFile } = await import('node:fs/promises'); return { buf: await readFile(f.path), type: f.type }; });
 app.delete('/api/w/me/avatar', W_(async (t, r) => { await Avatar.removeOwn(r.s.user.email); return { ok: true }; }));
 // sender pictures (Gravatar photo, verified brand logo, company site icon); 404 = show the coloured letters
 app.get('/api/w/avatar', async (req, res) => {

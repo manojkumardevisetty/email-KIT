@@ -14,5 +14,5 @@ test('own picture: photo, preset, remove; non-images refused', async () => {
   process.env.AVATAR_DIR = mkdtempSync(tmpdir() + '/av-');
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200)]);
   await assert.rejects(setOwn('a@x.com', Buffer.from('<svg onload=alert(1)>' + 'x'.repeat(200))), /JPG, PNG or WebP/);
-  assert.equal(presets().length, 12); await assert.rejects(setPreset('a@x.com', 99), /Pick one/);
+  assert.equal(presets().length, 16); await assert.rejects(setPreset('a@x.com', 99), /Pick one/);
 });
