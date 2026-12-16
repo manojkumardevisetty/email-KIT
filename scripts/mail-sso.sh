@@ -42,7 +42,9 @@ OCC="docker compose exec -T -u www-data nextcloud php occ"
 
 # ---------- 1. Nextcloud: straight to single sign-on ----------
 $OCC config:app:set user_oidc allow_multiple_user_backends --value=0 >/dev/null
-$OCC user_oidc:provider 2>/dev/null | grep -q "/realms/${KEYCLOAK_REALM:-workspace}/" \
+# capture first: with pipefail, grep -q exiting early gives occ SIGPIPE and a false warning
+P=$($OCC user_oidc:provider 2>/dev/null || true)
+grep -q "/realms/${KEYCLOAK_REALM:-workspace}/" <<<"$P" \
   || echo "mail-sso: WARNING the Nextcloud OpenID provider does not use realm ${KEYCLOAK_REALM:-workspace} - sessions will not be shared"
 
 # ---------- 2. Stalwart master account ----------
