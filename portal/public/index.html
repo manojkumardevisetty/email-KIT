@@ -103,8 +103,17 @@
 
       <div class="stack">
         <article class="panel rise d4 brief">
-          <div class="ph"><svg class="ic15"><use href="#i-spark"/></svg><h2>Your briefing</h2></div>
-          <ol id="brief" class="brief__list"><li class="skel"></li></ol>
+          <div class="ph"><svg class="ic15 bai__mark" id="briefMark"><use href="#i-spark"/></svg><h2 id="briefTitle">Your briefing</h2><button class="bai__again" id="briefAgain" type="button" title="Start over" aria-label="Start over"><svg class="ic15"><use href="#i-pen"/></svg></button></div>
+          <div class="bai" id="bai" aria-live="polite">
+            <div class="bai__scroll" id="baiScroll">
+              <p class="bai__text" id="briefText"><span class="bai__dots"><i></i><i></i><i></i></span> <span class="dim">Reading your email, chats and calendar…</span></p>
+              <ol id="brief" class="bai__todo" hidden></ol>
+              <div class="bai__src" id="briefSrc" hidden></div>
+              <div class="bai__thread" id="briefThread"></div>
+            </div>
+            <div class="bai__chips" id="briefChips" hidden></div>
+            <form class="bai__ask" id="briefAsk" hidden><input id="briefQ" autocomplete="off" placeholder="Ask about your day" aria-label="Ask about your day" maxlength="400"><button type="submit" aria-label="Send">↑</button></form>
+          </div>
         </article>
         <article class="panel rise d5 grow">
           <div class="ph"><h2>Recent files</h2><a class="lnk" data-link="files" href="#">All files</a></div>

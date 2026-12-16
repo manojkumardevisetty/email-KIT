@@ -171,8 +171,58 @@
     // keep the agenda current: re-draw each minute (a finished meeting leaves "Next" and loses its Join link)
     const skew = Date.now() - (d.now || Date.now()), evs = d.events;
     clearInterval(load.tick); load.tick = setInterval(() => renderAgenda(evs, Date.now() - skew), 60_000);
-    const ol = $('brief'); ol.replaceChildren(...(d.briefing.length ? d.briefing : ['You are all caught up.']).map((t) => el('li', null, t)));
+    if (!B.home) { B.home = d; briefing(d); }   // once per visit (the page refreshes every 2 minutes); "Start over" runs it again
   }
+
+  // ---- briefing, assistant style: the summary streams in, then to-dos, the items it is based on, and a follow-up chat ----
+  const B = { thread: [], busy: false, can: false };
+  const stream = (node, text) => new Promise((done) => {
+    const words = String(text).split(/(\s+)/); let n = 0; node.textContent = '';
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { node.textContent = text; return done(); }
+    const step = () => { n = Math.min(words.length, n + 2); node.textContent = words.slice(0, n).join(''); if (n < words.length) setTimeout(step, 28); else done(); }; step();
+  });
+  const scrollEnd = () => { const sc = $('baiScroll'); sc.scrollTop = sc.scrollHeight; };
+  async function briefing(home) {
+    B.can = !!home.plan?.features?.includes('assistant');
+    const evening = new Date().getHours() >= 17;
+    $('briefTitle').textContent = evening ? 'Evening wrap-up' : 'Your briefing';
+    $('briefMark').classList.add('busy');
+    let b = null;
+    try { const r = await fetch(`/api/w/briefing?tz=${encodeURIComponent(tz)}${evening ? '&mode=evening' : ''}`, { credentials: 'same-origin' }); if (r.ok) b = await r.json(); } catch { /* fall back to the plain points */ }
+    $('briefMark').classList.remove('busy');
+    const text = b?.ai?.summary || (b?.points?.length ? b.points : home.briefing || []).join(' ') || 'You are all caught up.';
+    await stream($('briefText'), text);
+    const todo = $('brief'); todo.replaceChildren(...(b?.ai?.actions || []).map((x) => el('li', null, x))); todo.hidden = !todo.children.length;
+    const src = $('briefSrc'); src.replaceChildren();
+    const chip = (label, href) => { const a = el('a', null, label); a.href = href; a.title = label; src.appendChild(a); };
+    for (const e of b?.events || []) chip(`📅 ${e.time} · ${e.title}`, e.meet ? `/meet/${String(e.meet).replace(/^https?:\/\/[^/]+\//, '')}` : L.calendar || '/calendar');
+    for (const m of (b?.mail || []).slice(0, 5)) chip(`${m.flagged ? '★' : '✉'} ${m.from} · ${m.subject}`, `/mail?box=${b.mailboxId}&m=${m.id}`);
+    for (const c of b?.chats || []) chip(`💬 ${c.name} · ${c.unread} new`, `/chat?c=${encodeURIComponent(c.token)}`);
+    src.hidden = !src.children.length;
+    if (!src.hidden) src.before(Object.assign(el('div', 'bai__lbl', 'BASED ON'), { id: 'briefLbl' }));
+    if (B.can) {
+      $('briefAsk').hidden = false;
+      const chips = $('briefChips'); chips.replaceChildren(...['What needs my reply today?', 'Summarise my unread email', evening ? 'What is on tomorrow?' : 'What meetings do I have this week?']
+        .map((q) => { const x = el('button', null, q); x.type = 'button'; x.onclick = () => ask(q); return x; }));
+      chips.hidden = !!B.thread.length;
+    }
+  }
+  async function ask(q) {
+    q = String(q).trim(); if (!q || B.busy) return; B.busy = true; $('briefQ').value = ''; $('briefChips').hidden = true;
+    const th = $('briefThread'); th.appendChild(el('div', 'bai__me', q));
+    const ans = el('div', 'bai__ai'); ans.appendChild(Object.assign(el('span', 'bai__dots'), { innerHTML: '<i></i><i></i><i></i>' })); th.appendChild(ans); scrollEnd();
+    $('briefMark').classList.add('busy');
+    let text = 'I could not answer that right now. Try again in a moment.';
+    try {
+      const r = await fetch('/api/w/briefing/ask', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, tz, history: B.thread }) });
+      const j = await r.json(); text = j.answer || j.error || text;
+    } catch { /* keep the fallback */ }
+    $('briefMark').classList.remove('busy');
+    B.thread.push({ role: 'me', text: q }, { role: 'ai', text });
+    await stream(ans, text); scrollEnd(); B.busy = false;
+  }
+  $('briefAsk').addEventListener('submit', (e) => { e.preventDefault(); ask($('briefQ').value); });
+  $('briefAgain').addEventListener('click', () => { B.thread = []; $('briefThread').replaceChildren(); $('briefLbl')?.remove(); $('briefText').replaceChildren(Object.assign(el('span', 'bai__dots'), { innerHTML: '<i></i><i></i><i></i>' })); if (B.home) briefing(B.home); });
   // free trial / unpaid invoice: the same line as on the other pages (shell.js), above the page
   function trialBar(b, admin) {
     document.querySelector('.trialbar')?.remove();

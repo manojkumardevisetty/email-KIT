@@ -62,10 +62,10 @@ export async function answerSearch({ question, context }) {
 }
 
 // Daily briefing: a short, friendly read of the day from unread email, chats and today's meetings
-export async function dailyBriefing({ name, mail, chats, events }) {
+export async function dailyBriefing({ name, mail, chats, events, evening }) {
   if (!enabled()) return null;
-  const out = await chat('You are a calm executive assistant. Write the person\'s daily briefing from their workspace data. Return JSON only: {"summary":"2-3 sentences, warm and direct, what matters most today","actions":[up to 4 short to-do strings, most important first]}. Use only the data given; never invent names, times or numbers.',
-    `Person: ${name}\nUnread emails:\n${mail.map((m) => `- ${m.from}: "${m.subject}" — ${m.preview}`).join('\n') || '(none)'}\nChats with unread messages:\n${chats.map((c) => `- ${c.name} (${c.unread} unread)${c.last ? `: ${c.last.who}: ${c.last.text}` : ''}`).join('\n') || '(none)'}\nToday\'s meetings:\n${events.map((e) => `- ${e.title} at ${e.time}${e.meet ? ' (online)' : ''}`).join('\n') || '(none)'}`, 500);
+  const out = await chat((evening ? 'You are a calm executive assistant. Write the person\'s end-of-day wrap-up: what is still open from today (unread email, chats waiting) and how tomorrow starts (the meetings listed are TOMORROW). Keep it short and reassuring.' : 'You are a calm executive assistant. Write the person\'s daily briefing from their workspace data.') + ' Return JSON only: {"summary":"2-3 sentences, warm and direct, what matters most today","actions":[up to 4 short to-do strings, most important first]}. Use only the data given; never invent names, times or numbers.',
+    `Person: ${name}\nUnread emails:\n${mail.map((m) => `- ${m.from}: "${m.subject}" — ${m.preview}`).join('\n') || '(none)'}\nChats with unread messages:\n${chats.map((c) => `- ${c.name} (${c.unread} unread)${c.last ? `: ${c.last.who}: ${c.last.text}` : ''}`).join('\n') || '(none)'}\n${evening ? 'Tomorrow\'s meetings' : 'Today\'s meetings'}:\n${events.map((e) => `- ${e.title} at ${e.time}${e.meet ? ' (online)' : ''}`).join('\n') || '(none)'}`, 500);
   const p = JSON.parse(out.replace(/^```json|```$/g, '').trim());
   return { summary: String(p.summary || ''), actions: (p.actions || []).map(String).slice(0, 4) };
 }
