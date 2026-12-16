@@ -802,3 +802,14 @@ button.tool{cursor:pointer}button.tool:hover{background:var(--line2)}
   .lobby__card{flex:0 1 420px;display:flex;flex-direction:column;justify-content:center}
   .lobby .btn--primary,.join .btn--primary{height:48px;font-size:15px;background:linear-gradient(135deg,#6d4cff,#3b82f6 55%,#22b8ee);box-shadow:0 8px 20px rgba(91,61,245,.28)}
 }
+/* start page on the 2.0 wallpaper (wide screens, any theme): light text like the sign-in page */
+@media (min-width:761px){
+  body:not(.incall) .start__main h1{color:#fff}
+  body:not(.incall) .start__main .sub,body:not(.incall) .facts span{color:rgba(255,255,255,.72)}
+  body:not(.incall) .start__main .eyebrow{color:#c4b5fd}
+  body:not(.incall) .facts{border-top-color:rgba(255,255,255,.16)}
+  body:not(.incall) .facts b{color:#fff}
+  body:not(.incall) .facts svg{color:#a78bfa}
+  body:not(.incall) .start .or{color:rgba(255,255,255,.6)}
+  body:not(.incall) .start .or::before,body:not(.incall) .start .or::after{background:rgba(255,255,255,.16)}
+}
