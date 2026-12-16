@@ -10,7 +10,8 @@ services:
   # ---------- edge ----------
   caddy:
     <<: *restart
-    image: caddy:2
+    image: gh-caddy:l4
+    build: ./caddy-build                # Caddy + layer4 (TURN-over-TLS shares port 443)
     ports: ["80:80", "443:443", "443:443/udp"]
     environment: { BASE_DOMAIN: "${BASE_DOMAIN}", MAIL_HOST: "${MAIL_HOST}", ACME_EMAIL: "${ACME_EMAIL}", KC_ADMIN_IPS: "${KC_ADMIN_IPS:-127.0.0.1/32}" }
     volumes:

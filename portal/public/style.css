@@ -171,3 +171,70 @@ li.skel{list-style:none;margin:0}
 /* sender pictures: photo or company logo over the coloured letters */
 .av{position:relative;overflow:hidden;flex:none}.av img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:inherit;background:#fff}
 .avatar{position:relative;overflow:hidden}.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;background:#fff}
+
+/* ===== UI 2.0 shell (wide screens): floating rail and top bar over a wallpaper, glass panels — matches the Workspace 2.0 design ===== */
+.rail .rail__brand,.ptitle,.clock{display:none}
+@media (min-width:761px){
+  html,html[data-theme=dark]{background:#0a0918;background-image:none}
+  body{background:radial-gradient(900px 700px at 0% 0%,rgba(124,58,237,.55),transparent 60%),radial-gradient(800px 600px at 100% 0%,rgba(6,182,212,.35),transparent 60%),radial-gradient(900px 700px at 85% 110%,rgba(236,72,153,.35),transparent 60%),radial-gradient(800px 600px at 10% 110%,rgba(59,130,246,.35),transparent 60%),#0a0918;background-attachment:fixed;min-height:100vh}
+  [data-theme=dark] body{background:#000}
+  body::before,body::after{display:none}
+  :root{--panel:rgba(250,250,253,.94);--shadow:0 24px 60px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.9)}
+  [data-theme=dark]{--panel:#111;--shadow:0 20px 50px rgba(0,0,0,.6)}
+  .panel{border-radius:22px;border-color:rgba(255,255,255,.6);-webkit-backdrop-filter:blur(30px) saturate(1.6);backdrop-filter:blur(30px) saturate(1.6)}
+  [data-theme=dark] .panel{border-color:#232325}
+  /* top bar: a floating pane with the page title, search, date and time */
+  .top{position:fixed;left:116px;right:16px;top:16px;height:58px;border:1px solid rgba(255,255,255,.6);border-radius:18px;padding:0 10px 0 20px;gap:12px;background:var(--panel);box-shadow:var(--shadow);z-index:20}
+  [data-theme=dark] .top{border-color:#232325}
+  .top .brand{display:none}
+  .ptitle{display:flex;align-items:baseline;gap:10px;min-width:0;white-space:nowrap}
+  .ptitle b{font-size:16px;font-weight:700;letter-spacing:-.01em}
+  .ptitle span{overflow:hidden;text-overflow:ellipsis}
+  .search{flex:0 1 340px;margin:0 0 0 auto;height:38px;border-radius:12px;background:rgba(9,9,11,.05);border-color:transparent}
+  [data-theme=dark] .search{background:#1c1c1e}
+  .clock{display:inline;color:#52525b;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums;margin:0 4px}
+  [data-theme=dark] .clock{color:#a1a1aa}
+  .iconbtn{width:38px;height:38px;border-radius:12px}
+  .avatar{width:38px;height:38px;font-size:13px;background:#ede9fe;color:#6d28d9;box-shadow:none}
+  [data-theme=dark] .avatar{background:#1d1730;color:#c4b5fd}
+  /* rail: a floating dark-glass column with the brand on top */
+  .shell{display:block;min-height:100vh;padding:88px 16px 16px 116px}
+  .rail{position:fixed;left:16px;top:16px;bottom:16px;height:auto;width:84px;border-radius:24px;padding:14px 0;gap:4px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.06);z-index:10}
+  [data-theme=dark] .rail{background:#0b0b0b;border-color:#1c1c1e}
+  .rail .rail__brand{display:grid;place-items:center;padding:0;width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#6d4cff,#22b8ee);margin-bottom:10px;box-shadow:0 8px 20px rgba(91,61,245,.35)}
+  .rail__brand img{width:22px;height:22px;object-fit:contain;filter:brightness(0) invert(1)}
+  .rail a:not(.rail__brand){width:60px;height:56px;padding:0;justify-content:center;border-radius:14px;color:rgba(255,255,255,.72);font-size:10px;font-weight:500}
+  .rail a:not(.rail__brand):hover{background:rgba(255,255,255,.08);color:#fff}
+  .rail a.on{background:#fff;color:#0b0b12}
+  [data-theme=dark] .rail a.on{background:#f5f5f5;color:#0b0b12}
+  .rail a.on::before{display:none}
+  .badge{top:5px;right:8px;min-width:17px;height:17px;background:#f43f5e;font-size:10px}
+  .main{padding:0}
+  html body[data-app] .main{padding:0;height:calc(100vh - 104px)}
+}
+/* Home 2.0: white greeting on the wallpaper; unread number, latest recording and storage inside the cards (no stats row on wide screens) */
+.bigN{display:flex;align-items:baseline;gap:8px;padding:2px 14px 8px}.bigN b{font:800 34px/1 var(--head);letter-spacing:-.03em}
+.hstore{padding:10px 14px 14px;margin-top:auto}.hstore__t{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px}
+.hstore .bar{height:6px;border-radius:6px;background:var(--line2);overflow:hidden}.hstore .bar i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#6d4cff,#22b8ee);transition:width .8s var(--ease)}
+.reccard{display:flex;flex-direction:column}
+.rec__thumb{position:relative;display:grid;place-items:center;height:110px;margin:0 14px;border-radius:14px;background:radial-gradient(120% 90% at 100% 0,rgba(139,108,255,.55),transparent 60%),linear-gradient(135deg,#2a1f63,#0b0b12);color:#fff;text-decoration:none}
+.rec__play{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.18);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.rec__len{position:absolute;right:8px;bottom:8px;font-size:11px;padding:2px 7px;border-radius:7px;background:rgba(0,0,0,.45)}
+.rec__t{display:flex;flex-direction:column;padding:10px 14px 14px}
+.tag--ok{background:#dcfce7!important;color:#15803d!important}[data-theme=dark] .tag--ok{background:#0f2a1a!important;color:#4ade80!important}
+@media (min-width:761px){
+  .hello h1,#greet{color:#fff;-webkit-text-fill-color:#fff;background:none;font-size:30px;letter-spacing:-.03em}
+  .hello .dim{color:rgba(255,255,255,.7)}
+  .hello .btn:not(.btn--pri){background:rgba(255,255,255,.92);border-color:transparent}
+  [data-theme=dark] .hello .btn:not(.btn--pri){background:#1c1c1e}
+  .btn--pri{background:linear-gradient(135deg,#6d4cff,#3b82f6 55%,#22b8ee);box-shadow:0 8px 20px rgba(91,61,245,.28)}
+}
+@media (min-width:1181px){
+  .stats{display:none}
+  body:not([data-app]) .main{height:calc(100vh - 104px)}
+  .cols{flex:1;min-height:0;grid-template-areas:"brief mail today" "brief rec files";grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+  .cols .reccard{grid-area:rec}.cols .reccard[hidden]{display:none}
+  .cols:has(.reccard[hidden]){grid-template-areas:"brief mail today" "brief files today"}
+  .cols>article,.cols .stack>article{overflow:hidden;display:flex;flex-direction:column}
+}
+@media (min-width:761px){.rail .rail__brand.has-logo{background:#fff}.rail__brand.has-logo img{filter:none;width:28px;height:28px}}

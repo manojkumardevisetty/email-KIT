@@ -84,3 +84,13 @@
 .sigedit{min-height:96px;padding:10px 12px;outline:0;font:14px/1.55 var(--body);color:var(--ink)}
 .sigedit.empty:before{content:attr(data-ph);white-space:pre-line;color:var(--dim);pointer-events:none;position:absolute}
 .sigedit a{color:var(--violet)}
+/* 2.0 on the wallpaper: no app rail here, so the top bar and the section list start at the left edge as glass panels */
+@media (min-width:761px){
+  .adminpg .top{left:16px}
+  .adminpg .top .brand{display:flex}
+  .adminpg .shell{display:flex;gap:12px;padding:88px 16px 16px 16px}
+  .adminpg .side{position:sticky;top:88px;height:calc(100vh - 104px);border:1px solid rgba(255,255,255,.6);border-radius:22px;background:var(--panel);box-shadow:var(--shadow)}
+  [data-theme=dark] .adminpg .side{border-color:#232325}
+  .adminpg .main{padding:0;min-width:0}
+  .adminpg .main>.head h1,.adminpg .main>.head .dim{color:#fff}
+}

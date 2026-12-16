@@ -407,3 +407,37 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .ppreset{width:52px;height:52px;border-radius:50%;border:2px solid transparent;padding:0;overflow:hidden;cursor:pointer;background:none;transition:transform .15s,border-color .15s}
 .ppreset:hover{transform:scale(1.06)}.ppreset.on{border-color:var(--violet);box-shadow:0 0 0 3px var(--soft)}.ppreset img{width:100%;height:100%;display:block}
 .ppco{background:var(--solid);border-color:var(--line);display:grid;place-items:center;font:700 18px var(--head);color:var(--ink)}.ppco img{object-fit:contain;padding:6px;background:#fff}
+/* 2.0 on the wallpaper: Bento keeps a glass panel behind its cards so the toolbar stays readable */
+@media (min-width:761px){.mail.bento .mlist{background:var(--panel);border:1px solid rgba(255,255,255,.6);border-radius:22px;box-shadow:var(--shadow)}[data-theme=dark] .mail.bento .mlist{border-color:#232325}.mail.bento .mlist>.scroll{padding:8px}}
+/* People 2.0: everyone as cards when no one is picked */
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;padding:4px 14px 16px}
+.pcard{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--solid);font:inherit;color:var(--ink);cursor:pointer;min-width:0;transition:transform .2s var(--spring),box-shadow .2s}
+.pcard:hover{transform:translateY(-2px);box-shadow:0 10px 24px -14px rgba(40,25,110,.4)}
+.pcard .av{width:56px;height:56px;font-size:18px;margin-bottom:6px}.pcard b,.pcard span{max-width:100%}
+.ptag{margin-top:4px;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:7px;background:var(--soft);color:var(--soft-ink)}
+/* Chat 2.0: grid paper behind the messages, gradient Video call */
+.cview .msgs{background-image:linear-gradient(rgba(9,9,11,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(9,9,11,.04) 1px,transparent 1px);background-size:24px 24px}
+[data-theme=dark] .cview .msgs{background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px)}
+.cview .toolbar .btn:last-child{border:0;color:#fff!important;background:linear-gradient(135deg,#6d4cff,#3b82f6 55%,#22b8ee);box-shadow:0 8px 20px rgba(91,61,245,.28)}
+.bub:not(.mine){background:var(--solid);border:1px solid var(--line)}
+.bub.mine{background:var(--violet)}
+/* Settings 2.0: section list + cards */
+.setlay{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr);gap:12px}
+.setnav{padding:16px 10px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.setnav h2{font-size:16px;padding:0 10px 10px}
+.setnav a{display:flex;align-items:center;gap:10px;min-height:36px;padding:6px 10px;border-radius:10px;color:var(--ink)!important;text-decoration:none;font-weight:500}
+.setnav a svg{width:16px;height:16px;color:var(--dim)}
+.setnav a:hover{background:var(--soft)}.setnav a.on{background:var(--soft);color:var(--soft-ink)!important}.setnav a.on svg{color:var(--soft-ink)}
+.setlay .set{padding:0}.setlay .setg{grid-template-columns:minmax(0,1fr);max-width:860px}
+.setc{scroll-margin-top:8px;transition:box-shadow .3s}.setc.flash{box-shadow:0 0 0 3px var(--violet-2),var(--shadow)}
+@media (max-width:900px){.setlay{grid-template-columns:minmax(0,1fr)}.setnav{display:none}}
+/* Files 2.0: big tiles — folder art or a coloured file card */
+.vseg{margin-left:auto}
+.ficons{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;padding:14px}
+.ftile{padding:8px 8px 12px;border-radius:16px;gap:6px}
+.ftile b,.ftile small{padding:0 6px}
+.fart{height:92px;border-radius:12px;display:grid;place-items:center;background:var(--field);overflow:hidden}
+.ftile--dir .fart{background:linear-gradient(160deg,#c4b5fd,#8b6cff)}
+.ftile--dir .fart .fic{width:64px;height:48px;border-radius:10px;background:rgba(255,255,255,.35)!important;color:#fff}
+.ftile:not(.ftile--dir) .fart .fic{width:52px;height:60px;border-radius:10px;font-size:12px;box-shadow:0 8px 18px -10px rgba(0,0,0,.35)}
+@media (max-width:760px){.vseg,.toolbar .nf{display:none}}

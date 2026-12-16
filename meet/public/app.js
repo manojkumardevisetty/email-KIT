@@ -414,11 +414,13 @@
     // hardware H.264 on iPhone/iPad/Safari (VP9 is software there and drops resolution when the phone is busy)
     const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent));
     const HD = { maxBitrate: 2_500_000, maxFramerate: 30 };
+    // opt-in Full HD camera (~4.5 Mbps top layer) and music mode (stereo Opus 128 kbps, no noise suppression or auto gain)
+    const fhd = store.get('gh-cam-q') === '1080', music = S.noise === 'music';
     const room = new LK.Room({ adaptiveStream: { pixelDensity: 'screen' }, dynacast: true,
-      audioCaptureDefaults: { ...(window.__ghNoise?.() || { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true }), channelCount: 1, sampleRate: 48000, ...(S.dev.audioinput ? { deviceId: S.dev.audioinput } : {}) },
-      videoCaptureDefaults: { resolution: { ...P.h720.resolution, frameRate: 30 }, ...(S.facing && !S.dev.videoinput && window.matchMedia('(pointer: coarse)').matches ? { facingMode: S.facing } : {}), ...(S.dev.videoinput ? { deviceId: S.dev.videoinput } : {}) },
-      publishDefaults: { audioPreset: AP.speech ? { maxBitrate: 64_000 } : undefined, dtx: true, red: true, simulcast: true,
-        videoEncoding: HD, videoSimulcastLayers: [P.h180, P.h540 || P.h360], videoCodec: apple ? 'h264' : 'vp9', backupCodec: true,
+      audioCaptureDefaults: { ...(window.__ghNoise?.() || { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true }), channelCount: music ? 2 : 1, sampleRate: 48000, ...(S.dev.audioinput ? { deviceId: S.dev.audioinput } : {}) },
+      videoCaptureDefaults: { resolution: { ...(fhd ? P.h1080 : P.h720).resolution, frameRate: 30 }, ...(S.facing && !S.dev.videoinput && window.matchMedia('(pointer: coarse)').matches ? { facingMode: S.facing } : {}), ...(S.dev.videoinput ? { deviceId: S.dev.videoinput } : {}) },
+      publishDefaults: { audioPreset: music ? { maxBitrate: 128_000 } : AP.speech ? { maxBitrate: 64_000 } : undefined, dtx: !music, red: !music, forceStereo: music, simulcast: true,
+        videoEncoding: fhd ? { maxBitrate: 4_500_000, maxFramerate: 30 } : HD, videoSimulcastLayers: fhd ? [P.h360, P.h720] : [P.h180, P.h540 || P.h360], videoCodec: apple ? 'h264' : 'vp9', backupCodec: true,
         // shared screens: one full-resolution layer (no blurry small copies), enough bits for text and charts
         screenShareEncoding: { maxBitrate: 4_500_000, maxFramerate: 12, priority: 'high' }, screenShareSimulcastLayers: [], degradationPreference: 'maintain-resolution' },
       audioOutput: S.dev.audiooutput ? { deviceId: S.dev.audiooutput } : undefined });
@@ -828,7 +830,7 @@
     S.facing = S.facing === 'user' ? 'environment' : 'user';
     const pub = S.room.localParticipant.getTrackPublication(LK.Track.Source.Camera);
     try {
-      if (pub?.track && !pub.isMuted) await pub.track.restartTrack({ facingMode: S.facing, resolution: LK.VideoPresets.h720.resolution });
+      if (pub?.track && !pub.isMuted) await pub.track.restartTrack({ facingMode: S.facing, resolution: (store.get('gh-cam-q') === '1080' ? LK.VideoPresets.h1080 : LK.VideoPresets.h720).resolution });
       else { await S.room.localParticipant.setCameraEnabled(true, { facingMode: S.facing }); setPressed('cam', true); }
       S.dev.videoinput = ''; toast(S.facing === 'user' ? 'Front camera' : 'Back camera', 1500);
     } catch { S.facing = S.facing === 'user' ? 'environment' : 'user'; toast('Could not switch the camera'); }
@@ -837,15 +839,23 @@
   // noise cancellation: strong = the browser's voice isolation + noise suppression, standard = noise suppression, off = raw (music)
   const NOISE = { strong: { noiseSuppression: true, echoCancellation: true, autoGainControl: true, voiceIsolation: true },
     standard: { noiseSuppression: true, echoCancellation: true, autoGainControl: true, voiceIsolation: false },
-    off: { noiseSuppression: false, echoCancellation: true, autoGainControl: false, voiceIsolation: false } };
+    off: { noiseSuppression: false, echoCancellation: true, autoGainControl: false, voiceIsolation: false },
+    music: { noiseSuppression: false, echoCancellation: true, autoGainControl: false, voiceIsolation: false } };
   S.noise = NOISE[store.get('gh-noise')] ? store.get('gh-noise') : 'strong';
   $('dNoise').value = S.noise;
   $('dNoise').onchange = async (e) => {
     S.noise = e.target.value; store.set('gh-noise', S.noise);
     const pub = S.room?.localParticipant.getTrackPublication(LK.Track.Source.Microphone);
-    if (pub?.track) { try { await pub.track.restartTrack({ ...NOISE[S.noise], channelCount: 1, sampleRate: 48000, ...(S.dev.audioinput ? { deviceId: S.dev.audioinput } : {}) }); toast('Noise cancellation updated', 1500); } catch { toast('Could not change noise cancellation on this device'); } }
+    if (S.room && ((S.noise === 'music') !== (pub?.track?.mediaStreamTrack?.getSettings?.().channelCount === 2))) toast('Music mode changes fully from your next call', 2500);
+    if (pub?.track) { try { await pub.track.restartTrack({ ...NOISE[S.noise], channelCount: S.noise === 'music' ? 2 : 1, sampleRate: 48000, ...(S.dev.audioinput ? { deviceId: S.dev.audioinput } : {}) }); toast('Noise cancellation updated', 1500); } catch { toast('Could not change noise cancellation on this device'); } }
   };
   window.__ghNoise = () => NOISE[S.noise];
+  $('dCamQ').value = store.get('gh-cam-q') === '1080' ? '1080' : '720';
+  $('dCamQ').onchange = async (e) => {
+    store.set('gh-cam-q', e.target.value);
+    const pub = S.room?.localParticipant.getTrackPublication(LK.Track.Source.Camera);
+    if (pub?.track && !pub.isMuted) { try { await pub.track.restartTrack({ resolution: (e.target.value === '1080' ? LK.VideoPresets.h1080 : LK.VideoPresets.h720).resolution, ...(S.dev.videoinput ? { deviceId: S.dev.videoinput } : {}) }); } catch { /* keeps the current camera */ } toast('Camera quality changes fully from your next call', 2500); }
+  };
   // what tools.js (timer, polls, Q&A, layouts, host controls, signed-in home) uses
   window.__ghMeet = { S, $, el, svgUse, send, toast, chime, post, store, render, hostAction, copyLink, inviteText, setPressed, openTab, initials, colorFor, hostOf, show, openLobby, ticketFor, closeMore, pip, LK };
   const initial = location.pathname.slice(1).toLowerCase();

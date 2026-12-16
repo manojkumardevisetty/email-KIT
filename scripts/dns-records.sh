@@ -25,5 +25,5 @@ Records for ${D}  (TTL 3600)
 
 Only for the platform domain ${BASE_DOMAIN} (once):
   ${M}.                    A      ${PUBLIC_IP}     + PTR (reverse DNS) of ${PUBLIC_IP} = ${M}   (set in the OVH panel)
-  workspace / meet / livekit / id / status .${BASE_DOMAIN}   A   ${PUBLIC_IP}
+  workspace / meet / livekit / turn / id / status .${BASE_DOMAIN}   A   ${PUBLIC_IP}
 TXT

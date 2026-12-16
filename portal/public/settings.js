@@ -3,7 +3,16 @@
   const { el, ico, btn, api, toast } = GH;
   const page = GH.$('page');
   let me; try { me = await GH.ready; } catch { return; }
-  const box = el('div', 'set'); page.append(el('div', 'toolbar panel', el('h2', null, 'Settings')), box);
+  // 2.0: section list on the left (built from the cards' titles), the cards on the right
+  const box = el('div', 'set'); const nav = el('nav', 'panel setnav'); nav.setAttribute('aria-label', 'Settings sections');
+  page.append(el('div', 'setlay', nav, box));
+  const buildNav = () => {
+    const cards = [...box.querySelectorAll('.setc')]; const cur = nav.querySelector('a.on')?.dataset.i;
+    nav.replaceChildren(el('h2', null, 'Settings'), ...cards.map((c, i) => { const h = c.querySelector('h2'); const a = el('a', String(i) === cur ? 'on' : '', h?.querySelector('svg')?.cloneNode(true) || '', h?.textContent || '');
+      a.href = '#'; a.dataset.i = String(i); a.onclick = (e) => { e.preventDefault(); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); nav.querySelectorAll('a').forEach((x) => x.classList.toggle('on', x === a)); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 900); };
+      return a; }));
+  };
+  let navT; new MutationObserver(() => { clearTimeout(navT); navT = setTimeout(buildNav, 60); }).observe(box, { childList: true, subtree: true });
   const card = (icon, title, ...kids) => el('section', 'panel setc', el('h2', null, ico(icon), title), ...kids);
   const copyRow = (v) => el('div', 'code2', el('span', null, v), btn('iconbtn', 'copy', null, () => navigator.clipboard?.writeText(v).then(() => toast('Copied'), () => toast('Select and copy')), 'Copy'));
   // look

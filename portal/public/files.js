@@ -8,7 +8,7 @@
     mp4: ['#e3f6f3', '#0b5f58'], mov: ['#e3f6f3', '#0b5f58'], mp3: ['#e3f6f3', '#0b5f58'], zip: ['#f1f1f5', '#4b5060'] };
   const PREV = /\.(png|jpe?g|gif|webp|pdf|mp4|mp3|txt)$/i;
   const S = { view: 'all', path: '/', items: [], sel: null, grid: false, sort: 'name', shares: null };
-  try { S.grid = localStorage.getItem('gh-files-grid') === '1'; } catch {}
+  try { const g = localStorage.getItem('gh-files-grid'); S.grid = g === null ? innerWidth > 900 : g === '1'; } catch {}   // 2.0: Grid by default on wide screens
 
   const wrap = el('div', 'app3 files'); const side = el('aside', 'panel col side2'); const mainC = el('section', 'panel col');
   wrap.append(side, mainC); page.append(wrap);
@@ -24,8 +24,10 @@
     side.append(el('span', 'grow'), store);
   }
   const bar = el('div', 'toolbar'); const crumbs = el('div', 'crumbs');
-  const viewBtn = btn('iconbtn', 'image', null, () => { S.grid = !S.grid; try { localStorage.setItem('gh-files-grid', S.grid ? '1' : '0'); } catch {} render(); }, 'Grid or list');
-  bar.append(crumbs, btn('iconbtn hide-lg', 'upload', null, () => picker.click(), 'Upload'), viewBtn, btn('iconbtn', 'refresh', null, () => load(), 'Refresh'));
+  // Grid | List switch (remembered in this browser)
+  const viewBtn = el('div', 'seg vseg'); const setView = (g) => { S.grid = g; try { localStorage.setItem('gh-files-grid', g ? '1' : '0'); } catch {} viewBtn.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', (i === 0) === g)); render(); };
+  viewBtn.append(btn(S.grid ? 'on' : '', null, 'Grid', () => setView(true)), btn(S.grid ? '' : 'on', null, 'List', () => setView(false)));
+  bar.append(crumbs, el('span', 'grow'), viewBtn, btn('btn nf', 'plus', 'New folder', () => newFolder()), btn('iconbtn hide-lg', 'upload', null, () => picker.click(), 'Upload'), btn('iconbtn', 'refresh', null, () => load(), 'Refresh'));
   const body = el('div', 'scroll'); mainC.append(bar, body);
   mainC.ondragover = (e) => { if ([...e.dataTransfer.types].includes('Files') && S.view === 'all') { e.preventDefault(); mainC.classList.add('dropzone'); } };
   mainC.ondragleave = (e) => { if (!mainC.contains(e.relatedTarget)) mainC.classList.remove('dropzone'); };
@@ -74,7 +76,7 @@
     if (!it.length) { body.replaceChildren(el('div', 'empty-big', el('div', null, ico(S.view === 'all' ? 'upload' : 'share'),
       el('b', null, S.view === 'all' ? 'This folder is empty' : 'Nothing here yet'), el('div', 'small', S.view === 'all' ? 'Drop files here or press Upload.' : 'Shared files will show here.')))); return; }
     if (S.grid) { const g = el('div', 'ficons');
-      for (const f of it) { const t = el('div', 'ftile', icon(f), el('b', null, f.name), el('small', null, f.dir ? 'Folder' : `${size(f.size)} · ${f.modified ? when(f.modified) : ''}`)); t.onclick = () => open(f); t.tabIndex = 0; g.append(t); }
+      for (const f of it) { const t = el('div', 'ftile' + (f.dir ? ' ftile--dir' : ''), el('div', 'fart', icon(f)), el('b', null, f.name), el('small', null, f.dir ? 'Folder' : `${size(f.size)} · ${f.modified ? when(f.modified) : ''}`)); t.onclick = () => open(f); t.tabIndex = 0; g.append(t); }
       body.replaceChildren(g); return; }
     const th = (k, l, cls) => { const h = el('th', cls, l); if (k) { h.style.cursor = 'pointer'; h.onclick = () => { S.sort = k; render(); }; if (S.sort === k) h.append(' ↓'); } return h; };
     const t = el('table', 'ftable'); const head = el('tr', null, th('name', 'Name'), th('size', 'Size', 'hide-sm'), th('modified', S.view === 'mine' || S.view === 'withme' ? 'Shared' : 'Changed', 'hide-sm'), th(null, ''));

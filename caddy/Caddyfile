@@ -1,6 +1,25 @@
 # GlobalHostia Workspace - HTTPS for every service (Let's Encrypt, automatic).
 {
 	email {$ACME_EMAIL}
+	# Meetings: TURN over TLS on 443. Connections for turn.<domain> are split off before HTTPS, TLS is ended here with
+	# Caddy's own certificate, and the plain TURN stream goes to LiveKit (turn.external_tls) on the host at 5349.
+	servers :443 {
+		listener_wrappers {
+			layer4 {
+				@turn tls sni turn.{$BASE_DOMAIN}
+				route @turn {
+					tls
+					proxy host.docker.internal:5349
+				}
+			}
+			tls
+		}
+	}
+}
+
+# certificate for turn.<domain> (used by the TURN route above); plain web visits just get a short answer
+turn.{$BASE_DOMAIN} {
+	respond "Workspace meetings relay" 200
 }
 
 # Mail server admin + JMAP + autoconfig. Its certificate is also reused by Stalwart for SMTP/IMAP (see README step 5).
