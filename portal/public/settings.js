@@ -30,7 +30,11 @@
   // Everyone who gets your email in Workspace sees it next to your name.
   function photoCard() {
     const pic = el('div', 'pphoto'); const grid = el('div', 'ppresets'); const note = el('div', 'small dim', 'Shown next to your name in mail, chat and meetings.');
-    const show = () => { const a = GH.av(me.user.name, me.user.email, 72); const i = a.querySelector('img'); if (i) i.src += '&v=' + Date.now(); pic.replaceChildren(a); };
+    const show = () => { const a = GH.av(me.user.name, me.user.email, 72); const i = a.querySelector('img'); if (i) i.src += '&t=' + Date.now(); pic.replaceChildren(a); refreshMine(); };
+    // after a change, every picture of you on this page (account button, Profile card) loads again, skipping the browser's copy
+    const refreshMine = () => { const key = encodeURIComponent(String(me.user.email).toLowerCase()); const t = Date.now();
+      for (const host of document.querySelectorAll('.avatar, .from .av')) { const old = host.querySelector('img'); if (old) old.remove(); host.classList.remove('has-pic');
+        const im = document.createElement('img'); im.alt = ''; im.onload = () => host.classList.add('has-pic'); im.onerror = () => im.remove(); im.src = `/api/w/avatar?v=2&e=${key}&t=${t}`; host.append(im); } };
     const fileIn = (capture) => { const f = el('input'); f.type = 'file'; f.accept = 'image/*'; if (capture) f.setAttribute('capture', 'user'); f.onchange = () => f.files[0] && upload(f.files[0]); return f; };
     async function shrink(file) {   // square-crop to 512 px JPEG in the browser: small uploads, phone photos turned the right way
       const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null); if (!bmp) throw new Error('That file is not a photo this browser can read. Try a JPG or PNG.');

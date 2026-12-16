@@ -52,7 +52,7 @@
   const initials = (n) => String(n || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
   // coloured letters, replaced by the sender's picture (photo or company logo) when the server finds one
   const avPic = (a, email) => { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || ''))) return; const i = el('img'); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async';
-    i.onload = () => a.classList.add('has-pic'); i.onerror = () => i.remove(); i.src = '/api/w/avatar?e=' + encodeURIComponent(String(email).toLowerCase()); a.append(i); };
+    i.onload = () => a.classList.add('has-pic'); i.onerror = () => i.remove(); i.src = '/api/w/avatar?v=2&e=' + encodeURIComponent(String(email).toLowerCase()); a.append(i); };
   const av = (name, key, size) => { const a = el('span', 'av', initials(name)); a.style.background = colorFor(key || name); if (size) { a.style.width = a.style.height = size + 'px'; } avPic(a, key); return a; };
   const hm = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const when = (t) => { const d = new Date(t), now = new Date(); if (d.toDateString() === now.toDateString()) return hm(t);
@@ -150,7 +150,7 @@
       if (admin) { const a = el('a', null, 'Plan and billing'); a.href = '/admin#plan'; bar.append(a); }
       top.after(bar);
     }
-    meBtn.textContent = initials(me.user.name);
+    meBtn.textContent = initials(me.user.name); avPic(meBtn, me.user.email);   // your own picture on the account button
     const mi = (icon, label, href) => { const a = el('a', null, ico(icon), label); a.href = href; a.setAttribute('role', 'menuitem'); return a; };
     menu.append(el('div', 'menu__h', el('b', null, me.user.name), el('span', null, me.user.email)), mi('user', 'Password and security', me.links.settings), mi('gear', 'Settings', me.links.settings));
     if (me.user.role !== 'user') menu.append(mi('people', 'Company admin', '/admin'));
