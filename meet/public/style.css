@@ -813,3 +813,8 @@ button.tool{cursor:pointer}button.tool:hover{background:var(--line2)}
   body:not(.incall) .start .or{color:rgba(255,255,255,.6)}
   body:not(.incall) .start .or::before,body:not(.incall) .start .or::after{background:rgba(255,255,255,.16)}
 }
+
+/* inside the workspace page (framed): no second top bar, no wallpaper (the workspace shows its own around the frame) */
+body.framed .top{display:none!important}
+@media (min-width:761px){body.framed:not(.incall){background:#0a0918!important}[data-theme=dark] body.framed:not(.incall){background:#000!important}}
+body.framed .lobby{min-height:100vh}

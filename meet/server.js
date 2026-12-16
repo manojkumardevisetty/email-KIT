@@ -17,6 +17,7 @@ const LIVEKIT_HTTP = process.env.LIVEKIT_HTTP || 'http://127.0.0.1:7880';
 const BRAND = process.env.BRAND_NAME || 'GlobalHostia Workspace';
 const PORTAL = (process.env.PORTAL_INTERNAL || 'http://portal:3000').replace(/\/$/, '');
 const PUBLIC_APP = process.env.PORTAL_PUBLIC || '';
+const FRAMERS = (() => { try { const h = new URL(PUBLIC_APP).hostname; return ` https://${h} https://*.${h.replace(/^[^.]+\./, '')}`; } catch { return ''; } })();
 async function brandFor(q) {                       // company look from the Home app (name, colour, logo)
   try {
     const r = await fetch(`${PORTAL}/brand/for?${new URLSearchParams(q)}`, { headers: MEET_SECRET ? { 'x-meet-secret': MEET_SECRET } : {}, signal: AbortSignal.timeout(2500) });
@@ -54,7 +55,8 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '8kb' }));
 app.use((_req, res, next) => {
-  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
+  // the workspace (app.<domain> and company addresses on the same domain) shows Meet inside its own page; nobody else may frame it
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': `frame-ancestors 'self'${FRAMERS}`,
     'Permissions-Policy': 'camera=(self), microphone=(self), display-capture=(self)' });
   next();
 });
