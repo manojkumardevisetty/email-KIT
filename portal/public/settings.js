@@ -26,8 +26,43 @@
   const done = new URLSearchParams(location.search).get('done');
   if (done) { const ok = new URLSearchParams(location.search).get('status') !== 'cancelled'; setTimeout(() => toast(ok ? ({ otp: '2-step sign-in is set up', passkey: 'Passkey added', password: 'Password changed' })[done] || 'Saved' : 'Nothing was changed'), 300); history.replaceState(null, '', '/settings'); }
   const app = el('a', 'btn', ico('lock'), 'Create an app password'); app.href = `${String(me.links.classicSettings || '').replace(/\/user$/, '')}/user/security`; app.target = '_blank'; app.rel = 'noopener';
+  // profile photo: upload a picture, take a selfie (phone browsers open the camera), or pick a ready-made avatar.
+  // Everyone who gets your email in Workspace sees it next to your name.
+  function photoCard() {
+    const pic = el('div', 'pphoto'); const grid = el('div', 'ppresets'); const note = el('div', 'small dim', 'Shown next to your name in mail, chat and meetings.');
+    const show = () => { const a = GH.av(me.user.name, me.user.email, 72); const i = a.querySelector('img'); if (i) i.src += '&v=' + Date.now(); pic.replaceChildren(a); };
+    const fileIn = (capture) => { const f = el('input'); f.type = 'file'; f.accept = 'image/*'; if (capture) f.setAttribute('capture', 'user'); f.onchange = () => f.files[0] && upload(f.files[0]); return f; };
+    async function shrink(file) {   // square-crop to 512 px JPEG in the browser: small uploads, phone photos turned the right way
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null); if (!bmp) throw new Error('That file is not a photo this browser can read. Try a JPG or PNG.');
+      const s = Math.min(bmp.width, bmp.height), c = document.createElement('canvas'); c.width = c.height = 512;
+      c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 512, 512);
+      return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.88));
+    }
+    async function upload(file) {
+      try { note.textContent = 'Uploading…'; const body = await shrink(file);
+        const r = await fetch('/api/w/me/avatar', { method: 'POST', credentials: 'same-origin', headers: { 'x-gh': '1', 'Content-Type': 'image/jpeg' }, body });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Could not save the photo.');
+        toast('Profile photo saved'); show(); load();
+      } catch (e) { toast(e.message); } finally { note.textContent = 'Shown next to your name in mail, chat and meetings.'; }
+    }
+    const up = el('label', 'btn btn--pri', ico('upload'), 'Upload a photo or file', fileIn(false));
+    const cam = el('label', 'btn', ico('camera'), 'Take a photo', fileIn(true));
+    const rm = btn('btn', 'trash', 'Remove', async () => { try { await api('/api/w/me/avatar', { method: 'DELETE' }); toast('Photo removed'); show(); load(); } catch (e) { toast(e.message); } });
+    async function load() {
+      const d = await api('/api/w/me/avatar').catch(() => null); if (!d) return; rm.hidden = d.kind === 'none';
+      const co = d.company ? (() => { const b = el('button', 'ppreset ppco' + (d.kind === 'company' ? ' on' : '')); b.type = 'button'; b.title = `Use the ${d.company.name} logo`;
+        const im = el('img'); im.alt = ''; im.src = me.brand?.logo || ''; im.onerror = () => { im.remove(); b.textContent = (d.company.name || '?')[0]; }; b.append(im);
+        b.onclick = async () => { try { await api('/api/w/me/avatar/preset', { method: 'POST', body: { company: true } }); toast('Company logo set as your picture'); show(); load(); } catch (e) { toast(e.message); } }; return b; })() : null;
+      grid.replaceChildren(...(co ? [co] : []), ...d.presets.map((p) => { const b = el('button', 'ppreset' + (d.kind === 'preset' && d.preset === p.n ? ' on' : '')); b.type = 'button'; b.title = p.name || 'Use this avatar';
+        const im = el('img'); im.alt = ''; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(p.svg); b.append(im);
+        b.onclick = async () => { try { await api('/api/w/me/avatar/preset', { method: 'POST', body: { n: p.n } }); toast('Avatar saved'); show(); load(); } catch (e) { toast(e.message); } }; return b; }));
+    }
+    show(); load();
+    return card('user', 'Profile photo', el('div', 'pphead', pic, el('div', 'top__r', up, cam, rm)), note, el('div', 'small', el('b', null, 'Or pick one: your company logo or an avatar')), grid);
+  }
   box.append(el('div', 'setg',
     card('user', 'Profile', el('div', 'from', GH.av(me.user.name, me.user.email, 48), el('div', null, el('b', null, me.user.name), el('div', 'small dim', me.user.email), el('div', 'small dim', me.brand?.name ? `${me.brand.name} · ${me.user.role === 'user' ? 'Member' : me.user.role === 'admin' ? 'Company admin' : 'GlobalHostia staff'}` : '')))),
+    photoCard(),
     card('moon', 'Appearance', seg, el('div', 'small dim', 'Dark mode is true black. Your company sets the logo and colour.')),
     card('lock', 'Password and security', el('div', 'small dim', 'One password for mail, meetings, calendar and files.'), el('div', 'top__r', acc, sec, pk)),
     card('mail', 'Mail on your phone or Outlook', el('div', 'small dim', 'Use these settings in iPhone Mail, Android, Outlook or Thunderbird. Sign in with your work email and password.'),

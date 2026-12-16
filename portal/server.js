@@ -746,12 +746,18 @@ app.post('/api/w/chat/:token/call', jsonBody, W_(async (t, r) => {
 app.post('/api/w/chat/:token/react', jsonBody, W_((t, r) => W.react(t, r.params.token, r.body?.id, r.body?.emoji, r.body?.on)));
 app.post('/api/w/chat-new', jsonBody, W_((t, r) => W.openRoom(t, r.body || {})));
 // people
+// your own picture: upload a photo or selfie, pick a ready-made avatar, or remove it (everyone who gets your mail sees it)
+app.get('/api/w/me/avatar', W_(async (t, r) => { const m = await Avatar.own(r.s.user.email); const b = await Brands.byEmail(r.s.user.email); return { kind: m?.own || 'none', preset: m?.preset ?? null, at: m?.at || 0, presets: Avatar.presets(), company: b?.logo ? { name: b.name } : null }; }));
+app.post('/api/w/me/avatar', express.raw({ type: () => true, limit: '3mb' }), W_(async (t, r) => { await Avatar.setOwn(r.s.user.email, r.body); return { ok: true }; }));
+app.post('/api/w/me/avatar/preset', jsonBody, W_(async (t, r) => { if (r.body?.company) { if (!(await Brands.logoFile(await Brands.byEmail(r.s.user.email)))) throw Object.assign(new Error('Your company has no logo yet. A company admin adds it in Admin → Logo and colours.'), { status: 400 }); await Avatar.setCompany(r.s.user.email); } else await Avatar.setPreset(r.s.user.email, r.body?.n); return { ok: true }; }));
+Avatar.useCompanyLogo(async (email) => { const f = await Brands.logoFile(await Brands.byEmail(email)); if (!f?.type) return null; const { readFile } = await import('node:fs/promises'); return { buf: await readFile(f.path), type: f.type }; });
+app.delete('/api/w/me/avatar', W_(async (t, r) => { await Avatar.removeOwn(r.s.user.email); return { ok: true }; }));
 // sender pictures (Gravatar photo, verified brand logo, company site icon); 404 = show the coloured letters
 app.get('/api/w/avatar', async (req, res) => {
   if (!req.s?.user) return res.status(401).end();
   const img = await Avatar.avatar(req.query.e).catch(() => null);
-  if (!img) return res.status(404).set('Cache-Control', 'private, max-age=86400').end();
-  res.set({ 'Content-Type': img.type, 'Cache-Control': 'private, max-age=604800', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:", 'Content-Disposition': 'inline' }).send(img.buf);
+  if (!img) return res.status(404).set('Cache-Control', 'private, max-age=3600').end();
+  res.set({ 'Content-Type': img.type, 'Cache-Control': img.own ? 'private, max-age=300' : 'private, max-age=604800', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:", 'Content-Disposition': 'inline' }).send(img.buf);
 });
 app.get('/api/w/people', W_(async (t, r) => { const b = (await Brands.byEmail(r.s.user.email)); return W.people(t, uid(r), b?.domains || [String(r.s.user.email).split('@')[1]]); }));
 app.post('/api/w/people', jsonBody, W_((t, r) => W.saveContact(t, uid(r), r.body || {})));

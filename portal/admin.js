@@ -489,6 +489,7 @@ export async function removeUser(ctx, email) {
   ctx.b.admins = ctx.b.admins.filter((a) => a !== email); await Brands.save(ctx.b);
   await MeetLink.retireCurrent(email).catch((e) => console.warn('meet: could not retire the personal link of', email, e.message));   // their meeting link stops working (before prefs go: it needs the version)
   await Prefs.remove(email);   // their signature, templates and follow-ups go too
+  await (await import('./avatar.js')).removeOwn(email);   // and their profile picture
   AssistCache.forget(email);   // and their saved email summaries
   await audit(ctx.b, ctx.who, `deleted ${email}${ncNote}`);
   return { ok: true, ...(ncNote ? { warning: 'The mailbox and sign-in were removed, but the files account could not be removed. GlobalHostia support has been notified in the logs.' } : {}) };

@@ -399,3 +399,11 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 /* Rows: sender circle exactly like Home and Bento (letters on a colour), never cropped */
 .mail.rows .mrow .pick{width:28px;height:28px;overflow:hidden;flex:none;border-radius:50%}
 .mail.rows .mrow .pick .av{width:28px!important;height:28px!important;border-radius:50%;font-size:10px;line-height:1;display:grid;place-items:center;margin:0}
+
+/* profile photo card */
+.pphead{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.pphoto .av{box-shadow:0 0 0 3px var(--solid),0 0 0 5px var(--soft)}
+.pphead label.btn{cursor:pointer}.pphead input[type=file]{display:none}
+.ppresets{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:10px}
+.ppreset{width:52px;height:52px;border-radius:50%;border:2px solid transparent;padding:0;overflow:hidden;cursor:pointer;background:none;transition:transform .15s,border-color .15s}
+.ppreset:hover{transform:scale(1.06)}.ppreset.on{border-color:var(--violet);box-shadow:0 0 0 3px var(--soft)}.ppreset img{width:100%;height:100%;display:block}
+.ppco{background:var(--solid);border-color:var(--line);display:grid;place-items:center;font:700 18px var(--head);color:var(--ink)}.ppco img{object-fit:contain;padding:6px;background:#fff}
