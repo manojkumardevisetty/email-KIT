@@ -757,12 +757,41 @@ app.get('/api/w/qr', async (req, res) => {
 app.get('/api/w/search', W_((t, r) => W.everything(t, String(r.query.q || ''))));
 // "Answer" card above search results (assistant plan only): reads the top three emails, then asks the assistant
 // Daily briefing for the phone (and web): unread mail, chats with unread messages, today's meetings, and an AI read of them
+// Next steps from meetings recorded with AI notes in the last 36 hours (the transcriber's notes.next_steps)
+async function meetingSteps(email) {
+  const cut = Date.now() - 36 * 3600e3;
+  const recs = (await W.recordings(email)).filter((r) => r.at > cut && r.kind !== 'video').slice(0, 3);
+  const out = [];
+  for (const r of recs) {
+    const x = await W.recording(email, r.file).catch(() => null);
+    for (const n of x?.notes?.next_steps || []) out.push({ meeting: x.title, file: r.file, task: String(n.task || ''), owner: String(n.owner || ''), due: String(n.due || '') });
+  }
+  return out.filter((n) => n.task).slice(0, 8);
+}
+// Meeting prep (the "in 10 minutes" notification opens this): the event, recent email and chats with the people in it, and a short AI note
+app.get('/api/w/prep', async (req, res) => {
+  const { tokens, user } = req.s, t = tokens.access_token, now = Date.now();
+  const uid = String(req.query.uid || ''), at = Number(req.query.start || 0);
+  const events = await settle(NC.agenda(t, user.id, now - 3 * 3600e3, now + 2 * 86_400_000)) || [];
+  const e = events.find((x) => x.uid === uid && (!at || Math.abs(x.start - at) < 60e3)) || events.find((x) => x.uid === uid);
+  if (!e) return res.status(404).json({ error: 'This meeting is no longer on your calendar.' });
+  const me = user.email.toLowerCase(), people = [...new Set([e.organizer, ...(e.attendees || [])].filter((x) => x && x !== me))];
+  const locals = people.map((p) => p.split('@')[0]);
+  const [mail, rooms] = await Promise.all([settle(NC.mail(t, 40)), settle(W.rooms(t))]);
+  const related = (mail?.messages || []).filter((m) => people.includes(String(m.fromEmail || '').toLowerCase())).slice(0, 5);
+  const chats = (rooms || []).filter((r) => r.type === 'person' && (people.includes(String(r.other).toLowerCase()) || locals.includes(String(r.other).toLowerCase()))).slice(0, 4);
+  let note = null;
+  if (AI.enabled() && Brands.can(await Brands.byEmail(user.email), 'assistant') && (related.length || chats.length || e.description)) {
+    note = await AI.prepMeeting({ title: e.title, description: e.description, mail: related, chats }).catch((er) => (console.warn('prep', er.message), null));
+  }
+  res.set('Cache-Control', 'no-store').json({ event: { title: e.title, start: e.start, end: e.end, meet: e.meet || '', location: e.location || '', uid: e.uid }, people, mail: related, mailboxId: mail?.mailboxId, chats, note });
+});
 app.get('/api/w/briefing', async (req, res) => {
   const { tokens, user } = req.s, t = tokens.access_token, now = Date.now();
   const tz = /^[A-Za-z_]+\/[A-Za-z_]+$/.test(req.query.tz || '') ? req.query.tz : 'Asia/Dubai';
   const dayStart = startOfDay(now, tz);
   const evening = req.query.mode === 'evening';
-  const [mail, events, rooms] = await Promise.all([settle(NC.mail(t, 20)), settle(NC.agenda(t, user.id, dayStart, dayStart + 2 * 86_400_000)), settle(W.rooms(t))]);
+  const [mail, events, rooms, steps] = await Promise.all([settle(NC.mail(t, 20)), settle(NC.agenda(t, user.id, dayStart, dayStart + 2 * 86_400_000)), settle(W.rooms(t)), settle(meetingSteps(user.email))]);
   const unread = (mail?.messages || []).filter((m) => m.unread).slice(0, 8);
   const chats = (rooms || []).filter((r) => r.unread).slice(0, 6);
   // the morning briefing shows what is left today; the evening wrap-up shows tomorrow
@@ -770,10 +799,10 @@ app.get('/api/w/briefing', async (req, res) => {
   const time = (x) => new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz });
   let ai = null;
   if (AI.enabled() && Brands.can(await Brands.byEmail(user.email), 'assistant')) {
-    ai = await AI.dailyBriefing({ evening, name: user.name || user.email, mail: unread, chats, events: today.map((e) => ({ ...e, time: time(e.start) })) }).catch((e) => (console.warn('briefing', e.message), null));
+    ai = await AI.dailyBriefing({ evening, name: user.name || user.email, mail: unread, chats, steps: steps || [], events: today.map((e) => ({ ...e, time: time(e.start) })) }).catch((e) => (console.warn('briefing', e.message), null));
   }
   res.set('Cache-Control', 'no-store').json({ now, mode: evening ? 'evening' : 'morning', mailboxId: mail?.mailboxId, name: (user.name || '').split(' ')[0] || '', ai, points: briefing({ mail, events, now }),
-    unreadTotal: mail?.unread || 0, mail: unread, chats, events: today.map((e) => ({ ...e, time: time(e.start) })) });
+    unreadTotal: mail?.unread || 0, mail: unread, chats, steps: steps || [], events: today.map((e) => ({ ...e, time: time(e.start) })) });
 });
 // Follow-up questions in the briefing ("What needs my reply today?"): answered from today's unread mail (with text), chats and meetings
 app.post('/api/w/briefing/ask', jsonBody, needs('assistant', 'The assistant is part of the Business and Pro plans.'), async (req, res) => {
@@ -781,11 +810,12 @@ app.post('/api/w/briefing/ask', jsonBody, needs('assistant', 'The assistant is p
   if (!AI.enabled()) return res.json({ answer: 'The assistant is not switched on for this workspace yet.' });
   const { tokens, user } = req.s, t = tokens.access_token, now = Date.now();
   const tz = /^[A-Za-z_]+\/[A-Za-z_]+$/.test(req.body?.tz || '') ? req.body.tz : 'Asia/Dubai'; const dayStart = startOfDay(now, tz);
-  const [mail, events, rooms] = await Promise.all([settle(NC.mail(t, 20)), settle(NC.agenda(t, user.id, dayStart, dayStart + 7 * 86_400_000)), settle(W.rooms(t))]);
+  const [mail, events, rooms, steps] = await Promise.all([settle(NC.mail(t, 20)), settle(NC.agenda(t, user.id, dayStart, dayStart + 7 * 86_400_000)), settle(W.rooms(t)), settle(meetingSteps(user.email))]);
   const unread = (mail?.messages || []).filter((m) => m.unread).slice(0, 6);
   const bodies = await Promise.all(unread.slice(0, 4).map((m) => W.message(t, m.id).then((x) => `Email from ${m.from} "${m.subject}":\n${String(x.text || '').slice(0, 2500)}`).catch(() => `Email from ${m.from} "${m.subject}": ${m.preview || ''}`)));
   const ctx = [...bodies, ...unread.slice(4).map((m) => `Email from ${m.from} "${m.subject}": ${m.preview || ''}`),
     ...(rooms || []).filter((r) => r.unread).slice(0, 6).map((r) => `Chat ${r.name} (${r.unread} unread)${r.last ? `: ${r.last.who}: ${r.last.text}` : ''}`),
+    ...(steps || []).map((n) => `Next step agreed in the meeting "${n.meeting}": ${[n.owner, n.task, n.due && `by ${n.due}`].filter(Boolean).join(' — ')}`),
     ...(events || []).filter((e) => e.end > now).slice(0, 10).map((e) => `Meeting "${e.title}" ${new Date(e.start).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz })}${e.meet ? ' (online)' : ''}`)].join('\n\n');
   const history = (Array.isArray(req.body?.history) ? req.body.history : []).slice(-6).map((h) => `${h.role === 'me' ? 'User' : 'Assistant'}: ${String(h.text || '').slice(0, 800)}`).join('\n');
   const answer = await AI.askDay({ question: q, context: ctx, history, name: user.name || '' }).catch((e) => (console.warn('brief ask', e.message), null));

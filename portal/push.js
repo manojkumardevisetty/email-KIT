@@ -70,6 +70,8 @@ async function one(d, oidc) {
         }
         // morning briefing: once a day after 08:00 local time, for plans with the assistant (Business/Pro)
         // morning briefing and evening wrap-up: once a day each, on Business/Pro
+        const prepped = await prep(d, t).catch((e) => (console.warn('prep', e.message), null));
+        next.prep = prepped || d.push.seen?.prep || {};
         for (const k of ['brief', 'wrap']) {
           const was = d.push.seen?.[k], day = await daily(k, d, t, mail, rooms, was).catch((e) => (console.warn(k, e.message), null));
           if (day || was) next[k] = day || was;
@@ -95,6 +97,29 @@ async function daily(kind, d, t, mail, rooms, last) {
   const res = await send([{ to: d.push.token, title: msg.title, body: msg.body, sound: 'default', priority: 'high', channelId: 'mail',
     subtitle: d.user.email, data: { account: d.user.email, kind: 'brief', url: msg.url } }]);
   return res.length ? today : null;
+}
+
+// Meeting prep: about 10 minutes before a meeting (not all-day), one notification with who it is with and a Join button.
+// The calendar is read at most every 5 minutes per device (it is not cheap); the 10-minute window is checked every minute.
+const agendaCache = new Map();
+const PREP_MIN = Number(process.env.PREP_MINUTES || 10);
+async function prep(d, t) {
+  if (d.push.prep === false || !d.user?.id) return null;
+  const now = Date.now(); let c = agendaCache.get(d.id);
+  if (!c || now - c.at > 5 * 60e3) { c = { at: now, events: await NC.agenda(t, d.user.id, now, now + 3600e3).catch(() => []) }; agendaCache.set(d.id, c); }
+  const seen = { ...(d.push.seen?.prep || {}) };
+  for (const k of Object.keys(seen)) if (seen[k] < now - 86_400_000) delete seen[k];       // forget old ones
+  const due = c.events.filter((e) => !e.allDay && e.uid && e.start - now <= (PREP_MIN + 1) * 60e3 && e.start - now > (PREP_MIN - 4) * 60e3 && !seen[`${e.uid}@${e.start}`]);
+  for (const e of due.slice(0, 2)) {
+    const me = d.user.email.toLowerCase(), people = [e.organizer, ...(e.attendees || [])].filter((x) => x && x !== me);
+    const names = people.slice(0, 3).map((x) => x.split('@')[0]).join(', ') + (people.length > 3 ? ` +${people.length - 3}` : '');
+    const mins = Math.max(1, Math.round((e.start - now) / 60e3));
+    const res = await send([{ to: d.push.token, title: `In ${mins} min: ${clip(e.title, 60)}`, body: `${names ? `With ${names}. ` : ''}Tap for your prep${e.meet ? ' or Join' : ''}.`, sound: 'default', priority: 'high',
+      channelId: 'reminders', interruptionLevel: 'time-sensitive', subtitle: d.user.email, ...(e.meet ? { categoryId: 'meetprep' } : {}),
+      data: { account: d.user.email, kind: 'prep', url: `/prep?uid=${encodeURIComponent(e.uid)}&start=${e.start}`, ...(e.meet ? { join: `/meet/room?url=${encodeURIComponent(e.meet)}` } : {}) } }]);
+    if (res.length) seen[`${e.uid}@${e.start}`] = e.start;
+  }
+  return seen;
 }
 
 export async function ring(t, token, link, by) {
