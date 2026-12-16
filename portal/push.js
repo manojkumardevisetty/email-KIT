@@ -4,6 +4,7 @@
 import * as Mobile from './mobile.js';
 import * as NC from './nextcloud.js';
 import * as W from './work.js';
+import * as Brands from './brands.js';
 
 const EXPO = 'https://exp.host/--/api/v2/push/send';
 const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
@@ -67,10 +68,29 @@ async function one(d, oidc) {
           if (!res.length) return;   // push service unreachable: keep them as new and try again next minute
           if (res.some((x) => x?.details?.error === 'DeviceNotRegistered')) { await Mobile.setPushOff(d.id); return; }
         }
+        // morning briefing: once a day after 08:00 local time, for plans with the assistant (Business/Pro)
+        const was = d.push.seen?.brief, day = await morning(d, t, mail, rooms, was).catch((e) => (console.warn('brief', e.message), null));
+        if (day || was) next.brief = day || was;
         await Mobile.saveSeen(d.id, next);
       } catch (e) { console.warn('push', e.message); }
 }
 /** Video call started from a chat in the app or web: ring everyone else in that chat on their phones (app closed too). */
+const BRIEF_HOUR = Number(process.env.BRIEF_HOUR || 8);
+async function morning(d, t, mail, rooms, last) {
+  if (d.push.brief === false) return null;
+  const tz = d.push.tz || 'Asia/Dubai';
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).reduce((a, x) => ((a[x.type] = x.value), a), {});
+  const today = `${p.year}-${p.month}-${p.day}`;
+  if (last === today || +p.hour < BRIEF_HOUR || +p.hour > 11) return null;      // a phone off all morning skips that day
+  if (!Brands.can(await Brands.byEmail(d.user.email), 'assistant')) return today;
+  const m = mail || await NC.mail(t, 10).catch(() => null), r = rooms || await W.rooms(t).catch(() => null);
+  const unread = m?.unread || 0, chats = (r || []).filter((x) => x.unread).length;
+  const bits = [unread && `${unread} unread email${unread === 1 ? '' : 's'}`, chats && `${chats} chat${chats === 1 ? '' : 's'} waiting`].filter(Boolean);
+  const res = await send([{ to: d.push.token, title: 'Your daily briefing is ready ✨', body: `${bits.length ? `${bits.join(' · ')}. ` : ''}Tap to see your day at a glance.`, sound: 'default', priority: 'high', channelId: 'mail',
+    subtitle: d.user.email, data: { account: d.user.email, kind: 'brief', url: '/briefing' } }]);
+  return res.length ? today : null;
+}
+
 export async function ring(t, token, link, by) {
   const people = new Set(await W.participants(t, token)); const me = [by.id, by.email].map((x) => String(x || '').toLowerCase());
   const to = (await Mobile.pushDevices()).filter((d) => d.push.chat !== false && [d.user?.id, d.user?.email].some((x) => x && people.has(String(x).toLowerCase())) && ![d.user?.id, d.user?.email].some((x) => x && me.includes(String(x).toLowerCase())));
