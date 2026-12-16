@@ -76,6 +76,9 @@ docker compose exec -T nextcloud sh -c 'rm -rf /var/www/html/custom_apps/ghmails
 $OCC app:enable ghmailsso >/dev/null
 # a newer ghmailsso version needs Nextcloud's upgrade step, or every page shows "update needed"
 if $OCC status 2>/dev/null | grep -q 'needsDbUpgrade: true'; then $OCC upgrade >/dev/null && say "Nextcloud upgrade step done (ghmailsso updated)"; fi
+# no automatic "Important" guessing on new mail (Nextcloud Mail's classifier tagged almost every email); people can still star mail
+$OCC config:app:set mail importance_classification_default --value=no >/dev/null 2>&1 || true
+for u in $($OCC user:list --output=json 2>/dev/null | jq -r 'keys[]'); do $OCC user:setting "$u" mail tag-classified-messages false >/dev/null 2>&1 || true; done
 # workspace time zone (calendar invitation and reminder emails): default for everyone, set on people who have none
 if [ -n "${WORKSPACE_TIMEZONE:-}" ]; then
   $OCC config:system:set default_timezone --value="$WORKSPACE_TIMEZONE" >/dev/null
