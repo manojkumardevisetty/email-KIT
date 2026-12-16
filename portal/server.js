@@ -24,6 +24,8 @@ import * as Prefs from './prefs.js';
 import * as Avatar from './avatar.js';
 import * as MeetLink from './meetlink.js';
 import * as Importer from './importer.js';
+import * as Booking from './booking.js';
+import { sendMail } from './mailops.js';
 import { createReadStream, statSync, readFileSync } from 'node:fs';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { Readable } from 'node:stream';
@@ -63,6 +65,7 @@ async function oidc() {
   return client;
 }
 Link.useOidc(oidc);
+Booking.useOidc(oidc);
 
 // ---------- sessions (signed cookie -> in-memory record) ----------
 const sessions = new Map(), pending = new Map();
@@ -137,6 +140,16 @@ app.get('/auth/login', async (req, res) => {
       code_challenge: generators.codeChallenge(verifier), code_challenge_method: 'S256' }));
   } catch (e) { console.error('login', e.message); res.status(503).send('Sign-in is not available right now. Try again in a minute.'); }
 });
+// Booking page: a one-time sign-in that keeps an offline token, so the public page can read busy times and add bookings
+app.get('/auth/booking', async (req, res) => {
+  try {
+    const c = await oidc();
+    const state = generators.state(), nonce = generators.nonce(), verifier = generators.codeVerifier();
+    pending.set(state, { nonce, verifier, base: APP_URL, at: Date.now(), back: '/settings', booking: { app: req.query.app === '1' } });
+    res.redirect(c.authorizationUrl({ scope: 'openid email profile offline_access', state, nonce, redirect_uri: `${APP_URL}/auth/callback`,
+      code_challenge: generators.codeChallenge(verifier), code_challenge_method: 'S256' }));
+  } catch (e) { console.error('booking auth', e.message); res.status(503).send('Sign-in is not available right now. Try again in a minute.'); }
+});
 // Set up 2-step sign-in, add a passkey or change the password on our own (branded) sign-in pages, not the account
 // console: Keycloak's application-initiated actions (kc_action). The app passes return=<its sign-in redirect> and gets
 // sent back there when done; the web comes back to Settings. If the sign-in has expired, the person signs in first.
@@ -187,6 +200,14 @@ app.get('/auth/callback', async (req, res) => {
       const b = await Brands.byEmail(user.email);
       const u = new URL(p.link.ret); u.searchParams.set('code', Link.makeCode({ ...user, company: b?.name || '', slug: b?.slug || '' })); u.searchParams.set('state', p.link.state);
       return res.redirect(u.toString());
+    }
+    if (p.booking) {                                  // booking page turned on: keep the offline token
+      const user = { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || '', email: String(cl.email || '').toLowerCase() };
+      if (!user.email || !tokens.refresh_token) return res.status(400).send('This sign-in cannot be used for a booking page. Ask your company admin.');
+      const b = await Brands.byEmail(user.email).catch(() => null);
+      if (!Brands.can(b, 'booking') && !Brands.can(b, 'assistant')) return res.redirect(p.booking.app ? 'globalhostia-workspace://booking?error=plan' : '/settings?booking=plan#booking');
+      await Booking.connect(tokens, user, b?.name || '');
+      return res.redirect(p.booking.app ? 'globalhostia-workspace://booking?done=1' : '/settings?booking=on#booking');
     }
     if (p.mbx) {                                      // linking a mailbox to someone's AI assistant
       const user = { id: cl.preferred_username || cl.sub, name: cl.name || cl.preferred_username || '', email: String(cl.email || '').toLowerCase() };
@@ -392,6 +413,26 @@ app.get('/brand/for', async (req, res) => {             // ?domain=acme.ae or ?h
 
 // Meet asks for a host ticket with credentials: answer with CORS even when not signed in (401), so the browser stays quiet
 app.use(['/api/w/meet/ticket', '/api/w/meet/home'], (req, res, next) => { const o = `https://meet.${BASE}`; if (req.get('origin') === o) res.set({ 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin' }); next(); });
+// ---- public booking page (no sign-in): /book/<slug> ----
+const bookHits = new Map(); setInterval(() => bookHits.clear(), 3600e3).unref();
+const bookLimit = (n) => (req, res, next) => { const k = `${req.ip}:${n}`; const c = (bookHits.get(k) || 0) + 1; bookHits.set(k, c); return c > n ? res.status(429).json({ error: 'Too many tries. Wait a while and try again.' }) : next(); };
+const bookErr = (res, e) => { if (!e.status) console.warn('booking', e.message); res.status(e.status || 502).json({ error: e.status ? e.message : 'Something went wrong. Try again in a minute.' }); };
+app.get('/book/:slug', (req, res) => { res.set('X-Frame-Options', 'SAMEORIGIN'); sendPage(res, 'book.html'); });
+app.get('/api/book/:slug', bookLimit(300), async (req, res) => { try { res.set('Cache-Control', 'no-store').json(await Booking.info(req.params.slug)); } catch (e) { bookErr(res, e); } });
+app.get('/api/book/:slug/slots', bookLimit(600), async (req, res) => { try { res.set('Cache-Control', 'no-store').json(await Booking.slots(req.params.slug, req.query.day, req.query.minutes)); } catch (e) { bookErr(res, e); } });
+app.post('/api/book/:slug', express.json({ limit: '8kb' }), bookLimit(8), async (req, res) => {
+  if (req.get('x-gh') !== '1') return res.status(403).json({ error: 'Bad request' });
+  if (req.body?.website) return res.json({ ok: true });       // honeypot for bots
+  try {
+    const r = await Booking.book(req.params.slug, req.body || {}, LINKS.meet);
+    const when = (tz) => new Date(r.start).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: tz, timeZoneName: 'short' });
+    const guestTz = /^[A-Za-z_]+\/[A-Za-z_+\-/0-9]+$/.test(req.body?.tz || '') ? req.body.tz : r.tz;
+    sendMail(r.email, `Confirmed: ${r.title} with ${r.owner}`, `Hi ${r.name},\n\nYour meeting with ${r.owner} is booked for ${when(guestTz)}.\n\nJoin online: ${r.meet}\n\nA calendar invitation is on its way.\n\nGlobalHostia Workspace`).catch((e) => console.warn('booking mail', e.message));
+    sendMail(r.ownerEmail, `New booking: ${r.name} — ${when(r.tz)}`, `${r.name} <${r.email}> booked "${r.title}" for ${when(r.tz)}.${r.note ? `\n\nNote: ${r.note}` : ''}\n\nJoin online: ${r.meet}\n\nIt is in your calendar.`).catch((e) => console.warn('booking mail', e.message));
+    res.json({ ok: true, start: r.start, end: r.end, meet: r.meet, owner: r.owner, title: r.title });
+  } catch (e) { bookErr(res, e); }
+});
+
 // everything below needs a session
 app.use(async (req, res, next) => {
   if (req.path === '/healthz' || req.path.startsWith('/assets/') || /\.(css|js|svg|png|ico|webmanifest)$/.test(req.path)) return next();
@@ -786,6 +827,10 @@ app.get('/api/w/prep', async (req, res) => {
   }
   res.set('Cache-Control', 'no-store').json({ event: { title: e.title, start: e.start, end: e.end, meet: e.meet || '', location: e.location || '', uid: e.uid }, people, mail: related, mailboxId: mail?.mailboxId, chats, note });
 });
+// Booking page settings (the owner)
+app.get('/api/w/booking', W_(async (_t, r) => Booking.view(await Booking.mine(r.s.user.email), APP_URL) || { connected: false, start: `${APP_URL}/auth/booking` }));
+app.put('/api/w/booking', jsonBody, W_(async (_t, r) => Booking.view(await Booking.update(r.s.user.email, r.body || {}), APP_URL)));
+app.delete('/api/w/booking', W_(async (_t, r) => { await Booking.disconnect(r.s.user.email); return { ok: true }; }));
 app.get('/api/w/briefing', async (req, res) => {
   const { tokens, user } = req.s, t = tokens.access_token, now = Date.now();
   const tz = /^[A-Za-z_]+\/[A-Za-z_]+$/.test(req.query.tz || '') ? req.query.tz : 'Asia/Dubai';

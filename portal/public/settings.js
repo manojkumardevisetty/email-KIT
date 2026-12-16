@@ -110,6 +110,54 @@
     box.firstChild.append(card('clock', 'Time zone and time format', el('div', 'small dim', 'Used for scheduled emails, your calendar and reminders. Leave it on your company time zone unless you work somewhere else.'), sel,
       el('div', 'small', el('b', null, 'Show times as')), fmt, save));
   })();
+  // booking page ("Book a meeting with me"): clients pick a free time from your calendar; the Meet link is made for you
+  (async () => {
+    if (!(me.plan?.features || []).includes('assistant')) return;
+    let st; try { st = await api('/api/w/booking'); } catch { return; }
+    const c = card('cal', 'Booking page');
+    c.id = 'booking';
+    const draw = () => {
+      c.replaceChildren(c.firstChild);
+      if (!st.connected) {
+        c.append(el('div', 'small dim', 'Share one link. Clients see only when you are free (never what is in your calendar), pick a time, and the meeting with its video link lands in your calendar.'),
+          el('div', 'top__r', btn('btn btn--pri', 'cal', 'Turn on my booking page', () => { location.href = st.start || '/auth/booking'; })),
+          el('div', 'small dim', 'You will confirm with your workspace sign-in once.'));
+        return;
+      }
+      const on = el('input'); on.type = 'checkbox'; on.className = 'switch'; on.checked = st.enabled;
+      const link = el('input'); link.readOnly = true; link.value = st.url;
+      const copy = btn('btn', 'check', 'Copy link', async () => { try { await navigator.clipboard.writeText(st.url); toast('Link copied'); } catch { link.select(); } });
+      const open = el('a', 'btn', 'Preview'); open.href = st.url; open.target = '_blank'; open.rel = 'noopener';
+      const slug = el('input'); slug.value = st.slug; slug.maxLength = 40; slug.setAttribute('aria-label', 'Your link name');
+      const title = el('input'); title.value = st.title; title.maxLength = 80;
+      const lens = [15, 20, 30, 45, 60, 90], picked = new Set(st.durations);
+      const lensBox = el('div', 'chips'); for (const m of lens) { const b = el('button', `chip${picked.has(m) ? ' on' : ''}`, m >= 60 ? `${m / 60} h` : `${m} min`); b.type = 'button'; b.onclick = () => { picked.has(m) ? picked.size > 1 && picked.delete(m) : picked.add(m); b.classList.toggle('on', picked.has(m)); }; lensBox.append(b); }
+      const DN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], days = new Set(st.days);
+      const dayBox = el('div', 'chips'); for (const d of [1, 2, 3, 4, 5, 6, 0]) { const b = el('button', `chip${days.has(d) ? ' on' : ''}`, DN[d]); b.type = 'button'; b.onclick = () => { days.has(d) ? days.delete(d) : days.add(d); b.classList.toggle('on', days.has(d)); }; dayBox.append(b); }
+      const from = el('input'); from.type = 'time'; from.value = st.from; const to = el('input'); to.type = 'time'; to.value = st.to;
+      let zones = []; try { zones = Intl.supportedValuesOf('timeZone'); } catch {}
+      const tz = el('select'); tz.append(...(zones.includes(st.tz) ? zones : [st.tz, ...zones]).map((z) => new Option(z.replace(/_/g, ' '), z))); tz.value = st.tz;
+      const notice = el('select'); [[0, 'Any time'], [1, '1 hour'], [4, '4 hours'], [12, '12 hours'], [24, '1 day'], [48, '2 days']].forEach(([v, l]) => notice.append(new Option(l, String(v)))); notice.value = String(st.notice);
+      const ahead = el('select'); [[7, '1 week'], [14, '2 weeks'], [30, '30 days'], [60, '60 days'], [90, '90 days']].forEach(([v, l]) => ahead.append(new Option(l, String(v)))); ahead.value = String(st.ahead);
+      const buffer = el('select'); [[0, 'None'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min']].forEach(([v, l]) => buffer.append(new Option(l, String(v)))); buffer.value = String(st.buffer);
+      const note = el('textarea'); note.rows = 3; note.maxLength = 500; note.value = st.note || ''; note.placeholder = 'A short note for people booking (optional)';
+      const row = (label, ...k) => el('div', 'bkrow', el('div', 'small', el('b', null, label)), el('div', 'bkrow__v', ...k));
+      const save = btn('btn btn--pri', 'check', 'Save', async () => { save.disabled = true;
+        try { st = await api('/api/w/booking', { method: 'PUT', body: { enabled: on.checked, slug: slug.value.trim().toLowerCase(), title: title.value, durations: [...picked], days: [...days], from: from.value, to: to.value, tz: tz.value, notice: Number(notice.value), ahead: Number(ahead.value), buffer: Number(buffer.value), note: note.value } }); toast('Saved'); draw(); }
+        catch (e) { toast(e.message); } save.disabled = false; });
+      const off = btn('btn', 'out', 'Turn off and disconnect', async () => { if (!confirm('Turn off your booking page? The link stops working.')) return; try { await api('/api/w/booking', { method: 'DELETE' }); st = await api('/api/w/booking'); toast('Booking page turned off'); draw(); } catch (e) { toast(e.message); } });
+      c.append(el('label', 'sharerow', el('div', null, el('b', null, 'Booking page is on'), el('div', 'small dim', 'Clients can book a time with you.')), on),
+        el('div', 'bklink', link, copy, open),
+        row('Link name', el('span', 'small dim', `${location.origin}/book/`), slug),
+        row('Meeting name', title), row('Lengths', lensBox), row('Days', dayBox), row('Hours', from, el('span', 'dim', '–'), to), row('Time zone', tz),
+        row('Earliest booking', notice), row('Book up to', ahead), row('Gap between meetings', buffer), row('Note on the page', note),
+        el('div', 'top__r', save, off));
+    };
+    draw(); box.firstChild.append(c);
+    const q = new URLSearchParams(location.search).get('booking');
+    if (q === 'on') { toast('Your booking page is on'); setTimeout(() => c.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300); }
+    if (q === 'plan') toast('The booking page is part of the Business and Pro plans.');
+  })();
   // out-of-office auto-reply
   (async () => {
     let st; try { st = await api('/api/w/mail/ooo'); } catch { return; }

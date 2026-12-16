@@ -444,3 +444,18 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 /* Meet inside the workspace */
 .meetwrap{flex:1;min-height:0;overflow:hidden;padding:0}
 .meetframe{display:block;width:100%;height:100%;border:0;border-radius:inherit;background:#000}
+/* Settings: booking page */
+.bkrow{display:grid;grid-template-columns:170px minmax(0,1fr);gap:12px;align-items:center}
+.bkrow__v{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.bkrow__v input:not([type=checkbox]),.bkrow__v select,.bkrow__v textarea{flex:1;min-width:120px}
+.bkrow__v input[type=time]{flex:0 0 auto;min-width:0}
+.bklink{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bklink input{flex:1;min-width:200px;font-weight:600}
+#booking .chips{display:flex;flex-wrap:wrap;gap:6px}
+#booking .chip{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:6px 12px;font:600 13px var(--body,inherit);cursor:pointer}
+#booking .chip.on{background:var(--violet,#6d4cff);border-color:var(--violet,#6d4cff);color:#fff}
+@media (max-width:760px){.bkrow{grid-template-columns:1fr;gap:6px}}
+#booking input:not([type=checkbox]),#booking select,#booking textarea{height:40px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:500 14px var(--body,inherit);outline:none}
+#booking textarea{height:auto;padding:10px 12px;resize:vertical}
+#booking input:focus,#booking select:focus,#booking textarea:focus{border-color:var(--violet,#6d4cff);box-shadow:0 0 0 3px rgba(109,76,255,.2)}
+#booking .bklink input{background:transparent;border-style:dashed}
+#booking .chip{height:auto}
