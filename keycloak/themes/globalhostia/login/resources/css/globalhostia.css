@@ -1,8 +1,8 @@
 /* GlobalHostia sign-in: same look as the workspace (dotted ground, floating panels).
    Left: product story (added by js/globalhostia.js). Right: the sign-in panel. Light by default, true black when the device is dark. */
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap");
-:root{--ink:#171a26;--dim:#6b6f80;--line:#e7e5ef;--line2:#f3f1f8;--bg:#f6f5fa;--panel:#fff;--field:#f6f5fb;--violet:#5b34d0;--violet-2:#7c4dff;--soft:#efeafd;--dot:rgba(60,40,140,.09)}
-@media (prefers-color-scheme:dark){:root{--ink:#f2f2f2;--dim:#a3a3a3;--line:#262626;--line2:#1c1c1c;--bg:#000;--panel:#121212;--field:#1a1a1a;--soft:#232323;--dot:rgba(255,255,255,.05)}}
+:root{--ink:#0b0b12;--dim:#71717a;--line:#e7e5ef;--line2:#f3f1f8;--bg:#f6f5fb;--panel:#fff;--field:#f6f5fb;--violet:#6d4cff;--violet-2:#8b6cff;--soft:#ede9fe;--dot:rgba(60,40,140,.09)}
+@media (prefers-color-scheme:dark){:root{--ink:#f5f5f5;--dim:#8e8e93;--line:#232325;--line2:#1c1c1e;--bg:#000;--panel:#111;--field:#1c1c1e;--soft:#1d1730;--dot:rgba(255,255,255,.05)}}
 
 html,body,.login-pf body{background:var(--bg) radial-gradient(var(--dot) 1px,transparent 1px) 0 0/22px 22px!important;color:var(--ink)!important;font:13.5px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif!important;-webkit-font-smoothing:antialiased;min-height:100%}
 body::before,body::after{content:"";position:fixed;z-index:0;pointer-events:none;border-radius:50%;filter:blur(40px)}

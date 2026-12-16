@@ -155,3 +155,15 @@ li.skel{list-style:none;margin:0}
 .gh-pending .rail a[href="/chat"], .gh-pending .rail a[data-link="meet"], .gh-pending .rail a[data-link="files"],
 .gh-pending .rail a[href="/recordings"], .gh-pending .hello a[data-link="meet"] { display: none; }
 .gh-pending #brandName { visibility: hidden; }
+/* ---- Workspace 2.0: Home as a bento — big dark briefing on the left, inbox / files in the middle, today on the right ---- */
+@media (min-width:1181px){
+  .cols{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,.9fr);grid-template-areas:"brief mail today" "brief files today";align-items:stretch}
+  .cols .stack{display:contents}
+  .cols .brief{grid-area:brief}.cols .col-mail{grid-area:mail}.cols>article:nth-child(2){grid-area:today}.cols .stack .grow{grid-area:files}
+}
+.brief{--ink:#fff;--dim:#c9c6e0;--line:rgba(255,255,255,.1);--line2:rgba(255,255,255,.08);--soft:rgba(255,255,255,.08);--soft-ink:#c4b5fd;color:#fff;border-color:transparent!important;
+  background:radial-gradient(120% 80% at 100% 0,rgba(139,108,255,.42),transparent 58%),radial-gradient(90% 60% at 0 100%,rgba(34,184,238,.18),transparent 60%),linear-gradient(165deg,#1b1540,#0b0b12)!important}
+.brief h2{font:700 20px/1.25 var(--head);letter-spacing:-.02em}
+.stat,.cols>article,.stack>article{transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
+.stat:hover,.cols>article:hover,.stack>article:hover{transform:translateY(-2px)}
+#greet{background:linear-gradient(90deg,var(--ink) 55%,var(--violet-2));-webkit-background-clip:text;background-clip:text;color:transparent}

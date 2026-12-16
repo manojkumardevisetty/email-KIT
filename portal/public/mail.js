@@ -15,10 +15,10 @@
   wrap.append(side, listCol, read); page.append(wrap);
   // view: Rows (full-width rows, Gmail/Outlook style; opens the email full width) or List (list + reading pane). Remembered per browser.
   let VIEW = 'rows'; try { VIEW = localStorage.getItem('gh-mail-view') || 'rows'; } catch {}
-  const setView = (v) => { VIEW = v; try { localStorage.setItem('gh-mail-view', v); } catch {} wrap.classList.toggle('rows', v === 'rows'); wrap.classList.remove('reading'); viewSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === v)); };
+  const setView = (v) => { VIEW = v; try { localStorage.setItem('gh-mail-view', v); } catch {} wrap.classList.toggle('rows', v !== 'list'); wrap.classList.toggle('bento', v === 'bento'); if (S.box) renderList(); wrap.classList.remove('reading'); viewSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === v)); };
   const viewSeg = el('div', 'seg viewseg');
-  for (const [v, l, i] of [['rows', 'Rows', 'menu'], ['list', 'List', 'list']]) { const b = btn(v === VIEW ? 'on' : '', i, l, () => setView(v)); b.dataset.v = v; viewSeg.append(b); }
-  wrap.classList.toggle('rows', VIEW === 'rows');
+  for (const [v, l, i] of [['rows', 'Rows', 'menu'], ['list', 'List', 'list'], ['bento', 'Bento', 'bento']]) { const b = btn(v === VIEW ? 'on' : '', i, l, () => setView(v)); b.dataset.v = v; viewSeg.append(b); }
+  wrap.classList.toggle('rows', VIEW !== 'list'); wrap.classList.toggle('bento', VIEW === 'bento');
   const openFull = (id) => openMsg(id);
   const listHead = el('div', 'toolbar'); const listTitle = el('h2', null, 'Inbox');
   const chips = el('div', 'seg'); const FIL = [['all', 'All'], ['unread', 'Unread'], ['flagged', 'Starred'], ['att', 'Files']];
@@ -172,9 +172,31 @@
     if (d.toDateString() === n.toDateString()) return 'Today'; if (d.toDateString() === y.toDateString()) return 'Yesterday';
     if (n - d < 7 * 864e5) return 'This week'; return d.toLocaleDateString([], { month: 'long', year: n.getFullYear() === d.getFullYear() ? undefined : 'numeric' }); };
   const visible = () => S.msgs.filter((m) => (S.filter === 'all' || (S.filter === 'unread' ? m.unread : S.filter === 'att' ? m.attachments : m.flagged)) && (!S.label || (m.tags || []).some((t) => t.label === S.label)));
+  // Bento: the same emails grouped into cards — needs you, assistant overview, attachments, starred, everything else
+  function bentoView(ms) {
+    const item = (m, big) => { const r = el('div', 'bitem' + (m.unread ? ' unread' : '') + (big ? ' big' : ''), av(m.from.name, m.from.email),
+        el('div', 'bt', el('div', 'bh', el('b', null, m.from.name), when(m.date)), el('div', 'bs', m.subject), big ? el('div', 'bp', m.preview || '') : null));
+      r.tabIndex = 0; r.onclick = () => openMsg(m.id); r.onkeydown = (e) => { if (e.key === 'Enter') openMsg(m.id); }; return r; };
+    const card = (cls, icon, title, n, body) => el('section', 'bcard ' + cls, el('div', 'bch', ico(icon), el('b', null, title), n != null ? el('span', 'bn', String(n)) : null), body);
+    const unread = ms.filter((m) => m.unread), att = ms.filter((m) => m.attachments), starred = ms.filter((m) => m.flagged);
+    const rest = ms.filter((m) => !m.unread && !m.flagged).slice(0, 8);
+    const needs = unread.length ? unread.slice(0, 5) : ms.slice(0, 4);
+    const sum = el('section', 'bcard bsum', el('div', 'bch', ico('spark'), el('b', null, 'Overview')),
+      el('div', 'bbig', unread.length ? `${unread.length} ${unread.length === 1 ? 'email needs' : 'emails need'} you` : 'You are all caught up'),
+      el('div', 'small', needs[0] && unread.length ? `${needs[0].from.name} is the newest: “${needs[0].subject}”` : 'Nothing unread in this folder.'),
+      unread.length ? btn('btn', 'check', 'Mark all as read', () => readAll()) : null);
+    const grid = el('div', 'bento-grid',
+      card('bneeds', 'inbox', unread.length ? 'Needs you' : 'Latest', needs.length, el('div', 'blist', ...needs.map((m) => item(m, true)))),
+      sum,
+      card('batt', 'clip', 'Attachments', att.length, att.length ? el('div', 'blist', ...att.slice(0, 4).map((m) => item(m))) : el('div', 'small dim', 'No attachments here.')),
+      card('bstar', 'star', 'Starred', starred.length, starred.length ? el('div', 'blist', ...starred.slice(0, 4).map((m) => item(m))) : el('div', 'small dim', 'Star an email to keep it here.')),
+      card('brest', 'mail', 'Everything else', rest.length, rest.length ? el('div', 'blist', ...rest.map((m) => item(m))) : el('div', 'small dim', 'Nothing else.')));
+    return grid;
+  }
   function renderList() {
     const ms = visible(); renderBulk();
     if (!ms.length) { list.replaceChildren(el('div', 'empty-big', el('div', null, ico(S.q ? 'search' : 'inbox'), el('b', null, S.q ? 'No matches' : 'Nothing here'), el('div', 'small', S.q ? 'Try other words.' : 'You are all caught up.')))); return; }
+    if (VIEW === 'bento') { list.replaceChildren(bentoView(ms)); return; }
     const out = []; let last = '';
     const sent = S.box.role === 'sent' || S.box.role === 'drafts';
     for (const m of ms) {
