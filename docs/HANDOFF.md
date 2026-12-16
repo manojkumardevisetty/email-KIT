@@ -14,7 +14,7 @@ Updated **16 December 2026**. Notes for developers and AI agents. No secrets her
 - `gh-watch` runs every 5 min (systemd timer), emails alerts, and auto-bans an IP after 5 failed SSH or Keycloak logins in 10 min.
 - Bans go to DOCKER-USER, ufw and `/etc/gh-blocklist`; `gh-blocklist.service` re-applies them at boot. A "security files changed: /etc/ufw/user.rules" alert right after a ban is the ban itself.
 - Never auto-ban 86.98.0.0/16 (owner's Etisalat network).
-- Repeat offender: DMZHOST / TECHOFF (92.118.39.0/24, 195.178.110.0/24, abuse dmzhostabuse@gmail.com). Abuse reports sent 15–16 Dec 2026; both ranges to be blocked in full.
+- Repeat offender: DMZHOST / TECHOFF (92.118.39.0/24, 195.178.110.0/24, abuse dmzhostabuse@gmail.com). Abuse reports sent 15–16 Dec 2026; both ranges are blocked in full.
 
 ## Meetings and recordings
 - Two separate recorders: `kind:"video"` (MP4, Pro plan) and `kind:"notes"` (audio → transcript, AI summary, email; Business and Pro). Both OFF by default, also for instant meetings; the host chooses.
@@ -46,4 +46,4 @@ Updated **16 December 2026**. Notes for developers and AI agents. No secrets her
 - Low-quality recordings → recorder uses the high simulcast layer, 1080p30 ~4.5 Mbps.
 - Sender name showed the address → user_oidc bearer provisioning syncs display names.
 - WHMCS mail blocked by hosting firewall → provider allow-listed the WHMCS user; port 2525 added.
-- Open: block 92.118.39.0/24 and 195.178.110.0/24 in full.
+- DMZHOST/TECHOFF ranges 92.118.39.0/24 and 195.178.110.0/24 blocked in full (DOCKER-USER + /etc/gh-blocklist), 15–16 Dec 2026.
