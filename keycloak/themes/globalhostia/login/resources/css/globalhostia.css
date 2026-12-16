@@ -125,3 +125,18 @@ input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus
 .form-horizontal .control-label,.form-group label.control-label{display:inline!important;width:auto!important}
 .pf-c-input-group{position:relative;display:block!important}.pf-c-input-group input{width:100%!important;padding-right:44px!important}
 .pf-c-input-group>button,.pf-c-input-group>.pf-c-button{position:absolute!important;right:6px;top:50%;transform:translateY(-50%);z-index:3;height:30px!important;width:34px!important;border:0!important;background:transparent!important}
+
+/* ===== UI 2.0 sign-in: dark wallpaper with colour glows, white headline, white glass card (matches the Workspace 2.0 design) ===== */
+html,body,.login-pf body{background:radial-gradient(620px 620px at 8% 0%,rgba(109,40,217,.75),transparent 70%),radial-gradient(560px 560px at 95% 5%,rgba(8,145,178,.45),transparent 70%),radial-gradient(640px 640px at 55% 115%,rgba(219,39,119,.4),transparent 70%),#07061a!important;background-attachment:fixed!important}
+body::before,body::after{display:none}
+.gh-brand,.gh-side h2{color:#fff}
+.gh-brand span.dim{color:rgba(255,255,255,.65)}
+.gh-side h2{font-size:clamp(30px,3.6vw,52px);line-height:1.05;letter-spacing:-.035em}
+.gh-side p{color:rgba(255,255,255,.72)}
+.gh-chip{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:#fff;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.gh-chip svg{stroke:#5eead4}
+.gh-app{border-color:rgba(255,255,255,.18);box-shadow:0 30px 70px rgba(0,0,0,.45)}
+.gh-mark{box-shadow:0 8px 20px rgba(0,0,0,.35)}
+.card-pf{border-radius:24px!important;border-color:rgba(255,255,255,.5)!important;box-shadow:0 40px 90px rgba(0,0,0,.5)!important}
+.card-pf::after{content:none!important}
+#kc-login,input[type=submit].pf-c-button,#kc-form-buttons input{background:linear-gradient(135deg,#6d4cff,#3b82f6 55%,#22b8ee)!important;border:0!important;box-shadow:0 8px 20px rgba(91,61,245,.3)!important}

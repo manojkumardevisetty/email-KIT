@@ -14,8 +14,10 @@ keys:
   ${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}
 turn:                                 # lets calls work from office/hotel networks that block UDP
   enabled: true
-  domain: livekit.${BASE_DOMAIN}
+  domain: turn.${BASE_DOMAIN}         # DNS A record to this server; Caddy holds its certificate
   udp_port: 3478
+  tls_port: 5349                      # plain TURN/TCP here; Caddy ends TLS on 443 and forwards (only Docker networks reach 5349)
+  external_tls: true                  # clients are told turns:turn.<domain>:443
 room:
   empty_timeout: 300
   max_participants: 50

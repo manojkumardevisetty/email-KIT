@@ -47,3 +47,11 @@ Updated **16 December 2026**. Notes for developers and AI agents. No secrets her
 - Sender name showed the address → user_oidc bearer provisioning syncs display names.
 - WHMCS mail blocked by hosting firewall → provider allow-listed the WHMCS user; port 2525 added.
 - DMZHOST/TECHOFF ranges 92.118.39.0/24 and 195.178.110.0/24 blocked in full (DOCKER-USER + /etc/gh-blocklist), 15–16 Dec 2026.
+
+## Meetings: TURN over TLS on 443 (2026-12-16)
+- Caddy is built with the layer4 module (`caddy-build/Dockerfile`). Port 443 sends `turn.<domain>` connections to LiveKit's TURN (plain, `turn.external_tls`) on 5349 after ending TLS with Caddy's certificate; all other 443 traffic is normal HTTPS.
+- Needs the DNS record `turn.<domain> A <server IP>` and `scripts/firewall.sh` (adds Caddy -> 5349).
+- Meet web: Settings has "Camera quality" (720p default, 1080p opt-in ~4.5 Mbps) and Noise cancellation "Music mode" (stereo Opus 128 kbps, no noise suppression or auto gain).
+
+## iPad and Mac (2026-12-16)
+- The iOS app shows the full web workspace on iPad and Mac (`WebWorkspace.tsx`). It trades its device sign-in for a one-time link (`POST /api/m/web` -> `/m/web?c=…`, 60 s). The web session renews from that device sign-in and ends when the device is signed out.

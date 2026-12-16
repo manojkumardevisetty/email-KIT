@@ -42,7 +42,7 @@
     if (!b || !b.name) return;
     $('brandName').replaceChildren(document.createTextNode(`${b.name} `), el('span', 'dim', 'Workspace'));
     document.title = `Home · ${b.name}`;
-    if (b.logo) { $('brandLogo').src = b.logo; $('brandMark').classList.add('has-logo'); }
+    if (b.logo) { $('brandLogo').src = b.logo; $('brandMark').classList.add('has-logo'); if ($('railLogo')) { $('railLogo').src = b.logo; $('railLogo').parentElement.classList.add('has-logo'); } }
     if (/^#[0-9a-f]{6}$/i.test(b.color || '')) {
       const r = document.documentElement.style;
       r.setProperty('--violet', b.color); r.setProperty('--violet-2', mix(b.color, '#ffffff', .25));
@@ -75,7 +75,7 @@
       const e = el('div', 'empty', 'Add your mailbox once in Mail and your inbox will show here.');
       const b = el('a', 'btn btn--pri', 'Open Mail'); b.href = L.mail; e.appendChild(el('br')); e.appendChild(b); box.appendChild(e); return;
     }
-    $('sMail').textContent = String(m.unread); $('sMailN').textContent = m.email || '';
+    $('sMail').textContent = String(m.unread); if ($('mailBig')) $('mailBig').textContent = String(m.unread ?? 0); $('sMailN').textContent = m.email || '';
     if (m.unread) { $('railMail').hidden = false; $('railMail').textContent = m.unread > 99 ? '99+' : String(m.unread); $('mailTag').hidden = false; $('mailTag').textContent = `${m.unread} unread`; }
     if (!m.messages.length) { box.appendChild(el('div', 'empty', 'Your inbox is empty.')); return; }
     for (const x of m.messages) {
@@ -139,6 +139,7 @@
   function renderStorage(s) {
     if (!s) return;
     $('sStore').textContent = size(s.used || 0);
+    if ($('hStore')) { $('hStore').textContent = s.total ? `${size(s.used || 0)} of ${size(s.total)}` : `${size(s.used || 0)} used`; if (s.total) requestAnimationFrame(() => { $('hStoreBar').style.width = `${Math.min(100, ((s.personal ?? s.used) / s.total) * 100).toFixed(1)}%`; }); }
     $('sStoreN').textContent = s.company ? `used · ${size(s.personal || 0)} yours · ${size(s.company)} company` : s.total ? `of ${size(s.total)}` : 'used';
     $('sStoreN').title = s.total ? `Your own space: ${size(s.personal || 0)} of ${size(s.total)}` : '';
     if (s.total) requestAnimationFrame(() => { $('sStoreBar').style.width = `${Math.min(100, ((s.personal ?? s.used) / s.total) * 100).toFixed(1)}%`; });
@@ -153,6 +154,14 @@
     } catch { return toast('Could not refresh. Check your connection.'); }
     links(d.links); applyBrand(d.brand); $('brandName').style.visibility = '';
     showApps(d.plan?.apps || []);
+    // latest meeting recording (plans with recordings)
+    if ((d.plan?.apps || []).includes('rec')) fetch('/api/w/rec', { credentials: 'same-origin', headers: { 'x-gh': '1' } }).then((r) => (r.ok ? r.json() : [])).then((list) => {
+      const x = Array.isArray(list) && list[0]; if (!x) return;
+      $('recTitle').textContent = x.title || 'Meeting'; $('recLink').href = `/recordings?f=${encodeURIComponent(x.file)}`;
+      const left = x.expires ? Math.max(0, Math.ceil((x.expires - Date.now()) / 864e5)) : null;
+      $('recSub').textContent = `${new Date(x.at).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${x.people} ${x.people === 1 ? 'person' : 'people'}${left !== null ? ` · deleted in ${left} day${left === 1 ? '' : 's'}` : ''}`;
+      $('recLen').textContent = x.size ? `${Math.round(x.size / 1e6)} MB` : ''; $('recTag').hidden = !x.ready; $('recCard').hidden = false;
+    }).catch(() => {});
     try { localStorage.setItem('gh-frame', JSON.stringify({ brand: d.brand ? { name: d.brand.name, logo: d.brand.logo, color: d.brand.color } : null, apps: d.plan?.apps || [], first: d.user.first || d.user.name })); } catch {}
     $('lnkAdmin').hidden = !(d.user.role === 'admin' || d.user.role === 'super');
     trialBar(d.billing, d.user.role !== 'user');
@@ -179,3 +188,8 @@
   setInterval(() => { if (!document.hidden) load(); }, 120000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 })();
+// 2.0 top bar: today's date beside the title, and the clock
+(() => { const c = document.getElementById('clock'), d = document.getElementById('ptDate'); if (!c) return;
+  const tick = () => { const n = new Date(); c.textContent = `${n.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${n.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; if (d) d.textContent = n.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }); };
+  tick(); setInterval(tick, 30_000); })();
+

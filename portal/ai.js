@@ -53,3 +53,10 @@ export async function askMeeting({ title, transcript, question }) {
   const lines = String(transcript).split(/\n+/).map((l) => ({ l, k: words.filter((w) => l.toLowerCase().includes(w)).length })).filter((x) => x.k).sort((a, b) => b.k - a.k).slice(0, 4);
   return lines.length ? `Parts of the meeting that mention this:\n${lines.map((x) => `• ${x.l.trim()}`).join('\n')}` : 'I could not find that in the transcript.';
 }
+
+// Search: a short answer from the person's own top results (titles, snippets and the first emails' text)
+export async function answerSearch({ question, context }) {
+  if (!enabled() || !context.trim()) return null;
+  return chat('Answer the question using only the workspace items given (emails, chats, files, people). Two or three sentences. Mention which item the answer comes from. If they do not answer it, say you could not find it. Answer in the language of the question.',
+    `Question: ${String(question).slice(0, 300)}\n\nItems:\n${context.slice(0, 20000)}`, 300);
+}

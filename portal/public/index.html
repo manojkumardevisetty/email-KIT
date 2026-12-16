@@ -33,12 +33,14 @@
 
 <header class="top">
   <a class="brand" href="/"><span class="brand__mark" id="brandMark"><img id="brandLogo" src="/logo.svg" alt="" width="18" height="18"></span><span id="brandName">GlobalHostia <span class="dim">Workspace</span></span></a>
+  <div class="ptitle"><b>Home</b><span class="dim" id="ptDate"></span></div>
   <form class="search" id="search" role="search">
     <svg><use href="#i-search"/></svg>
     <input id="q" placeholder="Search your mail, files and today" aria-label="Search" autocomplete="off">
     <kbd>/</kbd>
   </form>
   <div class="top__r">
+    <span class="clock" id="clock"></span>
     <button class="iconbtn" id="theme" type="button" aria-label="Switch light or dark" title="Light / dark"><svg><use href="#i-moon"/></svg></button>
     <div class="me">
       <button class="avatar" id="meBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Account"></button>
@@ -56,6 +58,7 @@
 
 <div class="shell">
   <nav class="rail" aria-label="Apps">
+    <a class="rail__brand" href="/" aria-label="Home"><img id="railLogo" src="/logo.svg" alt=""></a>
     <a href="/" class="on" aria-current="page"><svg><use href="#i-home"/></svg>Home</a>
     <a data-link="mail" href="#"><svg><use href="#i-mail"/></svg>Mail<span class="badge" id="railMail" hidden></span></a>
     <a href="/chat"><svg><use href="#i-chat"/></svg>Chat</a>
@@ -89,6 +92,7 @@
     <section class="cols">
       <article class="panel rise d2 col-mail">
         <div class="ph"><h2>Inbox</h2><span class="tag" id="mailTag" hidden></span><a class="lnk" data-link="mail" href="#">Open Mail</a></div>
+        <div class="bigN"><b id="mailBig">–</b><span class="dim">unread in your inbox</span></div>
         <div id="mailList" class="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
       </article>
 
@@ -105,6 +109,12 @@
         <article class="panel rise d5 grow">
           <div class="ph"><h2>Recent files</h2><a class="lnk" data-link="files" href="#">All files</a></div>
           <div id="fileList" class="list"><div class="skel"></div><div class="skel"></div></div>
+          <div class="hstore"><div class="hstore__t"><b>Storage</b><span class="dim" id="hStore"></span></div><div class="bar"><i id="hStoreBar"></i></div></div>
+        </article>
+        <article class="panel rise d5 reccard" id="recCard" hidden>
+          <div class="ph"><h2>Latest recording</h2><span class="tag tag--ok" id="recTag" hidden>Notes ready</span><a class="lnk" href="/recordings">All</a></div>
+          <a class="rec__thumb" id="recLink" href="/recordings"><span class="rec__play"><svg><use href="#i-meet"/></svg></span><span class="rec__len" id="recLen"></span></a>
+          <div class="rec__t"><b id="recTitle"></b><span class="dim" id="recSub"></span></div>
         </article>
       </div>
     </section>

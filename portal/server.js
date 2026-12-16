@@ -105,7 +105,11 @@ setInterval(() => {
 async function session(req) {
   const sid = unsign(cookies(req).ghs); const s = sid && sessions.get(sid);
   if (!s) return null;
-  if (s.tokens.expires_at * 1000 - Date.now() < 30_000) {            // refresh the access token shortly before it expires
+  if (s.mobileBearer && s.tokens.expires_at * 1000 - Date.now() < 30_000) {   // web view opened from the app (iPad / Mac): tokens come from that device's sign-in
+    const r = await Mobile.session(s.mobileBearer, oidc).catch(() => null);
+    if (!r) { sessions.delete(sid); return null; }
+    s.tokens = { access_token: r.tokens.access_token, expires_at: Math.floor(Date.now() / 1000) + 240 };
+  } else if (s.tokens.expires_at * 1000 - Date.now() < 30_000) {            // refresh the access token shortly before it expires
     try { const c = await oidc(); s.tokens = await c.refresh(s.tokens.refresh_token); }
     catch { sessions.delete(sid); return null; }
   }
@@ -270,6 +274,22 @@ app.post('/api/m/token', express.json({ limit: '4kb' }), (req, res) => {
   if (n > 20) return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
   const r = Mobile.exchange(req.body?.code, req.body?.code_verifier);
   return r ? res.set('Cache-Control', 'no-store').json(r) : res.status(400).json({ error: 'invalid_code' });
+});
+
+// iPad and Mac: the app shows the full web workspace. It trades its device sign-in for a one-time code (60 s), then opens /m/web?c=… in its web view,
+// which becomes a normal web session (12 h, renewed from the same device sign-in; signing the device out ends it).
+const webCodes = new Map();
+setInterval(() => { const t = Date.now() - 60_000; for (const [k, v] of webCodes) if (v.at < t) webCodes.delete(k); }, 30_000).unref();
+app.get('/m/web', async (req, res) => {
+  const c = String(req.query.c || ''); const v = webCodes.get(c); webCodes.delete(c);
+  res.set('Cache-Control', 'no-store');
+  if (!v || Date.now() - v.at > 60_000) return res.redirect('/auth/login');
+  const m = await Mobile.session(v.bearer, oidc).catch(() => null); if (!m) return res.redirect('/auth/login');
+  const sid = randomBytes(24).toString('base64url');
+  sessions.set(sid, { tokens: { access_token: m.tokens.access_token, expires_at: Math.floor(Date.now() / 1000) + 240 }, mobileBearer: v.bearer, until: Date.now() + 12 * 3600_000,
+    user: { ...m.user, first: m.user.first || String(m.user.name || '').split(' ')[0] || '' } });
+  setCookie(res, 'ghs', sign(sid), 12 * 3600);
+  const to = String(req.query.to || '/'); res.redirect(/^\/[a-z0-9/_?=&.-]*$/i.test(to) && !to.startsWith('//') ? to : '/');
 });
 
 // ---------- AI link (globalhostia.com connector) ----------
@@ -446,6 +466,12 @@ app.post('/api/m/push/test', async (req, res) => {
   const rec = await Mobile.deviceOf(String(req.get('authorization') || '').replace(/^Bearer\s+/i, ''));
   if (!rec) return res.status(401).json({ error: 'Sign in again' });
   res.json(await Push.test(rec));
+});
+app.post('/api/m/web', async (req, res) => {
+  const bearer = String(req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!bearer.startsWith('ghm_') || !req.s?.mobile) return res.status(400).json({ error: 'Only the app can open the web workspace this way.' });
+  const code = randomBytes(24).toString('base64url'); webCodes.set(code, { bearer, at: Date.now() });
+  res.set('Cache-Control', 'no-store').json({ url: `${APP_URL}/m/web?c=${code}` });
 });
 app.post('/api/m/signout', async (req, res) => { await Mobile.signOut(String(req.get('authorization') || '').replace(/^Bearer\s+/i, ''), oidc); res.json({ ok: true }); });
 app.get('/api/m/devices', async (req, res) => res.set('Cache-Control', 'no-store').json({ devices: (await Mobile.devicesOf(req.s.user.email)).map((d) => ({ ...d, current: d.id === req.s.mobile })) }));
@@ -729,6 +755,15 @@ app.get('/api/w/qr', async (req, res) => {
   catch { res.status(500).end(); }
 });
 app.get('/api/w/search', W_((t, r) => W.everything(t, String(r.query.q || ''))));
+// "Answer" card above search results (assistant plan only): reads the top three emails, then asks the assistant
+app.get('/api/w/search/answer', needs('assistant', 'Answers in search are part of the Pro plan.'), W_(async (t, r) => {
+  const q = String(r.query.q || '').trim().slice(0, 300); if (q.length < 3 || !AI.enabled()) return { answer: null };
+  const res = await W.everything(t, q);
+  const mails = await Promise.all(res.mail.slice(0, 3).map((m) => W.message(t, m.id).then((x) => `Email "${x.subject}" from ${x.from?.name || ''} (${new Date(x.date || Date.now()).toDateString()}):\n${String(x.text || '').slice(0, 4000)}`).catch(() => `Email: ${m.title} — ${m.sub}`)));
+  const rest = [...res.chat.map((c) => `Chat: ${c.title} — ${c.sub}`), ...res.files.map((f) => `File: ${f.title} (${f.path})`), ...res.people.map((p) => `Person: ${p.title} — ${p.sub}`)];
+  const answer = await AI.answerSearch({ question: q, context: [...mails, ...rest].join('\n\n') }).catch(() => null);
+  return { answer: answer || null };
+}));
 app.get('/api/w/chat/:token', W_((t, r) => W.chat(t, r.params.token, r.query.after)));
 app.post('/api/w/chat/:token', jsonBody, W_((t, r) => W.post(t, r.params.token, r.body?.text, r.body?.replyTo)));
 app.post('/api/w/chat/:token/file', jsonBody, W_((t, r) => W.chatFile(t, r.params.token, r.body?.path, r.body?.caption)));

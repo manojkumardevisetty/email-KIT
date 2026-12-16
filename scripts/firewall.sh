@@ -13,5 +13,6 @@ ufw allow 7881/tcp; ufw allow 3478/udp                           # meetings: TCP
 ufw allow 50000:50200/udp                                        # meetings: media
 ufw allow 30000:40000/udp comment 'LiveKit TURN relay'            # meetings: TURN relay range
 ufw allow from 172.16.0.0/12 to 172.17.0.1 port 7880 proto tcp comment 'Caddy -> LiveKit signalling'   # only Docker networks reach LiveKit's API
+ufw allow from 172.16.0.0/12 to 172.17.0.1 port 5349 proto tcp comment 'Caddy -> LiveKit TURN (TLS ends in Caddy on 443)'
 ufw --force enable
 ufw status verbose

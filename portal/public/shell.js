@@ -101,13 +101,21 @@
   const meWrap = el('div', 'me', meBtn, menu);
   meBtn.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
   document.addEventListener('click', () => { menu.hidden = true; });
-  top.append(brand, search, el('div', 'top__r', theme, meWrap));
+  // 2.0: the page title sits in the top bar (the brand mark moves to the top of the rail on wide screens), with the date and time
+  const TITLES = { home: ['Home', ''], mail: ['Mail', ''], chat: ['Chat', ''], cal: ['Calendar', ''], files: ['Files', ''], rec: ['Recordings', 'Kept for 7 days'], people: ['People', 'Company directory and contacts'], settings: ['Settings', ''], admin: ['Company admin', ''] };
+  const [tt, ts] = TITLES[app || (location.pathname === '/' || /index\.html$/.test(location.pathname) ? 'home' : '')] || [document.title.split(/\s[·|–-]\s/)[0] || 'Workspace', ''];
+  const ptitle = el('div', 'ptitle', el('b', null, tt), el('span', 'dim', ts || (tt === 'Home' ? new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) : '')));
+  const clock = el('span', 'clock');
+  const tick = () => { const d = new Date(); clock.textContent = `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} · ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
+  tick(); setInterval(tick, 30_000);
+  top.append(brand, ptitle, search, el('div', 'top__r', clock, theme, meWrap));
   const rail = el('nav', 'rail'); rail.setAttribute('aria-label', 'Apps');
   const railLinks = {};
   for (const [icon, label, href] of RAIL) {
     const a = el('a', icon === app ? 'on' : '', ico(icon), label); a.href = href.startsWith('/') ? href : '#'; a.dataset.key = href;
     if (icon === app) a.setAttribute('aria-current', 'page'); railLinks[icon] = a; rail.append(a);
   }
+  const railMark = el('a', 'rail__brand'); railMark.href = '/'; railMark.setAttribute('aria-label', 'Home'); const railLogo = el('img'); railLogo.src = '/logo.svg'; railLogo.alt = ''; railMark.append(railLogo); rail.prepend(railMark);
   rail.append(el('span', 'grow'));
   const set = el('a', app === 'settings' ? 'on' : '', ico('gear'), 'Settings'); set.href = '/settings'; set.dataset.key = '/settings'; rail.append(set);
   const shell = el('div', 'shell', rail); page.before(top); page.before(shell); shell.append(page);
@@ -121,7 +129,7 @@
   document.addEventListener('click', (e) => { if (e.target.closest?.('a[href="/auth/logout"]')) try { localStorage.removeItem('gh-frame'); } catch {} }, true);
   const look = (b) => {
     if (b?.name) { bname.replaceChildren(`${b.name} `, el('span', 'dim', 'Workspace')); document.title = document.title.replace(/GlobalHostia Workspace/, `${b.name} Workspace`); }
-    if (b?.logo) { logo.src = b.logo; mark.classList.add('has-logo'); }
+    if (b?.logo) { logo.src = b.logo; railLogo.src = b.logo; mark.classList.add('has-logo'); railMark.classList.add('has-logo'); }
     if (/^#[0-9a-f]{6}$/i.test(b?.color || '')) { const r = document.documentElement.style;
       r.setProperty('--violet', b.color); r.setProperty('--violet-2', mix(b.color, '#ffffff', .25)); r.setProperty('--soft', mix(b.color, '#ffffff', .9)); r.setProperty('--soft-ink', mix(b.color, '#000000', .15)); }
   };
