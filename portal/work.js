@@ -56,7 +56,7 @@ export async function boxes(t, { force = false } = {}) {
 const who = (a) => (a || []).map((x) => ({ name: x.label || x.email, email: x.email || '' }));
 // Mail returns tags as an object keyed by IMAP label ({"$label1": {...}}), or [] when there are none; it also tags every
 // email $hasattachment / $hasnoattachment itself (not labels)
-const tagsOf = (m) => Object.values(m.tags || {}).filter((x) => x && x.imapLabel && !/^\$(important|has(no)?attachment)$/i.test(x.imapLabel)).map((x) => ({ label: x.imapLabel, name: x.displayName || x.imapLabel, color: x.color || '' }));
+const tagsOf = (m) => Object.values(m.tags || {}).filter((x) => x && x.imapLabel && !/^\$(important|label1|has(no)?attachment)$/i.test(x.imapLabel)).map((x) => ({ label: x.imapLabel, name: x.displayName || x.imapLabel, color: x.color || '' }));
 const slim = (m) => ({ tags: tagsOf(m), id: m.databaseId ?? m.id, subject: m.subject || '(no subject)', from: who(m.from)[0] || { name: 'Unknown', email: '' },
   to: who(m.to), date: (m.dateInt || 0) * 1000, unread: !m.flags?.seen, flagged: !!m.flags?.flagged, important: !!m.flags?.important,
   answered: !!m.flags?.answered, attachments: !!m.flags?.hasAttachments, preview: String(m.previewText || m.summary || '').slice(0, 180), thread: m.threadRootId || '' });
@@ -182,7 +182,7 @@ export async function labels(t) {
   }
   const out = new Map(DEFAULT_LABELS.map(([label, name, color]) => [label, { label, name, color }]));
   for (const x of list || []) if (x?.imapLabel) out.set(x.imapLabel, { label: x.imapLabel, name: x.displayName || x.imapLabel, color: x.color || out.get(x.imapLabel)?.color || '#64748b' });
-  return [...out.values()];
+  return [...out.values()].filter((x) => !/^\$(important|label1)$/i.test(x.label));   // the automatic "Important" guess is not a label people pick
 }
 export async function createLabel(t, name, color) {
   name = clean(name, 40).trim(); if (!name) throw bad('Name the label');
