@@ -756,6 +756,23 @@ app.get('/api/w/qr', async (req, res) => {
 });
 app.get('/api/w/search', W_((t, r) => W.everything(t, String(r.query.q || ''))));
 // "Answer" card above search results (assistant plan only): reads the top three emails, then asks the assistant
+// Daily briefing for the phone (and web): unread mail, chats with unread messages, today's meetings, and an AI read of them
+app.get('/api/w/briefing', async (req, res) => {
+  const { tokens, user } = req.s, t = tokens.access_token, now = Date.now();
+  const tz = /^[A-Za-z_]+\/[A-Za-z_]+$/.test(req.query.tz || '') ? req.query.tz : 'Asia/Dubai';
+  const dayStart = startOfDay(now, tz);
+  const [mail, events, rooms] = await Promise.all([settle(NC.mail(t, 20)), settle(NC.agenda(t, user.id, dayStart, dayStart + 86_400_000)), settle(W.rooms(t))]);
+  const unread = (mail?.messages || []).filter((m) => m.unread).slice(0, 8);
+  const chats = (rooms || []).filter((r) => r.unread).slice(0, 6);
+  const today = (events || []).filter((e) => !e.allDay && e.end > now).slice(0, 6);
+  const time = (x) => new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz });
+  let ai = null;
+  if (AI.enabled() && Brands.can(await Brands.byEmail(user.email), 'assistant')) {
+    ai = await AI.dailyBriefing({ name: user.name || user.email, mail: unread, chats, events: today.map((e) => ({ ...e, time: time(e.start) })) }).catch((e) => (console.warn('briefing', e.message), null));
+  }
+  res.set('Cache-Control', 'no-store').json({ now, name: (user.name || '').split(' ')[0] || '', ai, points: briefing({ mail, events, now }),
+    unreadTotal: mail?.unread || 0, mail: unread, chats, events: today.map((e) => ({ ...e, time: time(e.start) })) });
+});
 app.get('/api/w/search/answer', needs('assistant', 'Answers in search are part of the Pro plan.'), W_(async (t, r) => {
   const q = String(r.query.q || '').trim().slice(0, 300); if (q.length < 3 || !AI.enabled()) return { answer: null };
   const res = await W.everything(t, q);
