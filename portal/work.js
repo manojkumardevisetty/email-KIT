@@ -288,7 +288,7 @@ export async function remove(t, id) {
   catch (e) {
     const tr = await trashOf(t);
     const now = await boxOf(t, id).catch((x) => (/-> 404$/.test(String(x?.message)) ? 'gone' : undefined));
-    if (!(now === 'gone' || now === null || (tr && now === tr && from !== tr))) throw e;
+    if (!(now === 'gone' || (tr && now === tr && from !== tr))) throw e;   // only 'not found' or 'now in Deleted' count as deleted
   }
   Promise.all([statsNow(t, from), trashOf(t).then((tr) => (tr && tr !== from ? statsNow(t, tr) : null))]).catch(() => {});   // recount in the background
   return { ok: true };
