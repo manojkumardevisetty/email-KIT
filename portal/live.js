@@ -70,12 +70,15 @@ async function check(email, W) {
       const sig = `${inbox.unread}|${latest.map((x) => `${x.id}${x.unread ? 'u' : ''}`).join(',')}|${b.boxes.map((x) => `${x.id}:${x.unread}`).join(',')}`;
       if (sig !== p.sig) {
         const msg = { t: 'mail', unread: inbox.unread, latest, boxes: b.boxes.map((x) => ({ id: x.id, unread: x.unread })) };
-        const before = new Set((p.lastIds || [])); p.lastIds = latest.map((x) => x.id);
-        const fresh = latest.filter((x) => x.unread && !before.has(x.id));
+        // new = a higher id than any seen before and received in the last hour (not "missing from the last check":
+        // an older email can drop out of the newest few and come back when another one is moved away)
+        const first = p.maxId == null, top = Math.max(0, ...latest.map((x) => x.id));
+        const fresh = first ? [] : latest.filter((x) => x.unread && x.id > p.maxId && Date.now() - x.date < 60 * 60_000);
+        p.maxId = Math.max(p.maxId || 0, top);
         p.sig = sig; p.last = JSON.stringify(msg); all(email, msg);
         // new mail lands in the Inbox first and the sorter may move it to a tab: ask it to sort now, and alert only once
         // we know where it stays (Primary: alert here; moved to a tab: that tab's own alert, if switched on)
-        if (before.size && fresh.length) {
+        if (fresh.length) {
           if (await W.sortOn(email).catch(() => false)) { p.pending = [...(p.pending || []), ...fresh.map((x) => ({ x, at: Date.now() }))].slice(-20); W.sortAsk(email).catch(() => {}); }
           else confirm(email, t, fresh);
         }
