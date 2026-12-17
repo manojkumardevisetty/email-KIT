@@ -30,6 +30,8 @@
         const r = await fetch('/api/w/meet/new', { method: 'POST', credentials: 'same-origin', headers: { 'x-gh': '1' } }); const j = await r.json().catch(() => ({}));
         if (!r.ok || !j.url) return reply(false);
         const u = new URL(j.url); if (own) u.searchParams.set('via', location.hostname);
+        // iPad / Mac app: the call runs in the app's own call screen (the embedded web view has no camera, microphone or call connection there)
+        if (inApp) { reply(true); try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'gh-meet', url: String(u), hostKey: j.hostKey || '' })); } catch { /* ignore */ } f.src = `${base}/`; return; }
         reply(true); f.src = `${u}#host=${encodeURIComponent(j.hostKey || '')}`; history.replaceState(null, '', `/meet${u.pathname}`);
       }
     } catch { reply(null); }
