@@ -514,3 +514,5 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .setlay .chip{height:32px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:0 13px;font:600 13px var(--body);cursor:pointer}
 .setlay .chip:hover{border-color:var(--dim)}
 .setlay .chip.on{background:var(--violet,#6d4cff);border-color:var(--violet,#6d4cff);color:#fff}
+/* buttons keep their own width inside settings cards (they were stretched to the full card) */
+.setlay .setc>.btn,.setlay .setc>a.btn,.setlay .setc .form>.btn{justify-self:start;width:auto}
