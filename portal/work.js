@@ -36,7 +36,7 @@ export async function boxes(t, { force = false } = {}) {
   // option for it, the ghmailsso app does it on this header)
   const url = `/apps/mail/api/mailboxes?accountId=${enc(id)}`;
   let d = null;
-  if (force) { try { d = await j(await nc(t, url, { headers: { 'X-GH-Folder-Sync': '1' }, timeout: 30000 })); } catch {} }
+  if (force) { try { d = await j(await nc(t, url, { headers: { 'X-GH-Folder-Sync': '1' }, timeout: 25000 })); } catch {} }
   if (!d) d = await j(await nc(t, url));
   const raw = d?.mailboxes || d || [];
   const delim = raw.find((b) => b.delimiter)?.delimiter || '/';
@@ -275,15 +275,22 @@ export async function unsnooze(t, id) {
 export async function move(t, id, dest) {
   if (!/^\d+$/.test(String(id)) || !/^\d+$/.test(String(dest))) throw bad('Bad folder');
   const from = await boxOf(t, id).catch(() => null);
-  await nc(t, `/apps/mail/api/messages/${id}/move`, json('POST', { destFolderId: Number(dest) }));
+  await nc(t, `/apps/mail/api/messages/${id}/move`, { ...json('POST', { destFolderId: Number(dest) }), timeout: 25000 });
   await Promise.all([statsNow(t, from), statsNow(t, dest)]);   // both folders' unread numbers right away
   return { ok: true };
 }
 export async function remove(t, id) {
   if (!/^\d+$/.test(String(id))) throw bad('Bad message');
   const from = await boxOf(t, id).catch(() => null);
-  await nc(t, `/apps/mail/api/messages/${id}`, { method: 'DELETE' });
-  await Promise.all([statsNow(t, from), trashOf(t).then((tr) => (tr && tr !== from ? statsNow(t, tr) : null))]);
+  // Moving to Deleted over IMAP can take longer than a normal request: wait up to 25 s, and if the answer still
+  // doesn't come, check: when the email is gone or already in Deleted, it worked (don't show "Could not delete").
+  try { await nc(t, `/apps/mail/api/messages/${id}`, { method: 'DELETE', timeout: 25000 }); }
+  catch (e) {
+    const tr = await trashOf(t);
+    const now = await boxOf(t, id).catch((x) => (/-> 404$/.test(String(x?.message)) ? 'gone' : undefined));
+    if (!(now === 'gone' || now === null || (tr && now === tr && from !== tr))) throw e;
+  }
+  Promise.all([statsNow(t, from), trashOf(t).then((tr) => (tr && tr !== from ? statsNow(t, tr) : null))]).catch(() => {});   // recount in the background
   return { ok: true };
 }
 /** Several emails at once: read, unread, star, unstar, delete, archive or move (dest = folder id). Folder counts recounted once. */
@@ -295,8 +302,8 @@ export async function bulk(t, body) {
   if (action === 'move' && !dest) throw bad('Pick a folder');
   const one = (id) => action === 'read' || action === 'unread' ? nc(t, `/apps/mail/api/messages/${id}/flags`, json('PUT', { flags: { seen: action === 'read' } }))
     : action === 'star' || action === 'unstar' ? nc(t, `/apps/mail/api/messages/${id}/flags`, json('PUT', { flags: { flagged: action === 'star' } }))
-    : action === 'delete' ? nc(t, `/apps/mail/api/messages/${id}`, { method: 'DELETE' })
-    : nc(t, `/apps/mail/api/messages/${id}/move`, json('POST', { destFolderId: dest }));
+    : action === 'delete' ? nc(t, `/apps/mail/api/messages/${id}`, { method: 'DELETE', timeout: 25000 })
+    : nc(t, `/apps/mail/api/messages/${id}/move`, { ...json('POST', { destFolderId: dest }), timeout: 25000 });
   let done = 0; const failed = [];
   for (let i = 0; i < ids.length; i += 6) await Promise.all(ids.slice(i, i + 6).map((id) => one(id).then(() => { done++; }, () => failed.push(id))));
   await Promise.all([statsNow(t, box || null), action === 'move' ? statsNow(t, dest) : null,
