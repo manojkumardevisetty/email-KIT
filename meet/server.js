@@ -134,6 +134,14 @@ const limited = (ip, max = 30) => {               // simple per-IP limit: max re
   w.push(now); hits.set(ip, w); return w.length > max;
 };
 
+// Phones' meeting countdown (portal only): how many people are in a call right now. Recorders and bots are not counted.
+app.get('/api/presence/:room', async (req, res) => {
+  if (!fromPortal(req)) return res.status(403).json({ error: 'forbidden' });
+  const room = String(req.params.room || '').toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(room)) return res.status(400).json({ error: 'bad room' });
+  const list = await roomSvc.listParticipants(room).catch(() => []);
+  res.set('Cache-Control', 'no-store').json({ n: list.filter((p) => !/^(EG_|egress|recorder|notes)/i.test(p.identity || '') && p.kind !== 2 && p.kind !== 4).length });
+});
 app.get('/api/config', async (req, res) => {
   const room = String(req.query.room || '').toLowerCase();
   const b = (ROOM.test(room) && rooms.get(room)?.brand) || await brandFor({ host: req.hostname });

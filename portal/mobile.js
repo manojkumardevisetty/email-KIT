@@ -114,7 +114,22 @@ export async function setPush(bearer, prefs) {
   const rec = await deviceOf(bearer); if (!rec) return false;
   const token = String(prefs.token || '');
   const push = token && /^(Expo|Exponent)PushToken\[[\w-]{10,80}\]$/.test(token)
-    ? { token, mail: prefs.mail !== false, chat: prefs.chat !== false, preview: prefs.preview !== false, brief: prefs.brief !== false, prep: prefs.prep !== false, tz: /^[A-Za-z_]+\/[A-Za-z_]+(\/[A-Za-z_]+)?$/.test(prefs.tz || '') ? prefs.tz : (rec.push?.tz || 'Asia/Dubai'), seen: rec.push?.seen || {} } : null;
+    ? { token, mail: prefs.mail !== false, chat: prefs.chat !== false, preview: prefs.preview !== false, brief: prefs.brief !== false, prep: prefs.prep !== false, tz: /^[A-Za-z_]+\/[A-Za-z_]+(\/[A-Za-z_]+)?$/.test(prefs.tz || '') ? prefs.tz : (rec.push?.tz || 'Asia/Dubai'), seen: rec.push?.seen || {},
+        // meeting countdown (app 1.2.7+): the server starts / updates / ends it; older apps keep doing it themselves
+        cd: prefs.cd === 1, plat: prefs.plat === 'ios' ? 'ios' : prefs.plat === 'android' ? 'android' : '', meet: prefs.meet !== false,
+        remind: Math.min(60, Math.max(1, Number(prefs.remind) || 10)), lat: hex(prefs.lat) || rec.push?.lat || '', act: rec.push?.act || null } : null;
+  const next = { ...rec, push };
+  await saveFile(fileOf(rec.id), JSON.stringify(next), { mode: 0o600 });
+  const c = cache.get(rec.id); if (c) c.rec = next;
+  return true;
+}
+const hex = (t) => (/^[0-9a-f]{32,400}$/i.test(String(t || '')) ? String(t) : '');
+/** Live Activity tokens from the iPhone: push-to-start (lat) and the running activity's own token (tok). */
+export async function setActivity(bearer, body) {
+  const rec = await deviceOf(bearer); if (!rec?.push) return false;
+  const push = { ...rec.push };
+  if (hex(body.lat)) push.lat = hex(body.lat);
+  if (hex(body.tok)) push.act = { tok: hex(body.tok), at: Date.now() };
   const next = { ...rec, push };
   await saveFile(fileOf(rec.id), JSON.stringify(next), { mode: 0o600 });
   const c = cache.get(rec.id); if (c) c.rec = next;

@@ -16,6 +16,7 @@ import * as W from './work.js';
 import * as OG from './og.js';
 import * as AI from './ai.js';
 import * as Link from './link.js';
+import * as Countdown from './countdown.js';
 import * as Mobile from './mobile.js';
 import * as Legal from './legal.js';
 import * as Push from './push.js';
@@ -638,7 +639,9 @@ async function me(req) {
 app.get('/api/me', async (req, res) => res.set('Cache-Control', 'no-store').json(await me(req)));
 // mobile: sign out, signed-in devices, account deletion request (App Store / Google Play requirement)
 app.use('/api/m', (req, res, next) => (req.method !== 'GET' && req.get('x-gh') !== '1') ? res.status(403).json({ error: 'Bad request' }) : next());
-app.post('/api/m/push', express.json({ limit: '4kb' }), async (req, res) => res.json({ ok: await Mobile.setPush(String(req.get('authorization') || '').replace(/^Bearer\s+/i, ''), req.body || {}) }));
+app.post('/api/m/push', express.json({ limit: '4kb' }), async (req, res) => res.json({ ok: await Mobile.setPush(String(req.get('authorization') || '').replace(/^Bearer\s+/i, ''), req.body || {}), countdown: req.body?.plat === 'ios' ? Countdown.apnsReady() : true }));
+// iPhone Live Activity tokens (meeting countdown): push-to-start, and the running activity's own token
+app.post('/api/m/activity', express.json({ limit: '2kb' }), async (req, res) => res.json({ ok: await Mobile.setActivity(String(req.get('authorization') || '').replace(/^Bearer\s+/i, ''), req.body || {}) }));
 app.post('/api/m/push/test', async (req, res) => {
   const rec = await Mobile.deviceOf(String(req.get('authorization') || '').replace(/^Bearer\s+/i, ''));
   if (!rec) return res.status(401).json({ error: 'Sign in again' });
