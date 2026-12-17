@@ -184,7 +184,14 @@ export async function book(slug, body, meetBase) {
   const a = 'abcdefghijkmnopqrstuvwxyz23456789', c = [...randomBytes(10)].map((x) => a[x % a.length]).join('');
   const meet = `${String(meetBase).replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}`;
   const t = await token(rec);
-  await W.createEvent(t, rec.user, { title: `${s.title} with ${name}`, start, end: start + len * 60e3, attendees: email, quiet: true, tz: s.tz, location: meet, alarm: 10,
+  const ev = await W.createEvent(t, rec.user, { title: `${s.title} with ${name}`, start, end: start + len * 60e3, attendees: email, quiet: true, tz: s.tz, location: meet, alarm: 10,
     description: [`Booked by ${name} <${email}> through your booking page.`, note ? `Note from ${name}:\n${note}` : '', `Join online: ${meet}`].filter(Boolean).join('\n\n') });
-  return { ok: true, meet, start, end: start + len * 60e3, minutes: len, tz: s.tz, owner: rec.user.name, ownerEmail: rec.email, title: s.title, slug: rec.slug, name, email, note };
+  return { ok: true, meet, start, end: start + len * 60e3, minutes: len, tz: s.tz, owner: rec.user.name, ownerEmail: rec.email, title: s.title, slug: rec.slug, name, email, note, href: ev?.href || '' };
+}
+// a reschedule moves the meeting: the old event is removed once the new one is booked
+export async function cancel(slug, href) { const rec = await publicRec(slug); return W.deleteEvent(await token(rec), rec.user, href); }
+// the guest's Accept / Decline from the confirmation email
+export async function respond(slug, href, email, status) {
+  const rec = await publicRec(slug); const r = await W.setAttendee(await token(rec), href, email, status);
+  return { ...r, owner: rec.user.name, ownerEmail: rec.email };
 }
