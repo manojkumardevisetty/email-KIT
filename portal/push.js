@@ -179,3 +179,18 @@ export function start(oidc) {
   if (process.env.MOBILE_PUSH === '0') return;
   setInterval(() => tick(oidc).catch(() => {}), Number(process.env.MOBILE_PUSH_EVERY || 60) * 1000).unref();
 }
+
+/** WhatsApp: a client message pushes to the phones of the company (only the assigned person's, once assigned). */
+export async function whatsapp(domains, items) {
+  if (!items.length) return;
+  const ds = domains.map((d) => `@${String(d).toLowerCase()}`);
+  const devs = (await Mobile.pushDevices()).filter((d) => d.push?.chat !== false && ds.some((x) => String(d.user?.email || '').toLowerCase().endsWith(x)));
+  const msgs = [];
+  for (const it of items) for (const d of devs) {
+    const me = String(d.user.email).toLowerCase(); if (it.assigned && it.assigned !== me) continue;
+    msgs.push({ to: d.push.token, title: d.push.preview ? `WhatsApp · ${it.name || '+' + it.wa}` : 'New WhatsApp message', body: d.push.preview ? clip(it.text || 'New message', 140) : 'Open Workspace to read it.',
+      sound: 'default', priority: 'high', channelId: 'chat', subtitle: d.user.email, data: { account: d.user.email, url: `/whatsapp/${it.wa}` } });
+  }
+  if (msgs.length) await send(msgs.slice(0, 200)).catch(() => {});
+}
+

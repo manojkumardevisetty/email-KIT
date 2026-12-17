@@ -138,4 +138,9 @@ export function changed(email, what = 'mail', W) {
   all(email, { t: 'changed', what }); if (what === 'mail') p.ownMoveAt = Date.now();
   if (W) { p.sig = ''; p.chatAt = 0; loop(email, W, 600); }
 }
+/** Tell everyone of a company who has Workspace open (their address is on one of its domains). */
+export function company(domains, msg) {
+  const ds = (domains || []).map((d) => `@${String(d).toLowerCase()}`);
+  for (const [email] of people) if (ds.some((d) => email.endsWith(d))) all(email, msg);
+}
 export const stats = () => ({ people: people.size, conns: [...people.values()].reduce((n, p) => n + p.conns.size, 0) });

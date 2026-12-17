@@ -560,3 +560,18 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .seldrop{left:0;right:auto;top:34px;width:180px;z-index:30}
 .seldrop__i{display:flex;align-items:center;width:100%;height:34px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:500 13.5px var(--body);text-align:left;cursor:pointer}
 .seldrop__i:hover{background:var(--soft)}
+/* WhatsApp inbox */
+.wa__filters{padding:0 12px 8px}
+.wa .toolbar .grow{min-width:0}.wa .toolbar .grow b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wa__assign{height:34px;max-width:170px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:0 8px;font:500 13px var(--body)}
+.wa .brow{display:flex;margin:3px 0}.wa .brow.me{justify-content:flex-end}
+.wa .bub{max-width:min(560px,80%);display:flex;flex-direction:column;gap:4px}
+.wa .bub time{font-size:11px;opacity:.7;align-self:flex-end}
+.wa__img{max-width:260px;max-height:320px;border-radius:10px;object-fit:cover}
+.wa__file{display:inline-flex;align-items:center;gap:6px;color:inherit;font-weight:600}
+.wa__file svg{width:16px;height:16px}
+.wa__note{align-self:center;display:flex;align-items:center;gap:8px;max-width:80%;margin:8px auto;padding:6px 12px;border-radius:10px;background:#fff7d6;color:#5b4a00;font-size:12.5px}
+[data-theme=dark] .wa__note{background:#2a2410;color:#f3e3a1}
+.wa__note svg{width:14px;height:14px;flex:none}.wa__note time{opacity:.7;font-size:11px}
+.wa__bar{display:flex;align-items:center;gap:8px;padding:8px 12px 0;flex-wrap:wrap}.wa__win{flex:1;min-width:160px}
+@media (max-width:900px){.wa__assign{max-width:120px}}

@@ -88,6 +88,9 @@
         if (document.hidden || !location.pathname.startsWith('/mail')) GHNotify(m.from || 'New email', `${m.subject}${more}`, '/mail', 'gh-mail');
         dispatchEvent(new CustomEvent('gh:newmail', { detail: d.items })); }
       else if (d.t === 'chat') dispatchEvent(new CustomEvent('gh:chat', { detail: d }));
+      else if (d.t === 'wa') {   // WhatsApp: a client message (sound + notification), or a colleague changed a conversation
+        dispatchEvent(new CustomEvent('gh:wa', { detail: d }));
+        const m = (d.items || [])[0]; if (m) { GHSound('chat'); if (document.hidden || !location.pathname.startsWith('/whatsapp')) GHNotify(`WhatsApp · ${m.name || '+' + m.wa}`, m.text || 'New message', `/whatsapp?c=${m.wa}`, 'gh-wa'); } }
       else if (d.t === 'tabmail' && d.items?.length) {   // new mail in a tab this person chose to be alerted for
         GHSound('mail'); const m = d.items[0], more = d.items.length > 1 ? ` (+${d.items.length - 1} more)` : '';
         GHNotify(m.from || 'New email', `${m.subject}${more}`, '/mail', 'gh-mail'); dispatchEvent(new CustomEvent('gh:newmail', { detail: d.items })); }
