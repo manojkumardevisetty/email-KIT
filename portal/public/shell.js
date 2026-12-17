@@ -167,9 +167,9 @@
     const mi = (icon, label, href) => { const a = el('a', null, ico(icon), label); a.href = href; a.setAttribute('role', 'menuitem'); return a; };
     menu.append(el('div', 'menu__h', el('b', null, me.user.name), el('span', null, me.user.email)), mi('user', 'Password and security', me.links.settings), mi('gear', 'Settings', me.links.settings));
     // inside the iPad/Mac app: the app's other signed-in accounts, and Add another account (handled by the app)
-    const app = window.GH_APP, post = (m) => { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch { /* not in the app */ } };
-    if (app && window.ReactNativeWebView) {
-      const others = (app.accounts || []).filter((x) => x.email !== me.user.email);
+    const ghApp = window.GH_APP, post = (m) => { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch { /* not in the app */ } };
+    if (ghApp && window.ReactNativeWebView) {
+      const others = (ghApp.accounts || []).filter((x) => x.email !== me.user.email);
       if (others.length) menu.append(el('div', 'menu__sec', 'Switch account'));
       for (const x of others) {
         const b = el('button', 'menu__acct', el('span', 'menu__av', initials(x.name || x.email)), el('span', 'menu__who', el('b', null, x.name || x.email), el('span', null, x.email)));
