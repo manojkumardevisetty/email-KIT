@@ -96,11 +96,13 @@
   // meetings are for GlobalHostia Workspace subscribers: "New meeting" signs in on the Home app, which creates it
   $('new').onclick = async () => {
     $('new').disabled = true;
+    // inside the workspace (web or the iPad/Mac app) the page makes the meeting: the app opens its own call screen,
+    // a browser opens it in this frame. Never make it here first, or the app would get a lobby without camera or mic.
+    if (FRAMED) { const ok = await askParent('new'); if (ok) { $('new').disabled = false; return; } }
     const tk = await ticketFor('*');
     const r = tk ? await post('/api/room', { ticket: tk }) : { error: '' };
     $('new').disabled = false;
     if (r.room) { store.set(`gh-host-${r.room}`, r.hostKey); return openLobby(r.room); }
-    if (FRAMED && await askParent('new')) return;   // the workspace page makes the meeting and opens it in this frame
     if (VIA) { if (await askParent('new')) return; toast('Could not start a meeting. Check you are signed in to the workspace, then try again.'); return; }
     if (S.home) { const u = `${S.home.replace(/\/$/, '')}/meet/new`; try { if (window.top !== window) { window.top.location.href = u; return; } } catch { /* fall through */ } location.href = u; return; }
     toast(r.error || 'Sign in to your GlobalHostia Workspace to start a meeting.');
@@ -124,7 +126,9 @@
   };
 
   // ---------- pre-join ----------
-  async function openLobby(code) {
+  async function openLobby(code, here = false) {
+    // inside the iPad/Mac app a meeting runs in the app's call screen: the page hands it over (true) or says go on (false)
+    if (FRAMED && !here && await askParent('open', { room: code }) === true) return;
     try { const last = JSON.parse(sessionStorage.getItem(`gh-meet-last-${String(code || '').toLowerCase()}`) || 'null'); if (last) { S.micOn = !!last.mic; S.camOn = !!last.cam; sessionStorage.removeItem(`gh-meet-last-${String(code || '').toLowerCase()}`); } } catch { /* nothing saved */ }
     S.code = code; S.hostKey = store.get(`gh-host-${code}`); S.isHost = !!S.hostKey;
     // recording is off unless the host turns it on; a scheduled meeting link with ?rec=1 starts with it on
