@@ -328,8 +328,22 @@
     cb.onchange = async () => { try { st = await api('/api/w/mail/sort', { method: 'POST', body: { on: cb.checked } }); toast(st.on ? 'Inbox tabs are on' : 'Inbox tabs are off: new mail stays in the Inbox'); } catch (e) { cb.checked = !cb.checked; toast(e.message); } };
     box.firstChild.append(card('inbox', 'Inbox tabs',
       el('label', 'sharerow', el('div', null, el('b', null, 'Sort new mail into tabs'), el('div', 'small dim', 'Primary, Promotions, Social and Updates')), cb),
-      el('div', 'small dim', `Works in every mail app, phone included. Move an email to another tab and future emails from that sender follow.${st.rules ? ` You have taught it ${st.rules} sender${st.rules === 1 ? '' : 's'}.` : ''}`)));
+      el('div', 'small dim', `Works in every mail app, phone included. Move an email to another tab and future emails from that sender follow.${st.rules ? ` You have taught it ${st.rules} sender${st.rules === 1 ? '' : 's'}.` : ''}`),
+      await tabPrefsBox()));
   })();
+  // per tab: does new mail there also ring / notify, and get an AI summary written ahead? Primary always does both.
+  async function tabPrefsBox() {
+    let tp; try { tp = await api('/api/w/mail/tabprefs'); } catch { return el('span'); }
+    const TABN = [['transactions', 'Transactions'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social']];
+    const save = async (kind, k, on) => { const cur = new Set(tp[kind]); if (on) cur.add(k); else cur.delete(k);
+      try { tp = await api('/api/w/mail/tabprefs', { method: 'POST', body: { [kind]: [...cur] } }); toast('Saved'); } catch (e) { toast(e.message); } };
+    const sw = (kind, k) => { const c = el('input'); c.type = 'checkbox'; c.className = 'switch'; c.checked = tp[kind].includes(k); c.setAttribute('aria-label', `${kind === 'alert' ? 'Alerts' : 'Summaries'} for ${k}`); c.onchange = () => save(kind, k, c.checked); return c; };
+    const head = el('div', 'tabpref tabpref--h', el('span', null, 'Tab'), el('span', null, 'New-mail alert'), el('span', null, 'AI summary ahead'));
+    const prim = el('div', 'tabpref', el('b', null, 'Primary'), el('span', 'small dim', 'Always'), el('span', 'small dim', 'Always'));
+    return el('div', 'tabprefs', el('div', 'small', el('b', null, 'Alerts and summaries by tab')), head, prim,
+      ...TABN.map(([k, l]) => el('div', 'tabpref', el('b', null, l), sw('alert', k), sw('summary', k))),
+      el('div', 'small dim', 'Alerts: a sound and notification on web, Mac, iPad and your phone. Summaries are written when the email arrives (uses AI on plans with the assistant).'));
+  }
   if (me.user.role !== 'user') { const a = el('a', 'btn btn--pri', ico('people'), 'Open company admin'); a.href = '/admin';
     box.firstChild.append(card('people', 'Company', el('div', 'small dim', 'Add people and mailboxes, shared addresses, logo, DNS and your own web address.'), a)); }
 })();
