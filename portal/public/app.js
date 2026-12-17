@@ -218,7 +218,7 @@
     $('briefMark').classList.add('busy');
     let text = 'I could not answer that right now. Try again in a moment.';
     try {
-      const r = await fetch('/api/w/briefing/ask', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, tz, history: B.thread }) });
+      const r = await fetch('/api/w/briefing/ask', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'x-gh': '1' }, body: JSON.stringify({ q, tz, history: B.thread }) });
       const j = await r.json(); text = j.answer || j.error || text;
     } catch { /* keep the fallback */ }
     $('briefMark').classList.remove('busy');

@@ -267,3 +267,13 @@ li.skel{list-style:none;margin:0}
 @keyframes baidot{0%,100%{opacity:.25}50%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.bai__mark.busy,.bai__dots i{animation:none}}
 .brief{display:flex;flex-direction:column}
+
+/* account menu inside the iPad/Mac app: switch accounts, add another */
+.menu .menu__sec{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);padding:10px 12px 4px}
+.menu .menu__acct{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--ink);padding:8px 12px;border-radius:10px;cursor:pointer;text-align:left;font:inherit}
+.menu .menu__acct:hover{background:var(--soft)}
+.menu .menu__av{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--soft);color:var(--ink);background-size:cover;background-position:center}
+.menu .menu__who{display:flex;flex-direction:column;min-width:0;flex:1}.menu .menu__who b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.menu .menu__who span{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu .menu__n{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--violet,#6d4cff);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+.menu .menu__add{color:var(--violet,#6d4cff);font-weight:600}.menu .menu__add svg{width:18px;height:18px}
+.menu .menu__av{position:relative;overflow:hidden}.menu .menu__av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.menu .menu__add svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
