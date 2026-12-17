@@ -51,7 +51,7 @@
   }
 
   // the company's look, plan apps and first name from the last visit: shown at once, so nothing flashes and changes
-  const KEY = { '/mail': 'mail', '/chat': 'chat', meet: 'meet', '/calendar': 'cal', '/files': 'files', '/recordings': 'rec', '/people': 'people' };
+  const KEY = { '/mail': 'mail', '/chat': 'chat', meet: 'meet', '/meet': 'meet', '/meet/new': 'meet', '/calendar': 'cal', '/files': 'files', '/recordings': 'rec', '/people': 'people' };
   const keyOf = (a) => KEY[a.getAttribute('href')] || (a.dataset.link === 'meet' ? 'meet' : a.dataset.link === 'files' ? 'files' : a.dataset.link === 'mail' ? 'mail' : a.dataset.link === 'calendar' ? 'cal' : null);
   const showApps = (apps) => document.querySelectorAll('.rail a, .hello a').forEach((a) => { const k = keyOf(a);
     if (k) a.hidden = apps ? !!(apps.length && !apps.includes(k)) : ['chat', 'meet', 'files', 'rec'].includes(k); });
