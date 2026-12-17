@@ -247,8 +247,9 @@ export async function security({ b }) {
   const failed = ev.filter((e) => ids.has(e.userId) || b.domains.some((d) => String(e.details?.username || '').toLowerCase().endsWith('@' + d)))
     .slice(0, 50).map((e) => ({ email: ids.get(e.userId) || e.details?.username, ip: e.ipAddress, time: e.time, error: e.error }));
   // successful sign-ins (90 days kept by Keycloak), with the country of each address, and what looks unusual
+  // the web app's own server-side sign-ins (from the internal network) are not people signing in: left out
   const ok = (await kc(`/events?type=LOGIN&max=1000`).catch(() => [])).filter((e) => ids.has(e.userId))
-    .map((e) => ({ email: ids.get(e.userId), ip: e.ipAddress, country: countryOf(e.ipAddress), time: e.time, app: e.clientId || '' }));
+    .map((e) => ({ email: ids.get(e.userId), ip: e.ipAddress, country: countryOf(e.ipAddress), time: e.time, app: e.clientId || '' })).filter((x) => x.country.code !== '--');
   const byCountry = Object.entries(ok.reduce((a, x) => ((a[x.country.code] = a[x.country.code] || { ...x.country, n: 0, people: new Set() }), a[x.country.code].n++, a[x.country.code].people.add(x.email), a), {}))
     .map(([, v]) => ({ code: v.code, name: v.name, n: v.n, people: v.people.size })).sort((x, y) => y.n - x.n);
   return { require2fa: !!m.security?.require2fa, people: rows.sort((x, y) => x.email.localeCompare(y.email)), failed: failed.map((f) => ({ ...f, country: countryOf(f.ip) })),

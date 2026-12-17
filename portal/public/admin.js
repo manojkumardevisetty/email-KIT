@@ -712,5 +712,7 @@
     }
     const start = location.hash.slice(1);
     go(V[start] ? start : (me.company ? 'overview' : 'companies'));
+    // typing or following #section while already on /admin switches to it (replaceState in go() fires no hashchange)
+    addEventListener('hashchange', () => { const k = location.hash.slice(1).split('?')[0]; if (V[k] && k !== view) go(k); });
   })();
 })();
