@@ -619,7 +619,15 @@ export async function addHost(ctx, hostIn) {
   const cname = await resolveCname(host).catch(() => []);
   const ours = await resolve4(APP_HOST).catch(() => []), theirs = await resolve4(host).catch(() => []);
   const ok = cname.some((c) => c.toLowerCase().replace(/\.$/, '') === APP_HOST) || (theirs.length && theirs.every((ip) => ours.includes(ip)));
-  if (!ok) return { ok: false, host, want: `${host}  CNAME  ${APP_HOST}`, note: 'Add this record at your domain provider, wait a few minutes, then press Check again.' };
+  if (!ok) {
+    const sub = host.split('.')[0], got = cname[0]?.replace(/\.$/, '');
+    const cf = theirs.some((ip) => /^(104\.(1[6-9]|2\d|3[01])|172\.(6[4-9]|7[01])|188\.114|162\.15[89])\./.test(ip));
+    const note = got ? `${host} points to ${got}. Edit that record so its target is ${APP_HOST}.`
+      : cf ? `${host} is behind Cloudflare's orange cloud. Edit the record and switch Proxy status to "DNS only" (grey cloud).`
+      : theirs.length ? `${host} points to another server (${theirs.join(', ')}). Replace that record with the CNAME below.`
+      : `We can't see the record yet. Check the Name is "${sub}" and the Target is "${APP_HOST}", then try again in a few minutes.`;
+    return { ok: false, host, want: `${host}  CNAME  ${APP_HOST}`, record: { type: 'CNAME', name: sub, full: host, target: APP_HOST }, note };
+  }
   ctx.b.hosts = [...new Set([...(ctx.b.hosts || []), host])]; await Brands.save(ctx.b);
   // the server picks this up, gets the certificate and adds the site (scripts/company-hosts.sh, every minute)
   await mkdir('/data/hosts', { recursive: true }); await writeFile(`/data/hosts/${host}`, ctx.b.slug);

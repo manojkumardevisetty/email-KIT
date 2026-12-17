@@ -453,19 +453,34 @@
   };
 
   V.web = async () => {
-    const hosts = me.company.hosts || [];
-    const inp = h('input', { placeholder: `workspace.${me.company.domains[0] || 'yourcompany.com'}` });
+    const hosts = me.company.hosts || [], domain = me.company.domains[0] || 'yourcompany.com', target = `app.${location.hostname.split('.').slice(-2).join('.')}`;
+    const inp = h('input', { value: `workspace.${domain}`, 'aria-label': 'Your web address', autocomplete: 'off', spellcheck: 'false' });
     const out = h('div');
+    const copyBtn = (val) => h('button', { class: 'btn', type: 'button', style: { padding: '4px 10px', fontSize: '13px' }, onclick: async (e) => { try { await navigator.clipboard.writeText(val()); e.target.textContent = 'Copied'; setTimeout(() => (e.target.textContent = 'Copy'), 1500); } catch { toast(val()); } } }, 'Copy');
+    const name = h('code'), full = h('div', { class: 'dim small' }), zone = h('b');
+    const sub = () => { const v = inp.value.trim().toLowerCase(); return v.endsWith('.' + domain) ? v.slice(0, -domain.length - 1) : v.split('.')[0] || 'workspace'; };
+    const paint = () => { name.textContent = sub(); full.textContent = `(the full address: ${inp.value.trim().toLowerCase() || `workspace.${domain}`})`; zone.textContent = domain; };
+    inp.oninput = paint;
+    const row = (k, v, c, extra) => h('tr', null, h('th', { style: { textAlign: 'left', padding: '10px 12px', width: '140px', fontWeight: 600 } }, k), h('td', { style: { padding: '10px 12px' } }, v, extra || null), h('td', { style: { padding: '10px 12px', width: '70px' } }, c || null));
+    const table = h('table', { class: 'dns-table', style: { width: '100%', borderCollapse: 'collapse' } }, h('tbody', null,
+      row('Type', h('code', null, 'CNAME'), copyBtn(() => 'CNAME')),
+      row('Name', name, copyBtn(sub), full),
+      row('Target', h('code', null, target), copyBtn(() => target), h('div', { class: 'dim small' }, 'Some providers call it "Points to", "Value" or "Content"')),
+      row('Proxy / CDN', h('span', null, 'Off ("DNS only", grey cloud in Cloudflare)')),
+      row('TTL', h('span', null, 'Auto, or 1 hour'))));
     const check = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(check, async () => {
       const r = await api('/hosts', { method: 'POST', body: { host: inp.value } });
       if (r.ok) { me.company.hosts = [...new Set([...(me.company.hosts || []), r.host])]; toast(r.note); render(); }
-      else out.replaceChildren(h('div', { class: 'panel', style: { padding: '12px 14px' } }, h('p', { style: { marginTop: 0 } }, r.note), h('div', { class: 'code' }, r.want)));
-    }) }, 'Check and add');
+      else out.replaceChildren(h('div', { class: 'panel', style: { padding: '12px 14px', borderColor: 'var(--danger, #c0362c)' } }, h('b', null, 'Not connected yet'), h('p', { style: { margin: '6px 0 0' } }, r.note)));
+    }) }, 'Check and connect');
+    paint();
     return [h('div', { class: 'head' }, h('h1', null, 'Your web address')),
       h('p', { class: 'dim', style: { margin: 0 } }, 'Let your team open the workspace at your own address, with your logo.'),
       h('article', { class: 'panel', style: { padding: '14px' } }, h('div', { class: 'form' },
-        h('div', { class: 'field' }, h('span', null, '1. At your domain provider, add this record'), h('div', { class: 'code' }, `${inp.placeholder}  CNAME  app.${location.hostname.split('.').slice(-2).join('.')}`)),
-        h('label', { class: 'field' }, h('span', null, '2. Type the address and press Check'), h('div', { style: { display: 'flex', gap: '8px' } }, inp, check)), out)),
+        h('label', { class: 'field' }, h('span', null, '1. The address you want'), inp),
+        h('div', { class: 'field' }, h('span', null, ['2. Add this record in the DNS settings of ', zone, ' (where your domain is managed, e.g. Cloudflare, GoDaddy, Namecheap)']), table,
+          h('div', { class: 'dim small', style: { lineHeight: 1.5 } }, h('b', null, 'Common mistakes: '), 'swapping Name and Target; typing the full address in Name when your provider adds the domain itself; leaving Cloudflare\u2019s orange cloud on; adding it in the wrong domain.')),
+        h('div', { class: 'field' }, h('span', null, '3. Wait 2–5 minutes, then connect'), h('div', null, check)), out)),
       h('article', { class: 'panel' }, h('div', { class: 'ph' }, h('h2', null, 'Addresses in use')),
         hosts.length ? hosts.map((x) => h('div', { class: 'frow' }, h('a', { href: `https://${x}`, target: '_blank', rel: 'noopener', class: 'grow' }, x), h('span', { class: 'pill pill--ok' }, 'Active'),
           h('button', { class: 'btn btn--danger', type: 'button', onclick: async () => { try { await api(`/hosts/${encodeURIComponent(x)}`, { method: 'DELETE' }); me.company.hosts = hosts.filter((y) => y !== x); render(); } catch (e) { toast(e.message); } } }, 'Remove')))
