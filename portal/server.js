@@ -1307,6 +1307,13 @@ setInterval(async () => {
   await writeFile(stamp, day).catch(() => {});
   Admin.junkDigest(APP_URL).catch((e) => console.warn('junk digest', e?.message || e));
 }, 10 * 60_000).unref();
+// last resort: anything a route did not catch gets a clear answer (never a stack trace) and is logged
+app.use((err, req, res, _next) => {
+  console.error('[server-error]', req.method, req.path, err?.stack || err);
+  if (res.headersSent) return;
+  const status = err?.status || err?.statusCode || 500, msg = status === 413 ? 'That is too large to upload.' : status < 500 && err?.expose ? err.message : 'Something went wrong on our side. Try again in a moment.';
+  if (req.path.startsWith('/api/')) res.status(status).json({ error: msg }); else res.status(status).type('text').send(msg);
+});
 const server = app.listen(Number(env.PORT || 3000), () => { console.log(`Workspace home on ${APP_URL}`); Billing.startLoop(); });
 // live updates over one WebSocket per page/app: the web uses its session cookie (same site only), the phone its device token
 // one AI request per email: opening an email while its background summary is still being written waits for that one
@@ -1337,6 +1344,7 @@ Live.start({ server, W, newMail: warmSummary, prefs: (email) => Prefs.get(email)
 server.requestTimeout = 300_000; server.headersTimeout = 65_000; server.keepAliveTimeout = 61_000;   // slow uploads still fit; idle sockets close after the proxy's
 // a stray failed promise is logged, never takes everyone's session down
 process.on('unhandledRejection', (e) => console.error('[unhandled]', e?.stack || e));
+process.on('uncaughtException', (e) => console.error('[uncaught]', e?.stack || e));
 // deploys: finish requests in flight (up to 10 s), then exit
 const stop = () => { console.log('Shutting down'); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 10_000).unref(); };
 process.once('SIGTERM', stop); process.once('SIGINT', stop);

@@ -308,3 +308,7 @@ li.skel{list-style:none;margin:0}
 [dir=rtl] .ico-back,[dir=rtl] .back-m svg,[dir=rtl] .next svg,[dir=rtl] [data-flip]{transform:scaleX(-1)}
 [dir=rtl] .composer{right:auto;left:18px}
 [dir=rtl] .mrow,[dir=rtl] .tabpref,[dir=rtl] .bitem{text-align:right}
+/* connection bar and pictures that could not be loaded */
+.netbar{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:200;max-width:calc(100vw - 32px);padding:8px 16px;border-radius:999px;background:#27272a;color:#fff;font:600 13px var(--body);box-shadow:0 8px 24px rgba(0,0,0,.25);text-align:center}
+.netbar.ok{background:#16a34a}
+img.imgfail{object-fit:none;background:var(--field);min-width:48px;min-height:48px}
