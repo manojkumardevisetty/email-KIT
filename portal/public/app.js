@@ -276,7 +276,7 @@
   setInterval(() => { if (!document.hidden) load(); }, 120000);
   // new mail, or mail read/moved in another tab: refresh Home soon (at most every 8 s)
   let lastLoad = 0, soon = 0; const again = () => { clearTimeout(soon); soon = setTimeout(() => { lastLoad = Date.now(); load(); }, Math.max(300, 8000 - (Date.now() - lastLoad))); };
-  addEventListener('gh:newmail', again); addEventListener('gh:mailchanged', again);
+  addEventListener('gh:newmail', again); addEventListener('gh:mailchanged', again); addEventListener('gh:mailstate', again); addEventListener('gh:chat', again);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 })();
 // 2.0 top bar: today's date beside the title, and the clock

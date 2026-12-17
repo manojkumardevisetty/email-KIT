@@ -533,8 +533,10 @@
       if (changed) renderList(); if (side) renderSide();
     } catch {}
   }
-  addEventListener('gh:newmail', sync); addEventListener('gh:mailchanged', sync);
-  setInterval(() => { if (!document.hidden) sync(); }, 15000);
+  addEventListener('gh:newmail', sync); addEventListener('gh:mailchanged', sync); addEventListener('gh:mailstate', sync);
+  // pushed live by the server; the timed check is only a safety net (every 15 s without the live connection, 2 min with it)
+  let lastSync = Date.now(); const syncT = sync; sync = async () => { lastSync = Date.now(); return syncT(); };
+  setInterval(() => { if (!document.hidden && (!window.GHLive?.() || Date.now() - lastSync > 120000)) sync(); }, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
   // ---------- start (after everything above is defined) ----------
   await (async () => {

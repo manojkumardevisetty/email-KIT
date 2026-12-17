@@ -28,6 +28,7 @@ import * as MeetLink from './meetlink.js';
 import * as Importer from './importer.js';
 import * as Booking from './booking.js';
 import { sendMail } from './mailops.js';
+import * as Live from './live.js';
 import * as Attendance from './attendance.js';
 import { createReadStream, statSync, readFileSync } from 'node:fs';
 import { readFile, writeFile, rename } from 'node:fs/promises';
@@ -606,6 +607,9 @@ app.use(async (req, res, next) => {
   req.s = s; next();
 });
 app.get('/healthz', (_req, res) => res.send('ok'));
+// speed: log any request slower than 1.5 s (path without ids or queries) so the slow ones are easy to find in the log
+app.use((req, res, next) => { const t0 = Date.now(); res.on('finish', () => { const ms = Date.now() - t0;
+  if (ms > 1500 && req.path.startsWith('/api/')) console.warn('[slow]', req.method, req.path.replace(/\/\d+(?=\/|$)/g, '/:id').replace(/\/[a-z0-9]{8,}(?=\/|$)/gi, '/:x'), `${ms}ms`, res.statusCode); }); next(); });
 
 const settle = async (p) => { try { return await p; } catch (e) { console.warn(e.message); return null; } };
 app.get('/api/home', async (req, res) => {
@@ -775,6 +779,11 @@ app.get('/api/w/mail/boxes', W_((t) => W.boxes(t)));
 const pulseCache = new Map();
 // any change to mail (read, unread, move, delete, send) makes the next check fresh instead of waiting out the cache
 app.use('/api/w/mail', (req, _res, next) => { if (req.method !== 'GET' && req.s?.user?.email) pulseCache.delete(req.s.user.email); next(); });
+// a change by any device: every other open page and app of this person refreshes now (after the server has it)
+app.use(['/api/w/mail', '/api/w/chat'], (req, res, next) => {
+  if (req.method !== 'GET' && req.s?.user?.email) res.on('finish', () => { if (res.statusCode < 400) Live.changed(req.s.user.email, req.baseUrl.includes('chat') ? 'chat' : 'mail', W); });
+  next();
+});
 app.get('/api/w/mail/pulse', W_(async (t, r) => {
   const k = r.s.user.email, c = pulseCache.get(k); if (c && Date.now() - c.at < 8e3) return c.v;
   const b = await W.boxes(t); const inbox = b.connected && b.boxes.find((x) => x.role === 'inbox');
@@ -1256,6 +1265,17 @@ setInterval(async () => {
   Admin.junkDigest(APP_URL).catch((e) => console.warn('junk digest', e?.message || e));
 }, 10 * 60_000).unref();
 const server = app.listen(Number(env.PORT || 3000), () => { console.log(`Workspace home on ${APP_URL}`); Billing.startLoop(); });
+// live updates over one WebSocket per page/app: the web uses its session cookie (same site only), the phone its device token
+Live.start({ server, W, auth: async (req) => {
+  const bearer = String(req.headers.authorization || new URL(req.url, 'http://x').searchParams.get('access') || '').replace(/^Bearer\s+/i, '');
+  if (bearer.startsWith('ghm_')) {
+    const s = await Mobile.session(bearer, oidc).catch(() => null); if (!s) return null;
+    return { email: s.user.email, tok: async () => (await Mobile.session(bearer, oidc).catch(() => null))?.tokens.access_token || null };
+  }
+  const o = req.headers.origin; if (o && new URL(o).host !== req.headers.host) return null;   // a cookie only counts from this site's own pages
+  const s = await session(req); if (!s) return null;
+  return { email: s.user.email, tok: async () => (await session(req))?.tokens.access_token || null };
+} });
 server.requestTimeout = 300_000; server.headersTimeout = 65_000; server.keepAliveTimeout = 61_000;   // slow uploads still fit; idle sockets close after the proxy's
 // a stray failed promise is logged, never takes everyone's session down
 process.on('unhandledRejection', (e) => console.error('[unhandled]', e?.stack || e));
