@@ -12,6 +12,8 @@
   window.GHMeetShare = shareUrl;
   // shown inside the workspace page: ask that page (it holds the person's own sign-in on that address) instead of a sign-in of our own
   const FRAMED = window.parent !== window && !window.ReactNativeWebView;
+  // inside the workspace: follow its light/dark setting (sent on load in ?theme= and on every change)
+  if (FRAMED) addEventListener('message', (e) => { if (e.source === window.parent && (e.data?.ghTheme === 'dark' || e.data?.ghTheme === 'light')) document.documentElement.dataset.theme = e.data.ghTheme; });
   const askParent = (ask, data = {}) => new Promise((done) => {
     if (!FRAMED) return done(null);
     const id = Math.random().toString(36).slice(2);
