@@ -5,7 +5,7 @@ import * as AssistCache from './assistcache.js';
 import { sendPage, staticOptions } from './assetver.js';
 import express from 'express';
 import { Issuer, generators } from 'openid-client';
-import { createHmac, randomBytes, timingSafeEqual, createHash, createCipheriv, createDecipheriv } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual, createHash, createCipheriv, createDecipheriv, randomUUID } from 'node:crypto';
 import * as NC from './nextcloud.js';
 import * as Brands from './brands.js';
 import * as Admin from './admin.js';
@@ -435,8 +435,26 @@ app.post('/api/book/:slug', express.json({ limit: '8kb' }), bookLimit(20), async
     const r = await Booking.book(req.params.slug, req.body || {}, LINKS.meet);
     const when = (tz) => new Date(r.start).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: tz, timeZoneName: 'short' });
     const guestTz = /^[A-Za-z_]+\/[A-Za-z_+\-/0-9]+$/.test(req.body?.tz || '') ? req.body.tz : r.tz;
-    sendMail(r.email, `Confirmed: ${r.title} with ${r.owner}`, `Hi ${r.name},\n\nYour meeting with ${r.owner} is booked for ${when(guestTz)}.\n\nJoin online: ${r.meet}\n\nA calendar invitation is on its way.\n\nGlobalHostia Workspace`).catch((e) => console.warn('booking mail', e.message));
-    sendMail(r.ownerEmail, `New booking: ${r.name} — ${when(r.tz)}`, `${r.name} <${r.email}> booked "${r.title}" for ${when(r.tz)}.${r.note ? `\n\nNote: ${r.note}` : ''}\n\nJoin online: ${r.meet}\n\nIt is in your calendar.`).catch((e) => console.warn('booking mail', e.message));
+    // the guest's one email: the host company's name and logo, the join link and a calendar file (the calendar server's own invite is off)
+    const b = await Brands.byEmail(r.ownerEmail).catch(() => null);
+    const company = b?.name || '', logo = b && (await Brands.logoFile(b).catch(() => null)) ? `${APP_URL}/brand/${b.slug}/logo` : '';
+    const color = /^#[0-9a-f]{6}$/i.test(b?.color || '') ? b.color : '#111111';
+    const esc = (x) => String(x || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const invite = W.ics({ uid: `${randomUUID()}@globalhostia`, title: `${r.title} with ${r.owner}`, start: r.start, end: r.end, location: r.meet,
+      description: `Join online: ${r.meet}`, organizer: { name: r.owner, email: r.ownerEmail }, attendees: [r.email], method: 'REQUEST', tz: guestTz, alarmMin: 10 });
+    const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:520px;margin:0 auto;color:#111">
+      <div style="display:flex;align-items:center;gap:10px;padding:18px 0">${logo ? `<img src="${esc(logo)}" alt="" width="36" height="36" style="border-radius:8px;object-fit:contain">` : ''}<b style="font-size:16px">${esc(company || r.owner)}</b></div>
+      <h1 style="font-size:22px;margin:6px 0 14px">Your meeting with ${esc(r.owner)} is booked</h1>
+      <div style="border:1px solid #e6e6ea;border-radius:14px;padding:18px">
+        <div style="font-weight:700;font-size:16px;margin-bottom:6px">${esc(r.title)}</div>
+        <div style="color:#444;margin-bottom:14px">${esc(when(guestTz))}</div>
+        <a href="${esc(r.meet)}" style="display:inline-block;background:${color};color:#fff;text-decoration:none;padding:11px 18px;border-radius:10px;font-weight:700">Join meeting</a>
+        <div style="color:#666;font-size:13px;margin-top:12px">${esc(r.meet)}</div></div>
+      <p style="color:#666;font-size:13px">The calendar file is attached: open it to add the meeting to your calendar. Reply to this email to reach ${esc(r.owner)}.</p></div>`;
+    sendMail(r.email, `Confirmed: ${r.title} with ${r.owner}${company ? ` (${company})` : ''}`, `Hi ${r.name},\n\nYour meeting with ${r.owner}${company ? ` (${company})` : ''} is booked for ${when(guestTz)}.\n\nJoin online: ${r.meet}\n\nThe calendar file is attached.`, html,
+      { fromName: company ? `${r.owner} · ${company}` : r.owner, replyTo: r.ownerEmail, attachments: [{ filename: 'invite.ics', content: invite, contentType: 'text/calendar; charset=utf-8; method=REQUEST' }] }).catch((e) => console.warn('booking mail', e.message));
+    sendMail(r.ownerEmail, `New booking: ${r.name} — ${when(r.tz)}`, `${r.name} <${r.email}> booked "${r.title}" for ${when(r.tz)}.${r.note ? `\n\nNote: ${r.note}` : ''}\n\nJoin online: ${r.meet}\n\nIt is in your calendar.`, undefined,
+      { fromName: company ? `${company} bookings` : 'Booking page', replyTo: r.email }).catch((e) => console.warn('booking mail', e.message));
     Booking.notify(r.ownerEmail, { event: 'booking.created', booking: { title: r.title, start: new Date(r.start).toISOString(), end: new Date(r.end).toISOString(), minutes: r.minutes, timezone: r.tz,
       meet: r.meet, guest: { name: r.name, email: r.email, note: r.note || '' }, owner: { name: r.owner, email: r.ownerEmail }, page: `${APP_URL}/book/${r.slug}`, source: String(req.body?.source || 'page').slice(0, 40) } }).catch(() => {});
     res.json({ ok: true, start: r.start, end: r.end, meet: r.meet, owner: r.owner, title: r.title });

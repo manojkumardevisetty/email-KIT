@@ -89,11 +89,12 @@ export async function setPolicy(fn) {
 export const holdDir = (email) => `${IMPORTS}/hold/${createHash('sha1').update(email).digest('hex')}`;
 
 // ---------- daily junk summary ----------
-export async function sendMail(to, subject, text, html) {
+export async function sendMail(to, subject, text, html, opts = {}) {
   if (!env.NOTIFY_SMTP_USER || !env.NOTIFY_SMTP_PASSWORD) return false;
   const { default: nodemailer } = await import('nodemailer');
   const tx = nodemailer.createTransport({ host: env.NOTIFY_SMTP_HOST || HOST, port: Number(env.NOTIFY_SMTP_PORT || 587), secure: false, requireTLS: true,
     auth: { user: env.NOTIFY_SMTP_USER, pass: env.NOTIFY_SMTP_PASSWORD }, tls: { rejectUnauthorized: false } });
-  await tx.sendMail({ from: `GlobalHostia Workspace <${env.NOTIFY_FROM || env.NOTIFY_SMTP_USER}>`, to, subject, text, html });
+  const name = String(opts.fromName || 'GlobalHostia Workspace').replace(/["<>\r\n]/g, '').slice(0, 80);
+  await tx.sendMail({ from: `"${name}" <${env.NOTIFY_FROM || env.NOTIFY_SMTP_USER}>`, to, subject, text, html, replyTo: opts.replyTo, attachments: opts.attachments });
   return true;
 }

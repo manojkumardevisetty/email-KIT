@@ -350,7 +350,7 @@ const local = (ms, tz) => { const p = zoneParts(ms, tz); return `${p.year}${p.mo
 const offset = (ms, tz) => { const p = zoneParts(ms, tz); const m = Math.round((Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000) / 60000);
   const a = Math.abs(m); return `${m < 0 ? '-' : '+'}${String(Math.floor(a / 60)).padStart(2, '0')}${String(a % 60).padStart(2, '0')}`; };
 const REPEAT = { daily: 'DAILY', weekly: 'WEEKLY', weekdays: 'WEEKLY;BYDAY=MO,TU,WE,TH,FR', monthly: 'MONTHLY', yearly: 'YEARLY' };
-export function ics({ uid, title, start, end, allDay, location, description, organizer, attendees = [], alarmMin = 10, method, tz, repeat }) {
+export function ics({ uid, title, start, end, allDay, location, description, organizer, attendees = [], alarmMin = 10, method, tz, repeat, quiet }) {
   // timed events carry the person's time zone (TZID + VTIMEZONE), so invitation and reminder emails show e.g. "1:00 PM (Asia/Dubai)", not UTC
   const zone = !allDay && validTz(tz) && tz !== 'UTC' && tz !== 'Etc/UTC' ? tz : null;
   const d = (ms) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, '');
@@ -366,7 +366,7 @@ export function ics({ uid, title, start, end, allDay, location, description, org
   if (location) L.push(`LOCATION:${icsText(location)}`);
   if (description) L.push(`DESCRIPTION:${icsText(description)}`);
   if (organizer?.email) L.push(`ORGANIZER;CN=${icsText(organizer.name || organizer.email)}:mailto:${organizer.email}`);
-  for (const a of attendees) L.push(`ATTENDEE;CN=${icsText(a)};CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${a}`);
+  for (const a of attendees) L.push(`ATTENDEE;CN=${icsText(a)};CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE${quiet ? ';SCHEDULE-AGENT=CLIENT' : ''}:mailto:${a}`);
   if (alarmMin >= 0) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Reminder', `TRIGGER:-PT${Math.round(alarmMin)}M`, 'END:VALARM');
   // the workspace only emails reminders for EMAIL alarms (DISPLAY = app/phone notification only)
   if (alarmMin >= 0) L.push('BEGIN:VALARM', 'ACTION:EMAIL', `SUMMARY:${icsText(title)}`, 'DESCRIPTION:Reminder', `TRIGGER:-PT${Math.round(alarmMin)}M`, 'END:VALARM');
@@ -386,7 +386,7 @@ export async function createEvent(t, user, body) {
   if (!cal) throw bad('No calendar to save to');
   const uid = `${randomUUID()}@globalhostia`;
   const data = ics({ uid, title, start, end, allDay: !!body.allDay, location: clean(body.location, 300), description: clean(body.description, 5000),
-    organizer: attendees.length ? { name: user.name, email: user.email } : null, attendees: attendees.filter((a) => a !== user.email.toLowerCase()), alarmMin: Number(body.alarm ?? 10), repeat: REPEAT[body.repeat] ? body.repeat : undefined,
+    organizer: attendees.length ? { name: user.name, email: user.email } : null, attendees: attendees.filter((a) => a !== user.email.toLowerCase()), alarmMin: Number(body.alarm ?? 10), quiet: !!body.quiet, repeat: REPEAT[body.repeat] ? body.repeat : undefined,
     tz: validTz(body.tz) || validTz(process.env.WORKSPACE_TIMEZONE) || 'UTC' });
   const put = () => nc(t, `${cal.href.replace(/\/?$/, '/')}${enc(uid.split('@')[0])}.ics`, { method: 'PUT', body: data, headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' } });
   await put().catch(async (e) => { if (/-> 4\d\d$/.test(e.message) && !/-> 40[78]$/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 1500)); return put().catch((e2) => { if (!/-> 412$/.test(e2.message)) throw e2; }); });   // 412 on the retry: the first save did land
