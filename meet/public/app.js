@@ -7,6 +7,15 @@
   const VIA = new URLSearchParams(location.search).get('via') || '';
   const withVia = (u) => (VIA && u.startsWith('/') ? `${u}${u.includes('?') ? '&' : '?'}via=${encodeURIComponent(VIA)}` : u);
   window.GHMeetVia = withVia;
+  // shown inside the workspace page: ask that page (it holds the person's own sign-in on that address) instead of a sign-in of our own
+  const FRAMED = window.parent !== window && !window.ReactNativeWebView;
+  const askParent = (ask, data = {}) => new Promise((done) => {
+    if (!FRAMED) return done(null);
+    const id = Math.random().toString(36).slice(2);
+    const on = (e) => { if (e.source === window.parent && e.data && e.data.ghReply === id) { removeEventListener('message', on); done(e.data.value ?? null); } };
+    addEventListener('message', on); try { window.parent.postMessage({ ghAsk: ask, id, ...data }, '*'); } catch { done(null); }
+    setTimeout(() => { removeEventListener('message', on); done(null); }, 5000);
+  });
   const ROOM_RE = /^[a-z0-9][a-z0-9-]{2,62}$/;
   const enc = new TextEncoder(), dec = new TextDecoder();
   const S = { code: '', hostKey: '', isHost: false, room: null, recording: false, notesRun: false, notesOn: false, recOn: false, stream: null, audioCtx: null,
@@ -41,6 +50,8 @@
   tick(); setInterval(tick, 30000);
   $('theme').onclick = () => { const r = document.documentElement, t = r.dataset.theme === 'dark' ? 'light' : 'dark'; r.dataset.theme = t; store.set('gh-theme', t); };
   $('name').value = store.get('gh-meet-name'); $('email').value = store.get('gh-meet-email');
+  // inside the workspace: you are the person signed in there, not whoever last typed a name in this browser
+  if (FRAMED) askParent('me').then((u) => { if (!u?.email) return; $('name').value = u.name || $('name').value; $('email').value = u.email; store.set('gh-meet-name', $('name').value); store.set('gh-meet-email', u.email); $('email').dispatchEvent(new Event('input')); });
   const toast = (msg, ms = 3600) => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); };
   const post = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     .then(async (r) => ({ ok: r.ok, status: r.status, ...(await r.json().catch(() => ({}))) }));
@@ -86,11 +97,13 @@
     const r = tk ? await post('/api/room', { ticket: tk }) : { error: '' };
     $('new').disabled = false;
     if (r.room) { store.set(`gh-host-${r.room}`, r.hostKey); return openLobby(r.room); }
+    if (FRAMED && await askParent('new')) return;   // the workspace page makes the meeting and opens it in this frame
     if (S.home) { const u = `${S.home.replace(/\/$/, '')}/meet/new`; try { if (window.top !== window) { window.top.location.href = u; return; } } catch { /* fall through */ } location.href = u; return; }
     toast(r.error || 'Sign in to your GlobalHostia Workspace to start a meeting.');
   };
   // a signed-in subscriber gets a short-lived ticket from the Home app (same site, session cookie) to host
   async function ticketFor(room) {
+    if (FRAMED) { const t = await askParent('ticket', { room }); if (t) return t; }
     const injected = store.get(`gh-meet-ticket-${room}`) || store.get('gh-meet-ticket-*');   // the phone app puts one here
     if (injected) return injected;
     if (!S.home) await new Promise((r) => setTimeout(r, 400));
