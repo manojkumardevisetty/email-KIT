@@ -849,3 +849,21 @@ body.framed .lobby{min-height:100vh}
 .msg.me p,.send,[aria-pressed=true] .switch{background:var(--violet)!important}
 .assist__ic,.wait__ring{background:var(--violet)!important}
 .preview{background:#111!important}
+/* Meet pages: plain theme background everywhere (light grey / true black), dark text on light, light text on dark — no wallpaper */
+@media (min-width:761px){
+  body:not(.incall){background:var(--bg)!important;background-image:none!important}
+  [data-theme=dark] body:not(.incall){background:#000!important}
+  body:not(.incall) .start__main h1,body:not(.incall) .facts b{color:var(--ink)!important}
+  body:not(.incall) .start__main .sub,body:not(.incall) .facts span,body:not(.incall) .start .or{color:var(--sub)!important}
+  body:not(.incall) .start__main .eyebrow,body:not(.incall) .facts svg{color:var(--violet)!important}
+  body:not(.incall) .facts{border-top-color:var(--line)!important}
+  body:not(.incall) .start .or::before,body:not(.incall) .start .or::after{background:var(--line)!important}
+  body:not(.incall) .top{background:var(--panel)!important;border-color:var(--line)!important}
+  .lobby .card{background:var(--panel)!important;border-color:var(--line)!important}
+}
+html{background:var(--bg)}[data-theme=dark]{background:#000}
+.home2__head h1,.day b{color:var(--ink)}
+.day{color:var(--sub)}
+.day.on{background:var(--soft)!important}.day.on,.day.on b{color:var(--violet)!important}
+[data-theme=dark] .day.on,[data-theme=dark] .day.on b{color:#fff!important}
+.day.today:not(.on){background:var(--panel);box-shadow:inset 0 0 0 1px var(--line)}
