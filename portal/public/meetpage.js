@@ -17,6 +17,23 @@
   f.setAttribute('allowfullscreen', '');
   page.append(el('section', 'panel meetwrap', f));
   // keep the address bar on the meeting the frame is showing (so a refresh or a copied link opens the same one)
+  // Meet asks this page for the person's sign-in (their account on this address) and to start a new meeting here
+  addEventListener('message', async (e) => {
+    if (e.origin !== base || e.source !== f.contentWindow || !e.data?.ghAsk) return;
+    const reply = (value) => f.contentWindow.postMessage({ ghReply: e.data.id, value }, base);
+    try {
+      if (e.data.ghAsk === 'me') { reply(me?.user ? { name: me.user.name || '', email: me.user.email || '' } : null); return; }
+      if (e.data.ghAsk === 'ticket') {
+        const r = await fetch(`/api/w/meet/ticket?room=${encodeURIComponent(String(e.data.room || '*'))}`, { credentials: 'same-origin' });
+        reply(r.ok ? (await r.json()).ticket || '' : '');
+      } else if (e.data.ghAsk === 'new') {
+        const r = await fetch('/api/w/meet/new', { method: 'POST', credentials: 'same-origin', headers: { 'x-gh': '1' } }); const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.url) return reply(false);
+        const u = new URL(j.url); if (own) u.searchParams.set('via', location.hostname);
+        reply(true); f.src = `${u}#host=${encodeURIComponent(j.hostKey || '')}`; history.replaceState(null, '', `/meet${u.pathname}`);
+      }
+    } catch { reply(null); }
+  });
   addEventListener('message', (e) => { if (e.origin !== base || e.source !== f.contentWindow) return;
     const p = String(e.data?.ghMeetPath || ''); if (/^\/[a-z0-9-]*$/i.test(p)) history.replaceState(null, '', `/meet${p === '/' ? '' : p}`); });
 })();
