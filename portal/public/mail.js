@@ -23,29 +23,57 @@
   const listHead = el('div', 'toolbar'); const listTitle = el('h2', null, 'Inbox');
   const chips = el('div', 'seg'); const FIL = [['all', 'All'], ['unread', 'Unread'], ['flagged', 'Starred'], ['att', 'Files']];
   for (const [k, l] of FIL) { const b = btn(k === 'all' ? 'on' : '', null, l, () => { S.filter = k; chips.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); renderList(); }); chips.append(b); }
-  listHead.append(listTitle, viewSeg, chips, btn('iconbtn', 'check', null, () => readAll(), 'Mark all as read'), btn('iconbtn', 'refresh', null, () => loadList(), 'Refresh'));
+  // Gmail-style: a box to tick every email shown, with a menu for All / None / Read / Unread / Starred
+  const allBox = el('button', 'selall'); allBox.type = 'button'; allBox.setAttribute('role', 'checkbox'); allBox.title = 'Select';
+  allBox.onclick = () => { const ids = visible().map((m) => m.id); const every = ids.length && ids.every((id) => S.picked.has(id)); if (every || S.picked.size) S.picked.clear(); else ids.forEach((id) => S.picked.add(id)); renderList(); };
+  const allMenu = btn('iconbtn selmenu', 'dots', null, (e) => { e.stopPropagation();
+    const pickBy = (f) => { S.picked.clear(); visible().filter(f).forEach((m) => S.picked.add(m.id)); renderList(); close(); };
+    const box = el('div', 'form', ...[['All', () => true], ['None', () => false], ['Read', (m) => !m.unread], ['Unread', (m) => m.unread], ['Starred', (m) => m.flagged], ['Not starred', (m) => !m.flagged]]
+      .map(([l, f]) => btn('nav-i', null, l, () => pickBy(f))));
+    const close = modal('Select', box); }, 'Select options');
+  listHead.append(el('span', 'selwrap', allBox, allMenu), listTitle, viewSeg, chips, btn('iconbtn', 'check', null, () => readAll(), 'Mark all as read'), btn('iconbtn', 'refresh', null, () => loadList(), 'Refresh'));
   // several emails at once: tick the avatar (or Ctrl/Cmd-click a row), then act on all of them
   const bulkBar = el('div', 'toolbar bulkbar'); bulkBar.hidden = true;
   function renderBulk() {
-    const n = S.picked.size; bulkBar.hidden = !n; if (!n) return;
+    const n = S.picked.size; bulkBar.hidden = !n; if (!n) { allBox.classList.remove('on', 'some'); allBox.setAttribute('aria-checked', 'false'); return; }
     const shownIds = visible().map((m) => m.id), all = shownIds.length && shownIds.every((id) => S.picked.has(id));
     const arch = S.acc.boxes.find((b) => b.role === 'archive');
     bulkBar.replaceChildren(btn('iconbtn', 'x', null, () => { S.picked.clear(); renderList(); }, 'Stop selecting'), el('b', null, `${n} selected`),
       btn('btn', null, all ? 'Clear' : 'Select all', () => { if (all) S.picked.clear(); else shownIds.forEach((id) => S.picked.add(id)); renderList(); }), el('span', 'grow'),
-      btn('btn', 'mail', 'Read', () => bulk('read')), btn('btn', 'mail', 'Unread', () => bulk('unread')),
-      ...(arch && S.box.role !== 'archive' ? [btn('btn', 'archive', 'Archive', () => bulk('move', arch.id))] : []), btn('btn btn--danger', 'trash', 'Delete', () => bulk('delete')));
+      ...(() => { const pk = S.msgs.filter((m) => S.picked.has(m.id)); const anyUnread = pk.some((m) => m.unread), allStar = pk.length && pk.every((m) => m.flagged);
+        const junk = S.acc.boxes.find((b) => b.role === 'junk'), inJunk = S.box.role === 'junk', inbox = S.acc.boxes.find((b) => b.role === 'inbox');
+        return [anyUnread ? btn('btn', 'mail', 'Read', () => bulk('read')) : btn('btn', 'mail', 'Unread', () => bulk('unread')),
+          btn('btn', 'star', allStar ? 'Unstar' : 'Star', () => bulk(allStar ? 'unstar' : 'star')),
+          ...(arch && S.box.role !== 'archive' ? [btn('btn', 'archive', 'Archive', () => bulk('move', arch.id))] : []),
+          btn('btn', 'folder', 'Move', () => bulkMove()),
+          ...(inJunk && inbox ? [btn('btn', 'inbox', 'Not spam', () => bulk('notspam', inbox.id))] : junk ? [btn('btn', 'shield', 'Spam', () => bulk('spam', junk.id))] : []),
+          btn('btn btn--danger', 'trash', 'Delete', () => bulk('delete'))]; })());
+    allBox.classList.toggle('on', all); allBox.classList.toggle('some', !all && n > 0); allBox.setAttribute('aria-checked', all ? 'true' : n ? 'mixed' : 'false');
   }
-  async function bulk(action, dest) {
-    const ids = [...S.picked]; if (!ids.length) return; const gone = action === 'delete' || action === 'move';
-    const before = S.msgs.slice();
-    if (gone) S.msgs = S.msgs.filter((m) => !S.picked.has(m.id)); else S.msgs.forEach((m) => { if (S.picked.has(m.id)) m.unread = action === 'unread'; });
-    S.picked.clear(); renderList();
+  async function bulk(action, dest, destName) {
+    const ids = [...S.picked]; if (!ids.length) return; const gone = ['delete', 'move', 'spam', 'notspam'].includes(action);
+    const before = S.msgs.map((m) => ({ ...m })), senders = [...new Set(S.msgs.filter((m) => S.picked.has(m.id)).map((m) => m.from?.email).filter(Boolean))].slice(0, 20);
+    if (gone) S.msgs = S.msgs.filter((m) => !S.picked.has(m.id));
+    else S.msgs.forEach((m) => { if (!S.picked.has(m.id)) return; if (action === 'read' || action === 'unread') m.unread = action === 'unread'; else m.flagged = action === 'star'; });
+    S.picked.clear(); renderList(); if (gone && S.sel && ids.includes(S.sel)) { S.sel = null; emptyRead(); }
     try {
-      const r = await api('/api/w/mail/bulk', { method: 'POST', body: { ids, action, box: S.box.id, dest } });
-      toast(`${r.done} ${r.done === 1 ? 'email' : 'emails'} ${({ read: 'marked as read', unread: 'marked as unread', delete: 'moved to Deleted', move: 'archived' })[action]}${r.failed.length ? `, ${r.failed.length} could not be changed` : ''}`);
+      const r = await api('/api/w/mail/bulk', { method: 'POST', body: { ids, action: action === 'spam' || action === 'notspam' ? 'move' : action, box: S.box.id, dest } });
+      // spam / not spam: the sorter learns the senders too
+      if (action === 'spam' || action === 'notspam') for (const sender of senders) api('/api/w/mail/sort/learn', { method: 'POST', body: { sender, tab: action === 'spam' ? 'junk' : 'primary' } }).catch(() => {});
+      const verb = ({ read: 'marked as read', unread: 'marked as unread', star: 'starred', unstar: 'unstarred', delete: 'moved to Deleted', spam: 'moved to Spam', notspam: 'moved to Inbox', move: destName ? `moved to ${destName}` : 'archived' })[action];
+      toast(`${r.done} ${r.done === 1 ? 'email' : 'emails'} ${verb}${r.failed.length ? `, ${r.failed.length} could not be changed` : ''}`);
     } catch (e) { S.msgs = before; renderList(); toast(e.message); }
     sync();
   }
+  function bulkMove() {
+    const listEl = el('div', 'form'); let close;
+    for (const b of S.acc.boxes.filter((x) => x.id !== S.box.id)) listEl.append(btn('nav-i', ROLE_ICON[b.role] || 'folder', ROLE_NAME[b.role] || b.name, () => { close(); bulk('move', b.id, ROLE_NAME[b.role] || b.name); }));
+    close = modal(`Move ${S.picked.size} ${S.picked.size === 1 ? 'email' : 'emails'} to`, listEl);
+  }
+  // shift-click: select every email between the last one ticked and this one
+  let lastPick = null;
+  function pickRange(id) { const ids = visible().map((m) => m.id); const a = ids.indexOf(lastPick), b = ids.indexOf(id);
+    if (a < 0 || b < 0) return false; for (const x of ids.slice(Math.min(a, b), Math.max(a, b) + 1)) S.picked.add(x); return true; }
   async function readAll() {
     if (!S.box?.unread && !S.msgs.some((m) => m.unread)) return toast('Everything here is already read');
     S.msgs.forEach((m) => { m.unread = false; }); renderList();
@@ -174,9 +202,12 @@
   const visible = () => S.msgs.filter((m) => (S.filter === 'all' || (S.filter === 'unread' ? m.unread : S.filter === 'att' ? m.attachments : m.flagged)) && (!S.label || (m.tags || []).some((t) => t.label === S.label)));
   // Bento: the same emails grouped into cards — needs you, assistant overview, attachments, starred, everything else
   function bentoView(ms) {
-    const item = (m, big) => { const r = el('div', 'bitem' + (m.unread ? ' unread' : '') + (big ? ' big' : ''), av(m.from.name, m.from.email),
+    const item = (m, big) => { const on = S.picked.has(m.id);
+      const pk = el('span', 'pick' + (on ? ' on' : ''), on ? ico('check') : av(m.from.name, m.from.email)); pk.setAttribute('role', 'checkbox'); pk.setAttribute('aria-checked', String(on)); pk.title = on ? 'Unselect' : 'Select';
+      pk.onclick = (e) => { e.stopPropagation(); if (on) S.picked.delete(m.id); else S.picked.add(m.id); renderList(); };
+      const r = el('div', 'bitem' + (m.unread ? ' unread' : '') + (big ? ' big' : '') + (on ? ' picked' : ''), pk,
         el('div', 'bt', el('div', 'bh', el('b', null, m.from.name), when(m.date)), el('div', 'bs', m.subject), big ? el('div', 'bp', m.preview || '') : null));
-      r.tabIndex = 0; r.onclick = () => openMsg(m.id); r.onkeydown = (e) => { if (e.key === 'Enter') openMsg(m.id); }; return r; };
+      r.tabIndex = 0; r.onclick = (e) => { if (e.ctrlKey || e.metaKey || S.picked.size) { pk.onclick(e); return; } openMsg(m.id); }; r.onkeydown = (e) => { if (e.key === 'Enter') openMsg(m.id); }; return r; };
     const card = (cls, icon, title, n, body) => el('section', 'bcard ' + cls, el('div', 'bch', ico(icon), el('b', null, title), n != null ? el('span', 'bn', String(n)) : null), body);
     const unread = ms.filter((m) => m.unread), att = ms.filter((m) => m.attachments), starred = ms.filter((m) => m.flagged);
     const rest = ms.filter((m) => !m.unread && !m.flagged).slice(0, 8);
@@ -208,9 +239,9 @@
       const picked = S.picked.has(m.id);
       const pick = el('span', 'pick' + (picked ? ' on' : ''), picked ? ico('check') : av(m.from.name, m.from.email));
       pick.title = picked ? 'Unselect' : 'Select'; pick.setAttribute('role', 'checkbox'); pick.setAttribute('aria-checked', String(picked));
-      pick.onclick = (e) => { e.stopPropagation(); if (picked) S.picked.delete(m.id); else S.picked.add(m.id); renderList(); };
+      pick.onclick = (e) => { e.stopPropagation(); if (e.shiftKey && lastPick && pickRange(m.id)) { lastPick = m.id; renderList(); return; } if (picked) S.picked.delete(m.id); else S.picked.add(m.id); lastPick = m.id; renderList(); };
       const r = el('div', 'mrow' + (m.unread ? ' unread' : '') + (S.sel === m.id ? ' on' : '') + (picked ? ' picked' : '') + (m.flagged ? ' starred' : ''), pick, el('span', 'who', who), meta, sub, el('span', 'pre', m.preview));
-      r.tabIndex = 0; r.onclick = (e) => { if (e.ctrlKey || e.metaKey || S.picked.size) { pick.onclick(e); return; } openFull(m.id); }; r.onkeydown = (e) => { if (e.key === 'Enter') openFull(m.id); if (e.key === 's') star(m); }; r.dataset.id = m.id;
+      r.tabIndex = 0; r.onclick = (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || S.picked.size) { pick.onclick(e); return; } openFull(m.id); }; r.onkeydown = (e) => { if (e.key === 'Enter') openFull(m.id); if (e.key === 's') star(m); }; r.dataset.id = m.id;
       r.draggable = true; r.ondragstart = (e) => { e.dataTransfer.setData('text/x-gh-mail', String(m.id)); e.dataTransfer.effectAllowed = 'move'; r.classList.add('dragging'); }; r.ondragend = () => r.classList.remove('dragging');
       out.push(r);
     }

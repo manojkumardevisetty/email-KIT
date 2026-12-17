@@ -537,3 +537,16 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .thumb{background:#1c1c1e!important}
 .cview .toolbar .btn:last-child{background:var(--violet)!important;box-shadow:none!important}
 .ai{background:var(--panel)!important;border-color:var(--line)!important}
+/* select several emails (Gmail-style): the box in the list header, and ticks on Bento cards */
+.selwrap{display:inline-flex;align-items:center;gap:0;margin-right:2px}
+.selall{width:18px;height:18px;margin:0 4px 0 6px;border-radius:5px;border:1.6px solid var(--dim);background:transparent;cursor:pointer;position:relative;flex:none;padding:0}
+.selall:hover{border-color:var(--ink)}
+.selall.on,.selall.some{background:var(--violet);border-color:var(--violet)}
+.selall.on::after{content:"";position:absolute;left:5px;top:1.5px;width:4px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.selall.some::after{content:"";position:absolute;left:3px;right:3px;top:7px;height:2px;background:#fff;border-radius:1px}
+.selmenu{width:24px!important;height:28px!important}.selmenu svg{width:14px;height:14px}
+.bitem{position:relative}.bitem .pick{flex:none;cursor:pointer;border-radius:50%}
+.bitem .pick.on{width:28px;height:28px;display:grid;place-items:center;background:var(--violet);color:#fff;border-radius:50%}
+.bitem .pick.on svg{width:16px;height:16px}
+.bitem.picked{background:var(--soft)}
+.bulkbar{flex-wrap:wrap;row-gap:6px}
