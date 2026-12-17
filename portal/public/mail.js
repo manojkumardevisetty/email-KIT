@@ -260,7 +260,10 @@
     S.sel = id; renderList(); wrap.classList.add('reading');
     history.replaceState(null, '', `/mail?box=${S.box.id}&m=${id}`);
     read.replaceChildren(el('div', 'toolbar', el('span', 'grow')), el('div', 'read__b', el('div', 'skel'), el('div', 'skel'), el('div', 'skel')));
-    let m; try { m = await api(`/api/w/mail/message/${id}`); } catch (e) { read.replaceChildren(el('div', 'empty', e.message)); return; }
+    let m; try { m = await api(`/api/w/mail/message/${id}`); }
+    catch (e) { read.replaceChildren(el('div', 'empty', 'This email just moved. Refreshing…')); sync(); setTimeout(() => { if (S.sel === id) read.replaceChildren(el('div', 'empty', e.message)); }, 2500); return; }
+    // the inbox sorter moved it to a tab a moment ago: the server opened the new copy, so use its id from here on
+    if (m.movedFrom) { const old = S.msgs.find((x) => x.id === id); if (old) { old.id = m.id; old.tab = undefined; } id = m.id; S.sel = id; history.replaceState(null, '', `/mail?box=${S.box.id}&m=${id}`); }
     S.cur = m;
     const li = S.msgs.find((x) => x.id === id);
     if (li?.unread) { li.unread = false; renderList(); api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: true } }).catch(() => {}); if (S.box.unread) { S.box.unread--; renderSide(); } }

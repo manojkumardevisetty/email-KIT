@@ -81,7 +81,8 @@ export async function messages(t, box, { cursor, q, limit = 40 } = {}) {
   }
   const d = await j(await nc(t, `/apps/mail/api/messages?${p}`));
   const arr = Array.isArray(d) ? d : (d?.messages || []);
-  return { messages: arr.map(slim), next: arr.length ? arr[arr.length - 1].dateInt : null };
+  const out = arr.map(slim); remember(t, out);
+  return { messages: out, next: arr.length ? arr[arr.length - 1].dateInt : null };
 }
 /** "All mail": the Inbox and the sorter's tab folders as one list, newest first (each email says which tab it is in). */
 const TAB_FOLDERS = ['transactions', 'updates', 'promotions', 'social'];
@@ -100,8 +101,23 @@ export async function allMessages(t, { cursor } = {}) {
 const strip = (html) => String(html || '').replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n')
   .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
   .replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
-export async function message(t, id) {
+// what each listed email looked like (per person), so one the inbox sorter just moved to another tab can be found again
+const seenMail = new Map();
+function remember(t, list) { const me = tokenEmail(t); for (const m of list) seenMail.set(`${me}|${m.id}`, { subject: m.subject, from: m.from?.email || '', date: m.date });
+  if (seenMail.size > 50000) seenMail.clear(); }
+async function movedCopy(t, id) {
+  const was = seenMail.get(`${tokenEmail(t)}|${id}`); if (!was) return null;
+  const all = await allMessages(t).catch(() => null);
+  const hit = (all?.messages || []).find((m) => String(m.id) !== String(id) && m.subject === was.subject && (m.from?.email || '') === was.from && Math.abs(m.date - was.date) < 120_000);
+  return hit ? hit.id : null;
+}
+export async function message(t, id, again = true) {
   if (!/^\d+$/.test(String(id))) throw bad('Bad message');
+  // the sorter may have moved it to a tab folder a moment ago (it gets a new id there): open that copy instead
+  if (again) try { return await message(t, id, false); } catch (e) {
+    const nid = await movedCopy(t, id).catch(() => null); if (nid) return { ...(await message(t, nid, false)), movedFrom: Number(id) };
+    throw e;
+  }
   const gone = () => new Http(404, 'Email not found. It may have been moved or deleted.');
   // an id that is not theirs (403) or no longer exists (404) is "not found", not a workspace outage
   const res = await nc(t, `/apps/mail/api/messages/${id}/body`).catch((e) => { if (/-> (403|404)$/.test(e.message)) throw gone(); throw e; });
