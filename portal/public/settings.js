@@ -8,11 +8,11 @@
     { k: 'profile', label: 'Profile', icon: 'user', sub: 'How you appear to others, and how Workspace looks for you.', cards: ['Profile', 'Profile photo', 'Appearance'] },
     { k: 'security', label: 'Security', icon: 'lock', sub: 'Your password, 2-step sign-in and passkeys.', cards: ['Sign-in and security'] },
     { k: 'mail', label: 'Mail', icon: 'mail', sub: 'Signature, inbox tabs, auto-reply and moving your old email.', cards: ['Email signature', 'Inbox tabs', 'Out-of-office auto-reply', 'Bring your old email'] },
-    { k: 'calendar', label: 'Calendar & meetings', icon: 'cal', sub: 'Time zone, your booking page, reminders and importing calendars.', cards: ['Time zone and time format', 'Booking page', 'Reminders and invitations', 'Bring your calendar and contacts'] },
+    { k: 'calendar', label: 'Calendar & meetings', icon: 'cal', sub: 'Time zone, your booking page, reminders and importing calendars.', cards: ['Your booking page', 'Availability', 'Booking rules', 'Add to your website', 'Time zone and time format', 'Reminders and invitations', 'Bring your calendar and contacts'] },
     { k: 'devices', label: 'Phone & apps', icon: 'download', sub: 'Use your work mail and calendar in other apps.', cards: ['Mail on your phone or Outlook', 'Calendar and contacts on your phone'] },
     { k: 'company', label: 'Company', icon: 'people', sub: 'People, mailboxes, logo and web address (admins).', cards: ['Company'] },
   ];
-  const WIDE = new Set(['Sign-in and security', 'Booking page', 'Bring your old email', 'Mail on your phone or Outlook', 'Calendar and contacts on your phone', 'Profile photo', 'Email signature']);
+  const WIDE = new Set(['Sign-in and security', 'Your booking page', 'Bring your old email', 'Mail on your phone or Outlook', 'Calendar and contacts on your phone', 'Profile photo', 'Email signature']);
   const groupOf = (title) => (GROUPS.find((g) => g.cards.includes(title)) || GROUPS[2]).k;
   const box = el('div', 'set'); const nav = el('nav', 'panel setnav'); nav.setAttribute('aria-label', 'Settings sections');
   const head = el('div', 'sethead');
@@ -21,17 +21,28 @@
   const show = () => {
     const g = GROUPS.find((x) => x.k === group) || GROUPS[0];
     head.replaceChildren(el('h1', null, g.label), el('div', 'small dim', g.sub));
-    for (const c of box.querySelectorAll('.setc')) { const t = c.querySelector('h2')?.textContent || ''; c.dataset.g = groupOf(t); c.classList.toggle('wide', WIDE.has(t)); c.hidden = c.dataset.g !== group; }
+    for (const c of box.querySelectorAll('.setc')) { const t = c.querySelector('h2')?.textContent || ''; c.dataset.g = groupOf(t); c.classList.toggle('wide', WIDE.has(t)); c.classList.toggle('lead', t === 'Your booking page' || t === 'Sign-in and security'); c.hidden = c.dataset.g !== group; }
     nav.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a.dataset.k === group));
+    // masonry (CSS columns) keeps DOM order: the lead card first, then the short cards, then full-width ones
+    const g2 = box.firstChild; if (g2) {
+      const all = [...g2.children], want = [...all.filter((x) => x.classList.contains('lead')), ...all.filter((x) => !x.classList.contains('lead') && !x.classList.contains('wide')), ...all.filter((x) => x.classList.contains('wide') && !x.classList.contains('lead'))];
+      if (want.some((x, i) => x !== all[i])) want.forEach((x) => g2.append(x));
+    }
   };
+  const main = () => page.querySelector('.setmain') || box;
   const buildNav = () => {
     const present = new Set([...box.querySelectorAll('.setc h2')].map((h) => groupOf(h.textContent || '')));
     nav.replaceChildren(el('h2', null, 'Settings'), ...GROUPS.filter((g) => present.has(g.k) || g.k === group).map((g) => {
       const a = el('a', '', ico(g.icon), g.label); a.href = `#${g.k}`; a.dataset.k = g.k;
-      a.onclick = (e) => { e.preventDefault(); group = g.k; history.replaceState(null, '', `#${g.k}`); show(); box.scrollTop = 0; };
+      a.onclick = (e) => { e.preventDefault(); group = g.k; history.replaceState(null, '', `#${g.k}`); show(); main().scrollTop = 0; };
       return a; }));
     show();
+    // first render starts at the top (cards arrive one by one and the page kept an old scroll position)
+    if (!firstTop) { firstTop = true; requestAnimationFrame(() => { main().scrollTop = 0; }); setTimeout(() => { main().scrollTop = 0; }, 700); }
   };
+  let firstTop = false;
+  // /settings#security etc. also works while already on Settings (account menu, links in other pages)
+  addEventListener('hashchange', () => { const h = location.hash.slice(1); if (GROUPS.some((g) => g.k === h) && h !== group) { group = h; show(); main().scrollTop = 0; } });
   let navT;
   new MutationObserver(() => { clearTimeout(navT); navT = setTimeout(buildNav, 40); }).observe(box, { childList: true, subtree: true });
   const card = (icon, title, ...kids) => el('section', 'panel setc', el('h2', null, ico(icon), title), ...kids);
@@ -134,22 +145,39 @@
   (async () => {
     if (!(me.plan?.features || []).includes('assistant')) return;
     let st; try { st = await api('/api/w/booking'); } catch { return; }
-    const c = card('cal', 'Booking page');
+    // four cards in Calendar & meetings: your page (wide), availability, rules, website & alerts. Each saves its own part.
+    const c = card('cal', 'Your booking page'), cAv = card('clock', 'Availability'), cRu = card('lock', 'Booking rules'), cWeb = card('download', 'Add to your website');
     c.id = 'booking';
+    const row = (label, ...k) => el('div', 'bkrow', el('div', 'small', el('b', null, label)), el('div', 'bkrow__v', ...k));
+    const saver = (label, body, done) => { const b = btn('btn btn--pri', 'check', label, async () => { b.disabled = true;
+      try { st = await api('/api/w/booking', { method: 'PUT', body: body() }); toast(done); draw(); } catch (e) { toast(e.message); } b.disabled = false; }); return b; };
+    const head = (x) => x.replaceChildren(x.firstChild);
     const draw = () => {
-      c.replaceChildren(c.firstChild);
-      if (!st.connected) {
+      for (const x of [c, cAv, cRu, cWeb]) head(x);
+      const live = st.connected;
+      for (const x of [cAv, cRu, cWeb]) { if (live && !x.isConnected) box.firstChild.append(x); if (!live) x.remove(); }
+      if (!live) {
         c.append(el('div', 'small dim', 'Share one link. Clients see only when you are free (never what is in your calendar), pick a time, and the meeting with its video link lands in your calendar.'),
           el('div', 'top__r', btn('btn btn--pri', 'cal', 'Turn on my booking page', () => { location.href = st.start || '/auth/booking'; })),
           el('div', 'small dim', 'You will confirm with your workspace sign-in once.'));
         return;
       }
+      // your booking page: on/off, the link, link name, meeting name
       const on = el('input'); on.type = 'checkbox'; on.className = 'switch'; on.checked = st.enabled;
+      on.onchange = async () => { try { st = await api('/api/w/booking', { method: 'PUT', body: { enabled: on.checked } }); toast(st.enabled ? 'Booking page is on' : 'Booking page is paused'); draw(); } catch (e) { toast(e.message); on.checked = !on.checked; } };
       const link = el('input'); link.readOnly = true; link.value = st.url;
       const copy = btn('btn', 'copy', 'Copy', async () => { try { await navigator.clipboard.writeText(st.url); toast('Link copied'); } catch { link.select(); } });
       const open = el('a', 'btn', 'Preview'); open.href = st.url; open.target = '_blank'; open.rel = 'noopener';
       const slug = el('input'); slug.value = st.slug; slug.maxLength = 40; slug.setAttribute('aria-label', 'Your link name');
       const title = el('input'); title.value = st.title; title.maxLength = 80;
+      const off = el('button', 'linkbtn', 'Turn off and disconnect'); off.type = 'button';
+      off.onclick = async () => { if (!confirm('Turn off your booking page? The link stops working.')) return; try { await api('/api/w/booking', { method: 'DELETE' }); st = await api('/api/w/booking'); toast('Booking page turned off'); draw(); } catch (e) { toast(e.message); } };
+      const prefix = String(st.url || '').replace(/[^/]+$/, '');   // same address as the link above (the company's own when it has one)
+      c.append(el('label', 'sharerow', el('div', null, el('b', null, st.enabled ? 'Booking page is on' : 'Booking page is paused'), el('div', 'small dim', st.enabled ? 'Clients can book a time with you.' : 'The link shows that booking is paused.')), on),
+        el('div', 'bklink', link, copy, open),
+        row('Link name', el('span', 'small dim bkpre', prefix), slug), row('Meeting name', title),
+        el('div', 'top__r bkfoot', saver('Save', () => ({ slug: slug.value.trim().toLowerCase(), title: title.value }), 'Saved'), off));
+      // availability
       const lens = [15, 20, 30, 45, 60, 90], picked = new Set(st.durations);
       const lensBox = el('div', 'chips'); for (const m of lens) { const b = el('button', `chip${picked.has(m) ? ' on' : ''}`, m >= 60 ? `${m / 60} h` : `${m} min`); b.type = 'button'; b.onclick = () => { picked.has(m) ? picked.size > 1 && picked.delete(m) : picked.add(m); b.classList.toggle('on', picked.has(m)); }; lensBox.append(b); }
       const DN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], days = new Set(st.days);
@@ -157,31 +185,27 @@
       const from = el('input'); from.type = 'time'; from.value = st.from; const to = el('input'); to.type = 'time'; to.value = st.to;
       let zones = []; try { zones = Intl.supportedValuesOf('timeZone'); } catch {}
       const tz = el('select'); tz.append(...(zones.includes(st.tz) ? zones : [st.tz, ...zones]).map((z) => new Option(z.replace(/_/g, ' '), z))); tz.value = st.tz;
+      cAv.append(el('div', 'small dim', 'When people can book you.'), row('Lengths', lensBox), row('Days', dayBox), row('Hours', from, el('span', 'dim', '–'), to), row('Time zone', tz),
+        el('div', 'top__r', saver('Save availability', () => ({ durations: [...picked], days: [...days], from: from.value, to: to.value, tz: tz.value }), 'Availability saved')));
+      // booking rules
       const notice = el('select'); [[0, 'Any time'], [1, '1 hour'], [4, '4 hours'], [12, '12 hours'], [24, '1 day'], [48, '2 days']].forEach(([v, l]) => notice.append(new Option(l, String(v)))); notice.value = String(st.notice);
       const ahead = el('select'); [[7, '1 week'], [14, '2 weeks'], [30, '30 days'], [60, '60 days'], [90, '90 days']].forEach(([v, l]) => ahead.append(new Option(l, String(v)))); ahead.value = String(st.ahead);
       const buffer = el('select'); [[0, 'None'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [30, '30 min']].forEach(([v, l]) => buffer.append(new Option(l, String(v)))); buffer.value = String(st.buffer);
       const note = el('textarea'); note.rows = 3; note.maxLength = 500; note.value = st.note || ''; note.placeholder = 'A short note for people booking (optional)';
-      const row = (label, ...k) => el('div', 'bkrow', el('div', 'small', el('b', null, label)), el('div', 'bkrow__v', ...k));
-      const save = btn('btn btn--pri', 'check', 'Save', async () => { save.disabled = true;
-        try { st = await api('/api/w/booking', { method: 'PUT', body: { enabled: on.checked, slug: slug.value.trim().toLowerCase(), title: title.value, durations: [...picked], days: [...days], from: from.value, to: to.value, tz: tz.value, notice: Number(notice.value), ahead: Number(ahead.value), buffer: Number(buffer.value), note: note.value } }); toast('Saved'); draw(); }
-        catch (e) { toast(e.message); } save.disabled = false; });
-      const off = btn('btn', 'out', 'Turn off and disconnect', async () => { if (!confirm('Turn off your booking page? The link stops working.')) return; try { await api('/api/w/booking', { method: 'DELETE' }); st = await api('/api/w/booking'); toast('Booking page turned off'); draw(); } catch (e) { toast(e.message); } });
-      c.append(el('label', 'sharerow', el('div', null, el('b', null, 'Booking page is on'), el('div', 'small dim', 'Clients can book a time with you.')), on),
-        el('div', 'bklink', link, copy, open),
-        row('Link name', el('span', 'small dim', `${location.origin}/book/`), slug),
-        row('Meeting name', title), row('Lengths', lensBox), row('Days', dayBox), row('Hours', from, el('span', 'dim', '–'), to), row('Time zone', tz),
-        row('Earliest booking', notice), row('Book up to', ahead), row('Gap between meetings', buffer), row('Note on the page', note),
-        el('div', 'top__r', save, off), embedBox(), hookBox());
+      cRu.append(el('div', 'small dim', 'Notice, how far ahead, and breaks between meetings.'), row('Earliest booking', notice), row('Book up to', ahead), row('Gap between meetings', buffer), row('Note on the page', note),
+        el('div', 'top__r', saver('Save rules', () => ({ notice: Number(notice.value), ahead: Number(ahead.value), buffer: Number(buffer.value), note: note.value }), 'Rules saved')));
+      // website, app or chat + booking alerts
+      cWeb.append(...embedBox(), ...hookBox());
     };
     // link to the developer guide, and the booking-alerts web address
     function embedBox() {
       const a = el('a', 'btn', 'Open the developer guide'); a.href = `/book-api?u=${encodeURIComponent(st.slug)}`; a.target = '_blank'; a.rel = 'noopener';
-      return el('div', 'bksec', el('h3', null, 'Add to your website, app or chat'), el('div', 'small dim', 'Embed codes, the API and chat-assistant setup are in the developer guide, ready with your link.'), el('div', 'top__r', a));
+      return [el('div', 'small dim', 'Embed codes, the API and chat-assistant setup are in the developer guide, ready with your link.'), el('div', 'top__r', a)];
     }
     function hookBox() {
       const url = el('input'); url.type = 'url'; url.placeholder = 'https://your-crm.example.com/hooks/booking'; url.value = st.webhook || '';
-      const saveHook = btn('btn btn--pri', 'check', 'Save', async () => { try { st = await api('/api/w/booking', { method: 'PUT', body: { webhook: url.value.trim() } }); toast(url.value.trim() ? 'Booking alerts are on' : 'Booking alerts are off'); draw(); } catch (e) { toast(e.message); } });
-      const kids = [el('h3', null, 'Booking alerts to your systems'), el('div', 'small dim', 'Each new booking is sent to this web address, so your CRM, Zapier or Make can record it.'), el('div', 'bklink', url, saveHook)];
+      const saveHook = btn('btn', 'check', 'Save', async () => { try { st = await api('/api/w/booking', { method: 'PUT', body: { webhook: url.value.trim() } }); toast(url.value.trim() ? 'Booking alerts are on' : 'Booking alerts are off'); draw(); } catch (e) { toast(e.message); } });
+      const kids = [el('h3', 'bkh3', 'Booking alerts to your systems'), el('div', 'small dim', 'Each new booking is sent to this web address, so your CRM, Zapier or Make can record it.'), el('div', 'bklink', url, saveHook)];
       if (st.webhook) {
         const sec = el('input'); sec.readOnly = true; sec.type = 'password'; sec.value = st.webhookSecret;
         const show = btn('btn', 'eye', 'Show', () => { sec.type = sec.type === 'password' ? 'text' : 'password'; });
@@ -189,11 +213,11 @@
         const last = st.webhookLast ? `Last alert ${new Date(st.webhookLast.at).toLocaleString()}: ${st.webhookLast.status >= 200 && st.webhookLast.status < 300 ? 'delivered' : st.webhookLast.status > 0 ? `your system answered ${st.webhookLast.status}` : 'could not be delivered'}` : 'No alerts sent yet.';
         kids.push(el('div', 'small', el('b', null, 'Signing secret')), el('div', 'bklink', sec, show, roll), el('div', 'small dim', last));
       }
-      return el('div', 'bksec', ...kids);
+      return [el('div', 'bksep'), ...kids];
     }
-    draw(); box.firstChild.append(c);
+    box.firstChild.append(c); draw();
     const q = new URLSearchParams(location.search).get('booking');
-    if (q === 'on') { toast('Your booking page is on'); setTimeout(() => c.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300); }
+    if (q === 'on') { toast('Your booking page is on'); if (location.hash !== '#calendar') { location.hash = 'calendar'; } }
     if (q === 'plan') toast('The booking page is part of the Business and Pro plans.');
   })();
   // out-of-office auto-reply

@@ -165,7 +165,7 @@
     }
     meBtn.textContent = initials(me.user.name); avPic(meBtn, me.user.email);   // your own picture on the account button
     const mi = (icon, label, href) => { const a = el('a', null, ico(icon), label); a.href = href; a.setAttribute('role', 'menuitem'); return a; };
-    menu.append(el('div', 'menu__h', el('b', null, me.user.name), el('span', null, me.user.email)), mi('user', 'Password and security', me.links.settings), mi('gear', 'Settings', me.links.settings));
+    menu.append(el('div', 'menu__h', el('b', null, me.user.name), el('span', null, me.user.email)), mi('user', 'Password and security', `${me.links.settings || '/settings'}#security`), mi('gear', 'Settings', me.links.settings));
     // inside the iPad/Mac app: the app's other signed-in accounts, and Add another account (handled by the app)
     const ghApp = window.GH_APP, post = (m) => { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch { /* not in the app */ } };
     if (ghApp && window.ReactNativeWebView) {

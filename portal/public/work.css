@@ -469,8 +469,10 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .setmain{min-height:0;display:flex;flex-direction:column;gap:14px;overflow:auto;padding:2px 4px 24px}
 .setmain .set{overflow:visible;flex:none}
 .sethead{padding:16px 20px;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);max-width:1280px}.sethead h1{margin:0 0 2px;font:700 24px/1.2 var(--head);letter-spacing:-.02em}
-.setlay .setg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:14px;align-items:start;max-width:1280px}
-.setlay .setc.wide{grid-column:1/-1;order:2}
+.setlay .setg{display:block;column-count:2;column-gap:14px;max-width:1280px}
+.setlay .setg>.setc{break-inside:avoid;-webkit-column-break-inside:avoid;margin:0 0 14px;width:100%;box-sizing:border-box}
+@media (max-width:1100px){.setlay .setg{column-count:1}}
+.setlay .setc.wide{column-span:all;-webkit-column-span:all}
 .setlay .setc[hidden]{display:none!important}
 .setc{border-radius:16px;padding:18px 20px;gap:12px}
 .setc h2{font-size:15px;font-weight:650}.setc h2 svg{color:var(--dim)}
@@ -491,3 +493,19 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
   .setnav{display:flex!important;flex-direction:row;overflow-x:auto;padding:6px;gap:4px;border-radius:14px}
   .setnav h2{display:none}.setnav a{flex:none;min-height:36px;white-space:nowrap}
 }
+/* booking page as four cards (Settings → Calendar & meetings) */
+.setlay .bkrow{grid-template-columns:150px minmax(0,1fr);gap:10px 14px}
+.setc .bkpre{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.setc .bksep{height:1px;background:var(--line);margin:4px 0}
+.setc .bkh3{margin:0;font-size:14px;font-weight:650}
+.setc .bkfoot{justify-content:space-between;align-items:center}
+.linkbtn{border:0;background:none;padding:6px 2px;color:var(--dim);font:500 12.5px var(--body);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.linkbtn:hover{color:#dc2626}
+@media (max-width:760px){.setlay .bkrow{grid-template-columns:1fr;gap:6px}.setc .bkpre{max-width:100%}}
+/* fields in settings: one look for selects, text, time and notes */
+.setlay select,.setlay input:not([type=checkbox]):not([type=radio]):not([type=file]),.setlay textarea{height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--ink);font:500 13px var(--body);box-sizing:border-box;outline:none}
+.setlay textarea{height:auto;min-height:76px;padding:9px 12px;line-height:1.45;resize:vertical}
+.setlay select{appearance:none;-webkit-appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center}
+.setlay select:focus,.setlay input:focus,.setlay textarea:focus{border-color:var(--violet);box-shadow:0 0 0 3px color-mix(in srgb,var(--violet) 22%,transparent)}
+.setlay input::placeholder,.setlay textarea::placeholder{color:var(--dim)}
+[data-theme=dark] .setlay input[type=time]{color-scheme:dark}
