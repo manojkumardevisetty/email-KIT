@@ -302,7 +302,9 @@
     if (m.movedFrom) { const old = S.msgs.find((x) => x.id === id); if (old) { old.id = m.id; old.tab = undefined; } id = m.id; S.sel = id; history.replaceState(null, '', `/mail?box=${S.box.id}&m=${id}`); }
     S.cur = m;
     const li = S.msgs.find((x) => x.id === id);
-    if (li?.unread) { li.unread = false; renderList(); api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: true } }).catch(() => {}); if (S.box.unread) { S.box.unread--; renderSide(); } }
+    if (li?.unread) { li.unread = false; renderList(); if (S.box.unread) { S.box.unread--; renderSide(); }
+      // marked read on the server; if that fails it shows as unread again (and says so)
+      api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: true } }).catch((e) => { li.unread = true; S.box.unread++; renderList(); renderSide(); toast(`Could not mark it as read: ${e.message}`); }); }
     const box = (role) => S.acc.boxes.find((b) => b.role === role);
     const tb = el('div', 'toolbar');
     tb.append(btn('iconbtn back-m', 'back', null, () => { wrap.classList.remove('reading'); S.sel = null; renderList(); }, 'Back'),
@@ -312,7 +314,7 @@
     const starB = btn('iconbtn starbtn' + (m.flagged ? ' on' : ''), 'star', null, () => star(m), m.flagged ? 'Remove star (S)' : 'Star (S)'); readStar = starB;
     tb.append(starB, btn('iconbtn', 'tag', null, () => labelMenu(m), 'Labels (L)'),
       inSnoozed() ? btn('btn', 'inbox', 'Unsnooze', () => unsnooze(m)) : btn('iconbtn', 'clock', null, () => snoozeDialog(m), 'Snooze (B)'),
-      btn('iconbtn', 'mail', null, async () => { if (li && !li.unread) { li.unread = true; S.box.unread++; renderSide(); } await api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: false } }).catch(() => {}); renderList(); toast('Marked unread'); }, 'Mark unread'),
+      btn('iconbtn', 'mail', null, async () => { if (li && !li.unread) { li.unread = true; S.box.unread++; renderSide(); } await api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: false } }).catch((e) => { if (li) { li.unread = false; S.box.unread = Math.max(0, S.box.unread - 1); renderSide(); } toast(`Could not mark it as unread: ${e.message}`); }); renderList(); toast('Marked unread'); }, 'Mark unread'),
       btn('iconbtn', 'folder', null, () => moveDialog(m), 'Move to folder'),
       ...(S.box.role === 'junk'
         ? [btn('btn', 'inbox', 'Not spam', () => notSpam(m))]
@@ -482,7 +484,10 @@
       const go = async () => {
         window.removeEventListener('pagehide', flush); pending = null;
         try { const r = await api('/api/w/mail/send', { method: 'POST', body: payload }); close(); toast(r.scheduled ? 'Scheduled' : 'Sent'); if (!r.scheduled) window.GHSound?.('sent'); }
-        catch (e) { c.hidden = false; open = c; sb.disabled = false; toast(`Not sent: ${e.message}`, 6000); }
+        catch (e) {
+          // no connection: it waits in this tab and goes as soon as the connection is back (the composer stays closed)
+          if (/No connection|too long/.test(e.message) && !go.waited) { go.waited = true; toast('No connection. Your email sends as soon as you are back online. Keep this tab open.', 8000); addEventListener('online', () => setTimeout(go, 1500), { once: true }); return; }
+          c.hidden = false; open = c; sb.disabled = false; toast(`Not sent: ${e.message}`, 6000); }
       };
       // undo window: the email waits 10 seconds before it goes (Gmail-style); closing the tab sends it right away
       const flush = () => { if (pending) { clearTimeout(pending); pending = null; fetch('/api/w/mail/send', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'x-gh': '1' }, body: JSON.stringify(payload) }); } };

@@ -62,12 +62,37 @@
   function toast(m, ms = 3500, action) { let t = $('toast'); if (!t) { t = el('div', 'toast'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
     t.textContent = m; if (action) { const b = el('button', 'toast__a', action.label); b.type = 'button'; b.onclick = () => { t.hidden = true; clearTimeout(toast.t); action.run(); }; t.append(b); }
     t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms); }
-  async function api(path, { method = 'GET', body, raw } = {}) {
-    const r = await fetch(path, { method, credentials: 'same-origin', headers: { ...(method !== 'GET' ? { 'x-gh': '1' } : {}), ...(body && !raw ? { 'Content-Type': 'application/json' } : {}) },
-      body: raw ? body : body ? JSON.stringify(body) : undefined });
+  // every request: a clear message for no connection, a timeout and server trouble; the Offline bar while the server
+  // can't be reached; one quiet retry for reads that hit a dropped connection or a busy server
+  // ---- connection state: a small bar while the server can't be reached; it goes once a request works again ----
+  let netBar = null, netOk = true;
+  function netState(ok) {
+    if (ok === netOk) return; netOk = ok;
+    if (!ok) { netBar ||= el('div', 'netbar', 'No connection. Showing what was loaded; changes are sent when you are back online.'); netBar.setAttribute('role', 'status'); document.body.append(netBar); }
+    else if (netBar) { netBar.textContent = 'Back online'; netBar.classList.add('ok'); const b = netBar; netBar = null; setTimeout(() => b.remove(), 1800); }
+  }
+  addEventListener('offline', () => netState(false)); addEventListener('online', () => { fetch('/healthz', { cache: 'no-store' }).then((r) => netState(r.ok)).catch(() => {}); });
+  // a failed request that no screen handled still tells the person (instead of nothing happening)
+  let lastErr = { m: '', at: 0 };
+  addEventListener('unhandledrejection', (e) => { const m = e.reason?.message; if (!m || /AbortError|signing in/i.test(m) || !netOk) return;
+    if (m === lastErr.m && Date.now() - lastErr.at < 4000) return; lastErr = { m, at: Date.now() }; try { toast(m); } catch { /* page not ready */ } });
+  // pictures that can't be loaded (an expired link, a deleted file) show a small placeholder instead of a broken icon
+  document.addEventListener('error', (e) => { const i = e.target; if (!(i instanceof HTMLImageElement) || i.onerror || i.dataset.fallback) return;
+    i.dataset.fallback = '1'; i.alt = i.alt || 'Picture could not be loaded'; i.classList.add('imgfail');
+    i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#9a9aa5" stroke-width="1.5"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 15l5-5 4 4 3-3 5 5"/><path d="M4 4l16 16"/></svg>'); }, true);
+  async function api(path, { method = 'GET', body, raw, timeout = 30_000 } = {}, again = true) {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), raw ? Math.max(timeout, 300_000) : timeout);
+    let r;
+    try { r = await fetch(path, { method, signal: ctl.signal, credentials: 'same-origin', headers: { ...(method !== 'GET' ? { 'x-gh': '1' } : {}), ...(body && !raw ? { 'Content-Type': 'application/json' } : {}) },
+      body: raw ? body : body ? JSON.stringify(body) : undefined }); }
+    catch (e) { clearTimeout(tm); netState(false);
+      if (method === 'GET' && again) { await new Promise((ok) => setTimeout(ok, 800)); return api(path, { method, body, raw, timeout }, false); }
+      throw new Error(e?.name === 'AbortError' ? 'This is taking too long. Check your connection and try again.' : 'No connection. Check your internet and try again.'); }
+    clearTimeout(tm); netState(true);
+    if ([502, 503, 504].includes(r.status) && method === 'GET' && again) { await new Promise((ok) => setTimeout(ok, 1200)); return api(path, { method, body, raw, timeout }, false); }
     if (r.status === 401) { location.href = `/auth/login?back=${encodeURIComponent(location.pathname + location.search)}`; throw new Error('Signing in again'); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || 'Something went wrong');
+    if (!r.ok) throw new Error(j.error || (r.status === 413 ? 'That is too large to upload.' : r.status === 429 ? 'Too many requests. Wait a moment and try again.' : r.status >= 500 ? 'The server is busy. Try again in a moment.' : 'Something went wrong. Try again.'));
     if (method !== 'GET' && path.startsWith('/api/w/mail/')) setTimeout(() => mailChanged(), 0);   // read, moved, sent…: live everywhere
     return j;
   }
