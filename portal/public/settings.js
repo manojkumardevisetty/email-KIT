@@ -23,14 +23,23 @@
     head.replaceChildren(el('h1', null, g.label), el('div', 'small dim', g.sub));
     for (const c of box.querySelectorAll('.setc')) { const t = c.querySelector('h2')?.textContent || ''; c.dataset.g = groupOf(t); c.classList.toggle('wide', WIDE.has(t)); c.classList.toggle('lead', t === 'Your booking page' || t === 'Sign-in and security'); c.hidden = c.dataset.g !== group; }
     nav.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a.dataset.k === group));
-    // masonry (CSS columns) keeps DOM order: the lead card first, then the short cards, then full-width ones
+    // masonry: a 2px-row grid where each card spans its own height (JS below); WebKit can't paint CSS columns well: the lead card first, then the short cards, then full-width ones
     const g2 = box.firstChild; if (g2) {
       // within a group: the order its card list gives (booking cards stay together, right after "Your booking page"), wide ones last
       const rank = (x) => { const t = x.querySelector('h2')?.textContent || ''; const g = GROUPS.find((q) => q.cards.includes(t)); const i = g ? g.cards.indexOf(t) : 99; return (x.classList.contains('lead') ? 0 : x.classList.contains('wide') ? 2000 : 1000) + i; };
       const all = [...g2.children], want = [...all].sort((p, q) => rank(p) - rank(q));
       if (want.some((x, i) => x !== all[i])) want.forEach((x) => g2.append(x));
+      pack();
     }
   };
+  // give each card a row span equal to its height (+14px gap) so short cards stack under each other
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => pack()) : null; const seen = new WeakSet();
+  let packing = 0;
+  function pack() { cancelAnimationFrame(packing); packing = requestAnimationFrame(() => {
+    const g2 = box.firstChild; if (!g2) return;
+    for (const c of g2.children) { if (ro && !seen.has(c)) { seen.add(c); ro.observe(c); }
+      if (c.hidden) continue; c.style.gridRowEnd = 'auto'; const h = c.getBoundingClientRect().height; c.style.gridRowEnd = `span ${Math.max(1, Math.ceil((h + 14) / 2))}`; } }); }
+  addEventListener('resize', pack);
   const main = () => page.querySelector('.setmain') || box;
   const buildNav = () => {
     const present = new Set([...box.querySelectorAll('.setc h2')].map((h) => groupOf(h.textContent || '')));
