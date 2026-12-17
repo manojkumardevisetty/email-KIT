@@ -62,6 +62,27 @@
   else { showApps(null); $('brandName').style.visibility = 'hidden'; $('greet').textContent = hello; }
   document.documentElement.classList.remove('gh-pending');   // index.html starts with the plan apps and name hidden (no paint before this script)
 
+  // inside the iPad/Mac app: your other signed-in accounts, and Add another account (the app does the sign-in)
+  function appAccounts(user) {
+    const rn = window.ReactNativeWebView; if (!rn) return;
+    const post = (m) => { try { rn.postMessage(JSON.stringify(m)); } catch { /* ignore */ } };
+    const menu = $('meMenu'), before = $('lnkAdmin');
+    menu.querySelectorAll('.menu__sec,.menu__acct').forEach((x) => x.remove());
+    const mk = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids.filter(Boolean)); return n; };
+    const others = ((window.GH_APP && window.GH_APP.accounts) || []).filter((x) => x.email !== user.email);
+    if (others.length) menu.insertBefore(mk('div', 'menu__sec', 'Switch account'), before);
+    for (const x of others) {
+      const pic = mk('span', 'menu__av', initials(x.name || x.email));
+      const img = document.createElement('img'); img.alt = ''; img.onerror = () => img.remove(); img.src = '/api/w/avatar?v=2&e=' + encodeURIComponent(x.email.toLowerCase()); pic.append(img);
+      const b = mk('button', 'menu__acct', pic, mk('span', 'menu__who', mk('b', null, x.name || x.email), mk('span', null, x.email)));
+      b.type = 'button'; b.setAttribute('role', 'menuitem'); b.onclick = () => { menu.hidden = true; post({ type: 'gh-switch', email: x.email }); };
+      menu.insertBefore(b, before);
+    }
+    const add = mk('button', 'menu__acct menu__add', '+ Add another account'); add.type = 'button'; add.setAttribute('role', 'menuitem');
+    add.onclick = () => { menu.hidden = true; post({ type: 'gh-add' }); };
+    menu.insertBefore(add, before);
+  }
+
   function links(l) {
     L = l;
     document.querySelectorAll('[data-link]').forEach((a) => { if (l[a.dataset.link]) a.href = l[a.dataset.link]; });
@@ -167,6 +188,10 @@
     trialBar(d.billing, d.user.role !== 'user');
     $('greet').textContent = `${hello}, ${d.user.first || d.user.name}`;
     $('meBtn').textContent = initials(d.user.name); $('meName').textContent = d.user.name; $('meEmail').textContent = d.user.email;
+    // your own picture on the account button (falls back to the letters)
+    { const i = document.createElement('img'); i.alt = ''; i.decoding = 'async'; i.onerror = () => i.remove();
+      i.src = '/api/w/avatar?v=2&t=' + Math.floor(Date.now() / 60000) + '&e=' + encodeURIComponent(String(d.user.email).toLowerCase()); $('meBtn').append(i); }
+    appAccounts(d.user);
     renderMail(d.mail); renderAgenda(d.events, d.now); renderFiles(d.files); renderStorage(d.storage);
     // keep the agenda current: re-draw each minute (a finished meeting leaves "Next" and loses its Join link)
     const skew = Date.now() - (d.now || Date.now()), evs = d.events;
