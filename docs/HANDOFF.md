@@ -55,3 +55,37 @@ Updated **16 December 2026**. Notes for developers and AI agents. No secrets her
 
 ## iPad and Mac (2026-12-16)
 - The iOS app shows the full web workspace on iPad and Mac (`WebWorkspace.tsx`). It trades its device sign-in for a one-time link (`POST /api/m/web` -> `/m/web?c=…`, 60 s). The web session renews from that device sign-in and ends when the device is signed out.
+
+## Live updates, alerts and speed (2026-12-17)
+- **Live push:** WebSocket `/api/live` (portal/live.js). Web uses the cookie session (same-origin only); phone uses `Authorization: Bearer` only (never a token in the URL). Max 20 connections per person. Events: `mail`, `chat`, `changed`, `alertmail`, `tabmail`, `wa`.
+- **New-mail alerts:** held until the inbox sorter has run (`/imports/sorter/now|ran/<sha1(email)>`), then fire once. "New" = id above the highest seen and received in the last hour; within 30 s of the person's own move only mail from the last 2 min counts (no re-alerts).
+- **Per-tab alerts/summaries:** Settings → Mail → Inbox tabs (`prefs.alertTabs`, `prefs.summaryTabs`). Primary always on.
+- **AI summaries:** written ahead for new Primary mail; `summaryOnce()` stops duplicate AI calls when the email is opened while one is in progress.
+- **Moved mail:** if the sorter moved an email (new id), opening it finds the new copy instead of "Email not found".
+- **Speed:** `[slow]` lines in the portal log list slow endpoints; the email assistant summary is the slow one (AI).
+
+## Mail actions (2026-12-17)
+- Bulk select on web (Rows/List/Bento) and phone: select all, read/unread, star, move, archive, spam/not spam, delete. Dropdown under the tick box.
+- Delete and move wait up to 25 s for the mail server. On timeout the server checks: only "not found" (404) or "now in Deleted" count as deleted; anything else shows "Could not delete". Folder counts recount in the background.
+
+## Error handling (2026-12-17)
+- Web `api()`: 30 s timeout, one retry for GETs on network/502/503/504, friendly messages (413/429/5xx), offline bar ("Back online"), toast for unhandled errors, image fallback (`img.imgfail`). Failed mark-read reverts. Offline send retries when back online (tab open).
+- Phone: errors shown for star/unread/sign-out/booking; crash reports to the server (`lib/errors.ts`, skips 401 and offline); offline bar and queued outbox (`lib/net.ts`).
+- Server: last-resort handler logs `[server-error]`. `uncaughtException` logs `[uncaught]` then exits (1); Docker `restart: unless-stopped` brings it back clean.
+
+## Admin security (2026-12-17)
+- Security dashboard: sign-ins by country (geoip-country, offline), 2-step coverage, unusual sign-in alerts by email every 10 min (internal `--` addresses excluded). Activity CSV export (`/api/admin/audit.csv`). Admin sections follow `#hash`.
+
+## Arabic (2026-12-17)
+- Per-person language (English / العربية), saved on the server (`prefs.lang`) and used on all devices. Web: runtime translator (`theme.js` + `ar.js`), RTL layout, Arabic dates. Phone: `i18n.ts` / `ar.ts`. AI briefing and answers in Arabic for Arabic users.
+
+## WhatsApp (2026-12-17, built, not live yet)
+- Company admin pastes Meta keys (Phone number ID, access token, app secret) in Company admin → WhatsApp; checked with Meta on save. Webhook `/wa/hook/<slug>` (signature-checked). Inbox on web (`/whatsapp`) and phone; 24 h reply window, templates outside it; media through the server.
+- Needs a Meta Business account + verified developer app first (not created yet).
+
+## Design rules
+- Dark mode is true black (never navy). No blur/frosted glass. No gradient buttons or cards: flat solid colours. Meet uses a plain background.
+
+## Phone app branches
+- `main` = 1.2.7 (native changes: Live Activities, widgets, deep links). Build with the Expo agent: iOS `eas build --platform ios --profile production --auto-submit`; Android (Cloverwright only) `eas build --platform android --profile cloverwright` then `eas submit --platform android --profile cloverwright --latest`.
+- `app-1.2.6` = over-the-air fixes for phones still on 1.2.6 (cherry-pick from main, typecheck, push; publishes automatically).
