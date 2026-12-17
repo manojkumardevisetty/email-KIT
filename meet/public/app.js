@@ -3,6 +3,10 @@
 (() => {
   const LK = window.LivekitClient;
   const $ = (id) => document.getElementById(id);
+  // shown inside a company's own web address: keep ?via=<that address> on reloads so Meet stays allowed in its frame
+  const VIA = new URLSearchParams(location.search).get('via') || '';
+  const withVia = (u) => (VIA && u.startsWith('/') ? `${u}${u.includes('?') ? '&' : '?'}via=${encodeURIComponent(VIA)}` : u);
+  window.GHMeetVia = withVia;
   const ROOM_RE = /^[a-z0-9][a-z0-9-]{2,62}$/;
   const enc = new TextEncoder(), dec = new TextDecoder();
   const S = { code: '', hostKey: '', isHost: false, room: null, recording: false, notesRun: false, notesOn: false, recOn: false, stream: null, audioCtx: null,
@@ -82,7 +86,7 @@
     const r = tk ? await post('/api/room', { ticket: tk }) : { error: '' };
     $('new').disabled = false;
     if (r.room) { store.set(`gh-host-${r.room}`, r.hostKey); return openLobby(r.room); }
-    if (S.home) { location.href = `${S.home.replace(/\/$/, '')}/meet/new`; return; }
+    if (S.home) { const u = `${S.home.replace(/\/$/, '')}/meet/new`; try { if (window.top !== window) { window.top.location.href = u; return; } } catch { /* fall through */ } location.href = u; return; }
     toast(r.error || 'Sign in to your GlobalHostia Workspace to start a meeting.');
   };
   // a signed-in subscriber gets a short-lived ticket from the Home app (same site, session cookie) to host
@@ -111,7 +115,7 @@
     const qs = new URLSearchParams(location.search), wantNotes = qs.get('notes') === '1';
     S.recOn = wantRec; S.notesOn = wantNotes;   // only a host can start them (checked again after joining)
     $('recToggle').setAttribute('aria-pressed', String(S.recOn)); $('notesToggle').setAttribute('aria-pressed', String(S.notesOn));
-    history.replaceState(null, '', `/${code}${wantRec || wantNotes ? '?' + [wantRec ? 'rec=1' : '', wantNotes ? 'notes=1' : ''].filter(Boolean).join('&') : ''}`);
+    history.replaceState(null, '', withVia(`/${code}${wantRec || wantNotes ? '?' + [wantRec ? 'rec=1' : '', wantNotes ? 'notes=1' : ''].filter(Boolean).join('&') : ''}`));
     $('roomLabel').textContent = code; $('roomTitle').textContent = S.isHost ? 'Your meeting' : 'Join the meeting';
     $('notesToggle').hidden = !S.isHost; $('recToggle').hidden = !S.isHost; $('joinBtn').textContent = S.isHost ? 'Start meeting' : 'Join now';
     $('previewAv').textContent = initials($('name').value);
@@ -138,7 +142,7 @@
     c.onclick = () => { $('joinForm').classList.add('edit'); $('name').focus(); }; p.append(c);
   }
   // back: inside the app it closes the call screen; on the web it goes to the start page
-  $('lobBack').onclick = () => { stopPreview(); if (window.ReactNativeWebView) toApp({ type: 'close' }); else { history.replaceState(null, '', '/'); show('start'); } };
+  $('lobBack').onclick = () => { stopPreview(); if (window.ReactNativeWebView) toApp({ type: 'close' }); else { history.replaceState(null, '', withVia('/')); show('start'); } };
   $('lobSet').onclick = () => $('pSet').click();
   $('copy2').onclick = copyLink;
   $('notesToggle').onclick = () => { S.notesOn = !S.notesOn; $('notesToggle').setAttribute('aria-pressed', String(S.notesOn)); };
@@ -757,7 +761,7 @@
   const leaveNow = () => {
     clearInterval(S.timerT); clearTimeout(S.hostT); S.leftByMe = true;
     if (S.isHost && S.recording) post('/api/record/stop', { room: S.code, hostKey: S.hostKey });
-    S.room ? S.room.disconnect() : location.assign(`/${S.code}`);
+    S.room ? S.room.disconnect() : location.assign(withVia(`/${S.code}`));
   };
   $('leave').onclick = () => {
     if (!(S.isHost && S.room && S.room.remoteParticipants.size)) return leaveNow();
@@ -783,7 +787,7 @@
     try { await post(`/api/host/${S.code}`, { hostKey: S.hostKey, action: 'end' }); } catch {}
     $('leaveSheet').hidden = true; if (S.room) S.room.disconnect();
   };
-  $('rejoin').onclick = () => location.assign(`/${S.code}`);
+  $('rejoin').onclick = () => location.assign(withVia(`/${S.code}`));
   $('aloneCopy').onclick = copyLink;
   $('aloneShare').onclick = async () => { const url = `${location.origin}/${S.code}`; if (navigator.share) { try { await navigator.share({ title: 'Join my meeting', text: inviteText().replace(url, '').trim(), url }); return; } catch {} } copyLink(); };
   document.addEventListener('keydown', (e) => {
