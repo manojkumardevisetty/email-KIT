@@ -1021,7 +1021,8 @@ app.post('/api/w/chat/:token/call', jsonBody, W_(async (t, r) => {
   const who = String(r.s.user.email), hist = rings.get(who) || [], now = Date.now();
   if (hist.filter((x) => x > now - 3600e3).length >= 20 || (rings.get(`${who}:${r.params.token}`) || [0])[0] > now - 20e3) { const e = new Error('You just rang. Wait a few seconds.'); e.status = 429; throw e; }
   rings.set(who, [...hist, now]); rings.set(`${who}:${r.params.token}`, [now]);
-  const link = String(r.body?.link || ''); if (!new RegExp(`^${MEET_ORIGIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/[a-z0-9-]{6,40}$`).test(link) && !/^https:\/\/[a-z0-9.-]+\/meet\/[a-z0-9-]{6,40}$/.test(link)) { const e = new Error('Bad meeting link'); e.status = 400; throw e; }
+  const link = String(r.body?.link || ''); const coLink = /^https:\/\/([a-z0-9.-]+)\/meet\/[a-z0-9-]{6,40}$/.exec(link);   // a company's own address, only if it is registered
+  if (!new RegExp(`^${MEET_ORIGIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/[a-z0-9-]{6,40}$`).test(link) && !(coLink && await Brands.byHost(coLink[1]).catch(() => null))) { const e = new Error('Bad meeting link'); e.status = 400; throw e; }
   await W.post(t, r.params.token, `Join my video call: ${link}`);
   return Push.ring(t, r.params.token, link, r.s.user);
 }));

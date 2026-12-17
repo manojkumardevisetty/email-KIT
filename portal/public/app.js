@@ -83,6 +83,8 @@
     menu.insertBefore(add, before);
   }
 
+  // a meeting link (meet.<ours>/code or company.com/meet/code) opened inside this workspace: /meet/<code>
+  const meetHref = (u) => { try { const x = new URL(u); const code = x.pathname.split('/').filter(Boolean).pop() || ''; return /^[a-z0-9][a-z0-9-]{2,62}$/i.test(code) ? `/meet/${code.toLowerCase()}${x.search}` : '/meet'; } catch { return '/meet'; } };
   function links(l) {
     L = l;
     document.querySelectorAll('[data-link]').forEach((a) => { if (l[a.dataset.link]) a.href = l[a.dataset.link]; });
@@ -123,14 +125,14 @@
       const mins = Math.round((next.start - now) / 60000);
       const k = el('div', 'next__k'); k.append(el('i'), mins > 0 ? `Next · in ${mins < 60 ? mins + ' min' : Math.round(mins / 60) + ' h'}` : 'Happening now');
       c.append(k, el('div', 'next__t', next.title), el('div', 'next__m', `${hm(next.start)} – ${hm(next.end)}${next.location && !next.meet ? ' · ' + next.location : ''}`));
-      if (next.meet) { const j = el('a', null, 'Join'); j.href = next.meet; c.appendChild(j); }
+      if (next.meet) { const j = el('a', null, 'Join'); j.href = meetHref(next.meet); c.appendChild(j); }
       box.appendChild(c);
     }
     const rest = events.filter((e) => e !== next);
     if (!events.length) box.appendChild(el('div', 'empty', 'No meetings today. Enjoy the focus time.'));
     for (const e of rest) {
       const over = !e.allDay && e.end < now;
-      const a = el(e.meet && !over ? 'a' : 'div', 'ev'); if (e.meet && !over) a.href = e.meet;
+      const a = el(e.meet && !over ? 'a' : 'div', 'ev'); if (e.meet && !over) a.href = meetHref(e.meet);
       a.dataset.find = `${e.title} ${e.location}`.toLowerCase();
       const bar = el('span', 'ev__bar'); bar.style.background = e.color || '#5b34d0';
       const t = el('span'); t.append(el('b', null, e.title), el('small', null, [e.calendar, e.location].filter(Boolean).join(' · ')));
@@ -221,7 +223,7 @@
     const src = $('briefSrc'); src.replaceChildren();
     const chip = (label, href) => { const a = el('a', null, label); a.href = href; a.title = label; src.appendChild(a); };
     for (const n of b?.steps || []) chip(`📝 ${n.meeting} · ${n.task}`, `/recordings?r=${encodeURIComponent(n.file)}`);
-    for (const e of b?.events || []) chip(`📅 ${e.time} · ${e.title}`, e.meet ? `/meet/${String(e.meet).replace(/^https?:\/\/[^/]+\//, '')}` : L.calendar || '/calendar');
+    for (const e of b?.events || []) chip(`📅 ${e.time} · ${e.title}`, e.meet ? meetHref(e.meet) : L.calendar || '/calendar');
     for (const m of (b?.mail || []).slice(0, 5)) chip(`${m.flagged ? '★' : '✉'} ${m.from} · ${m.subject}`, `/mail?box=${b.mailboxId}&m=${m.id}`);
     for (const c of b?.chats || []) chip(`💬 ${c.name} · ${c.unread} new`, `/chat?c=${encodeURIComponent(c.token)}`);
     src.hidden = !src.children.length;
