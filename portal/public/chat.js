@@ -38,7 +38,7 @@
     // Video call: posts the link in the chat and rings the others' phones
     const meet = btn('btn', 'meet', 'Video call', async () => {
       const a = 'abcdefghijkmnopqrstuvwxyz23456789', c = [...crypto.getRandomValues(new Uint8Array(10))].map((x) => a[x % a.length]).join('');
-      const link = `${S.me.links.meet.replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}`;
+      const link = `${(S.me.links.meetShare || S.me.links.meet).replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}`;
       const w = null;   // opens below, inside the workspace (/meet/<code>)
       try { const x = await api(`/api/w/chat/${r.token}/call`, { method: 'POST', body: { link } }); if (x.rang) toast(`Ringing ${x.rang} ${x.rang === 1 ? 'phone' : 'phones'}`); }
       catch (e) { toast(e.message); } if (!w) location.href = `/meet${new URL(link).pathname}`; });

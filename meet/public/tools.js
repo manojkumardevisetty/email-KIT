@@ -342,7 +342,7 @@
         const n = el('div', 'mrow__n'); const ttl = el('b', null, e.title); if (soon) ttl.appendChild(el('span', 'soon', mins <= 0 ? 'NOW' : `IN ${mins} MIN`));
         n.append(ttl, el('small', null, [...(e.who || []), (e.meet || '').replace(/^.*\//, '')].filter(Boolean).join(' · ')));
         const code = (e.meet || '').replace(/^.*\//, '').toLowerCase();
-        r.append(t, el('i', 'mrow__bar'), n, btn('btn' + (soon ? ' btn--primary' : ''), 'Join', () => (/^[a-z0-9][a-z0-9-]{2,62}$/.test(code) && e.meet.includes(location.host) ? M.openLobby(code) : location.assign((window.GHMeetVia || ((u) => u))(e.meet))), soon ? 'i-cam' : null));
+        r.append(t, el('i', 'mrow__bar'), n, btn('btn' + (soon ? ' btn--primary' : ''), 'Join', () => (/^[a-z0-9][a-z0-9-]{2,62}$/.test(code) && (e.meet.includes(location.host) || /\/meet\/[a-z0-9-]+/.test(e.meet)) ? M.openLobby(code) : location.assign((window.GHMeetVia || ((u) => u))(e.meet))), soon ? 'i-cam' : null));
         list.appendChild(r);
       }
     };

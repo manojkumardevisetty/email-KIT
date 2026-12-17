@@ -187,7 +187,7 @@
       let st = all.checked ? day.getTime() : at(sIn.value), en = all.checked ? day.getTime() + DAY : at(eIn.value); if (en <= st) en += DAY;
       let meet = '';
       if (online.checked) { const r = crypto.getRandomValues(new Uint8Array(10)), a = 'abcdefghijkmnopqrstuvwxyz23456789', c = [...r].map((x) => a[x % a.length]).join('');
-        meet = `${(S.me.links.meet || '').replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}${autoRec.checked || autoNotes.checked ? '?' + [autoRec.checked ? 'rec=1' : '', autoNotes.checked ? 'notes=1' : ''].filter(Boolean).join('&') : ''}`; }
+        meet = `${(S.me.links.meetShare || S.me.links.meet || '').replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}${autoRec.checked || autoNotes.checked ? '?' + [autoRec.checked ? 'rec=1' : '', autoNotes.checked ? 'notes=1' : ''].filter(Boolean).join('&') : ''}`; }
       save.disabled = true;
       try { const r = await api('/api/w/cal/events', { method: 'POST', body: { title: t.value, start: st, end: en, allDay: all.checked, attendees: who.value, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
           location: loc.value || meet, description: [desc.value, meet ? `Join online: ${meet}` : ''].filter(Boolean).join('\n\n'), alarm: Number(alarm.value), calendar: cal.value } });

@@ -193,7 +193,7 @@ const TOOLS = {
     const tz = await tzOf(user, brand), start = at(a.start, tz), end = a.end ? at(a.end, tz) : start + 3600_000;
     if (!(start > 0)) throw bad('start must be an ISO date-time, e.g. 2026-12-10T10:00:00+04:00');
     let meet = '';
-    if (a.online !== false && plan.features.includes('meet')) { const c = randomBytes(10).toString('hex').replace(/[^a-z0-9]/g, ''); meet = `${links.meet.replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}`; }
+    if (a.online !== false && plan.features.includes('meet')) { const c = randomBytes(10).toString('hex').replace(/[^a-z0-9]/g, ''); meet = `${(links.meetShare || links.meet).replace(/\/$/, '')}/${c.slice(0, 3)}-${c.slice(3, 7)}-${c.slice(7, 10)}`; }
     const r = await W.createEvent(t, user, { title: S(a.title, 200), start, end, allDay: !!a.all_day, attendees: [].concat(a.attendees || []).join(','), location: S(a.location, 300) || meet,
       description: [S(a.description, 5000), meet ? `Join online: ${meet}` : ''].filter(Boolean).join('\n\n'), alarm: N(a.reminder_minutes, 10), tz });
     return { created: true, invited: r.invited, meeting_link: meet || null, start: ts(start), time_zone: tz };

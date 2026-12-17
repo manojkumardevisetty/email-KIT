@@ -99,7 +99,7 @@ function parseEvents(ics, calName, color, href = '', calHref = '') {
     if (!start) continue;
     const text2 = (k) => (get(k)?.value || '').replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1');
     const blob = `${text2('LOCATION')} ${text2('DESCRIPTION')} ${text2('URL')}`;
-    const meet = /https:\/\/meet\.[^\s"<>]+/.exec(blob)?.[0] || '';
+    const meet = /https:\/\/(?:meet\.[^\s"<>]+|[a-z0-9.-]+\/meet\/[a-z0-9][a-z0-9-]{2,62}[^\s"<>]*)/i.exec(blob)?.[0] || '';
     const attendees = [...body.matchAll(/^ATTENDEE[^\n]*?mailto:([^\s\n]+)/gim)].map((m) => m[1].toLowerCase());
     out.push({ title: text2('SUMMARY') || '(no title)', start: start.t, end: end ? end.t : start.t + 3600_000, allDay: start.allDay,
       location: text2('LOCATION'), description: text2('DESCRIPTION').slice(0, 2000), meet, calendar: calName, calHref, color, href, uid: text2('UID'),
