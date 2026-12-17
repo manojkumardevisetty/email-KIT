@@ -106,3 +106,6 @@ body.embed .ft{margin-top:12px}
 body.embed .sheet{position:absolute;min-height:100%}
 body.embed .scrim{position:absolute}
 body.pop .who{padding-right:44px}
+
+/* reschedule notice */
+.bk__move{max-width:1100px;margin:12px auto 0;padding:10px 14px;border:1px solid var(--line,#ddd);border-radius:12px;font-size:14px;background:var(--soft,#f6f6f6)}

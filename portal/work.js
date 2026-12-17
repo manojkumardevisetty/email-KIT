@@ -388,9 +388,10 @@ export async function createEvent(t, user, body) {
   const data = ics({ uid, title, start, end, allDay: !!body.allDay, location: clean(body.location, 300), description: clean(body.description, 5000),
     organizer: attendees.length ? { name: user.name, email: user.email } : null, attendees: attendees.filter((a) => a !== user.email.toLowerCase()), alarmMin: Number(body.alarm ?? 10), quiet: !!body.quiet, repeat: REPEAT[body.repeat] ? body.repeat : undefined,
     tz: validTz(body.tz) || validTz(process.env.WORKSPACE_TIMEZONE) || 'UTC' });
-  const put = () => nc(t, `${cal.href.replace(/\/?$/, '/')}${enc(uid.split('@')[0])}.ics`, { method: 'PUT', body: data, headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' } });
+  const href = `${cal.href.replace(/\/?$/, '/')}${enc(uid.split('@')[0])}.ics`;
+  const put = () => nc(t, href, { method: 'PUT', body: data, headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' } });
   await put().catch(async (e) => { if (/-> 4\d\d$/.test(e.message) && !/-> 40[78]$/.test(e.message)) throw e; await new Promise((r) => setTimeout(r, 1500)); return put().catch((e2) => { if (!/-> 412$/.test(e2.message)) throw e2; }); });   // 412 on the retry: the first save did land
-  return { ok: true, invited: attendees.length };
+  return { ok: true, invited: attendees.length, href };
 }
 export async function deleteEvent(t, user, href) {
   href = String(href || '');
@@ -783,3 +784,17 @@ export async function saveNote(t, uid, body) {
   return { path, title: path.split('/').pop().replace(/\.(md|txt)$/i, ''), modified: Date.now() };
 }
 export async function deleteNote(t, uid, p) { if (!safePath(p).startsWith(NOTES + '/')) throw bad('Bad note'); return del(t, uid, p); }
+
+// set one guest's answer (ACCEPTED / DECLINED) on an event in the owner's calendar
+export async function setAttendee(t, href, email, status) {
+  if (!/^\/remote\.php\/dav\/calendars\/[^?#]+\.ics$/.test(href)) throw bad('Unknown event');
+  const r = await nc(t, href, { headers: { Accept: 'text/calendar' } }); const etag = r.headers.get('etag');
+  const lines = (await r.text()).replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  const who = String(email).toLowerCase(); let hit = false;
+  const out = lines.map((l) => { if (!/^ATTENDEE[;:]/i.test(l) || !l.toLowerCase().includes(`mailto:${who}`)) return l; hit = true;
+    return l.replace(/;PARTSTAT=[^;:]*/i, '').replace(/;RSVP=TRUE/i, '').replace(/^ATTENDEE/i, `ATTENDEE;PARTSTAT=${status}`); });
+  if (!hit) throw bad('You are not on this meeting');
+  await nc(t, href, { method: 'PUT', body: out.join('\r\n'), headers: { 'Content-Type': 'text/calendar; charset=utf-8', ...(etag ? { 'If-Match': etag } : {}) } });
+  const title = (out.find((l) => /^SUMMARY[;:]/i.test(l)) || '').replace(/^SUMMARY[^:]*:/i, '').replace(/\\([,;\\])/g, '$1');
+  return { ok: true, title };
+}

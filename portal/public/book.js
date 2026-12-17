@@ -90,6 +90,14 @@
   const shut = () => { $('scrim').hidden = true; $('sheet').hidden = true; document.querySelectorAll('.t.sel').forEach((x) => x.classList.remove('sel')); };
   $('x').onclick = shut; $('scrim').onclick = shut; addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheet').hidden) shut(); });
 
+  // opened from "Reschedule" in the email: same person, pick a new time; the old one is removed once the new one is booked
+  const RES = new URLSearchParams(location.search).get('r') || '';
+  let RESV = null; try { RESV = RES ? JSON.parse(atob(RES.replace(/-/g, '+').replace(/_/g, '/'))) : null; } catch { RESV = null; }
+  if (RESV) {
+    const f0 = $('f'); if (RESV.n) f0.querySelector('input[name=name]').value = RESV.n; if (RESV.e) f0.querySelector('input[name=email]').value = RESV.e;
+    const tip = document.createElement('div'); tip.className = 'bk__move'; tip.textContent = 'Pick a new time. Your current booking is replaced once you book.';
+    const main = document.querySelector('main') || document.body; main.prepend(tip); $('go').textContent = 'Move meeting';
+  }
   $('f').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = new FormData(e.target), go = $('go');
     const name = String(f.get('name') || '').trim(), email = String(f.get('email') || '').trim();
@@ -98,7 +106,7 @@
     go.disabled = true; go.textContent = 'Booking…'; $('err').textContent = '';
     try {
       const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-gh': '1' },
-        body: JSON.stringify({ name, email, note: f.get('note'), start: S.slot, minutes: S.minutes, tz: guestTz, website: f.get('website'), source: new URLSearchParams(location.search).get('embed') === '1' ? 'embed' : 'page' }) });
+        body: JSON.stringify({ name, email, note: f.get('note'), start: S.slot, minutes: S.minutes, tz: guestTz, website: f.get('website'), reschedule: RESV ? RES : undefined, source: new URLSearchParams(location.search).get('embed') === '1' ? 'embed' : 'page' }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { $('err').textContent = j.error || 'Could not book. Try again.'; if (r.status === 409) { S.cache.clear(); drawWeek(); } return; }
       $('formv').hidden = true; $('donev').hidden = false; $('x').onclick = () => { shut(); S.cache.clear(); drawWeek(); };
@@ -108,7 +116,7 @@
         $('copy').onclick = async () => { try { await navigator.clipboard.writeText(j.meet); $('copy').textContent = 'Copied'; } catch { /* the link is on screen */ } }; }
       else { $('join').hidden = true; $('meet').parentElement.hidden = true; }
     } catch { $('err').textContent = 'No connection. Try again.'; }
-    finally { go.disabled = false; go.textContent = 'Book meeting'; }
+    finally { go.disabled = false; go.textContent = RESV ? 'Move meeting' : 'Book meeting'; }
   });
   // embedded on another website (<script src=".../book-embed.js">): fit the frame's height and tell the page about bookings
   const EMBED = new URLSearchParams(location.search).get('embed') === '1';

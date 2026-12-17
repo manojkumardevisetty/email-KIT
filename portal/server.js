@@ -432,7 +432,15 @@ app.post('/api/book/:slug', express.json({ limit: '8kb' }), bookLimit(20), async
   if (!req.is('application/json')) return res.status(415).json({ error: 'Send JSON (Content-Type: application/json)' });
   if (req.body?.website) return res.json({ ok: true });       // honeypot for bots
   try {
+    // a reschedule link carries the old event: check it belongs to this guest before booking the new time
+    let old = null;
+    if (req.body?.reschedule) { try { const o = JSON.parse(Buffer.from(String(req.body.reschedule).slice(0, 2000), 'base64url').toString());
+      if (o?.e === String(req.body.email || '').trim().toLowerCase() && o.s === rsvpSig(req.params.slug, o.h, o.e)) old = o; } catch { /* treat as a new booking */ } }
     const r = await Booking.book(req.params.slug, req.body || {}, LINKS.meet);
+    if (old) await Booking.cancel(req.params.slug, old.h).catch((e) => console.warn('booking move', e.message));
+    const tok = Buffer.from(JSON.stringify({ h: r.href, e: r.email, s: rsvpSig(r.slug, r.href, r.email) })).toString('base64url');
+    const again = Buffer.from(JSON.stringify({ h: r.href, e: r.email, n: r.name, s: rsvpSig(r.slug, r.href, r.email) })).toString('base64url');
+    const act = (a) => `${APP_URL}/book/${r.slug}/rsvp?a=${a}&t=${tok}`, moveUrl = `${APP_URL}/book/${r.slug}?r=${again}`;
     const when = (tz) => new Date(r.start).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: tz, timeZoneName: 'short' });
     const guestTz = /^[A-Za-z_]+\/[A-Za-z_+\-/0-9]+$/.test(req.body?.tz || '') ? req.body.tz : r.tz;
     // the guest's one email: the host company's name and logo, the join link and a calendar file (the calendar server's own invite is off)
@@ -442,23 +450,50 @@ app.post('/api/book/:slug', express.json({ limit: '8kb' }), bookLimit(20), async
     const esc = (x) => String(x || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const invite = W.ics({ uid: `${randomUUID()}@globalhostia`, title: `${r.title} with ${r.owner}`, start: r.start, end: r.end, location: r.meet,
       description: `Join online: ${r.meet}`, organizer: { name: r.owner, email: r.ownerEmail }, attendees: [r.email], method: 'REQUEST', tz: guestTz, alarmMin: 10 });
-    const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:520px;margin:0 auto;color:#111">
-      <div style="display:flex;align-items:center;gap:10px;padding:18px 0">${logo ? `<img src="${esc(logo)}" alt="" width="36" height="36" style="border-radius:8px;object-fit:contain">` : ''}<b style="font-size:16px">${esc(company || r.owner)}</b></div>
-      <h1 style="font-size:22px;margin:6px 0 14px">Your meeting with ${esc(r.owner)} is booked</h1>
-      <div style="border:1px solid #e6e6ea;border-radius:14px;padding:18px">
-        <div style="font-weight:700;font-size:16px;margin-bottom:6px">${esc(r.title)}</div>
-        <div style="color:#444;margin-bottom:14px">${esc(when(guestTz))}</div>
-        <a href="${esc(r.meet)}" style="display:inline-block;background:${color};color:#fff;text-decoration:none;padding:11px 18px;border-radius:10px;font-weight:700">Join meeting</a>
-        <div style="color:#666;font-size:13px;margin-top:12px">${esc(r.meet)}</div></div>
-      <p style="color:#666;font-size:13px">The calendar file is attached: open it to add the meeting to your calendar. Reply to this email to reach ${esc(r.owner)}.</p></div>`;
-    sendMail(r.email, `Confirmed: ${r.title} with ${r.owner}${company ? ` (${company})` : ''}`, `Hi ${r.name},\n\nYour meeting with ${r.owner}${company ? ` (${company})` : ''} is booked for ${when(guestTz)}.\n\nJoin online: ${r.meet}\n\nThe calendar file is attached.`, html,
+    const btn = (href, label, solid) => `<a href="${esc(href)}" style="display:inline-block;margin:0 8px 8px 0;padding:11px 18px;border-radius:10px;font-weight:700;font-size:14px;text-decoration:none;${solid ? `background:${color};color:#ffffff` : 'background:#ffffff;color:#111111;border:1px solid #d6d6dc'}">${label}</a>`;
+    const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111111"><tr><td align="center" style="padding:20px 12px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px">
+        <tr><td style="padding:4px 0 18px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
+          ${logo ? `<td style="padding-right:12px;vertical-align:middle"><img src="${esc(logo)}" alt="${esc(company)}" height="32" style="display:block;height:32px;width:auto;max-width:160px;border:0"></td>` : ''}
+          <td style="vertical-align:middle;font-weight:700;font-size:16px">${esc(company || r.owner)}</td></tr></table></td></tr>
+        <tr><td style="font-size:22px;font-weight:800;line-height:1.3;padding-bottom:14px">${old ? 'Your meeting is moved' : 'Your meeting is booked'}</td></tr>
+        <tr><td style="border:1px solid #e6e6ea;border-radius:14px;padding:18px">
+          <div style="font-weight:700;font-size:16px;margin-bottom:4px">${esc(r.title)} with ${esc(r.owner)}</div>
+          <div style="color:#444444;margin-bottom:14px">${esc(when(guestTz))}</div>
+          <a href="${esc(r.meet)}" style="display:inline-block;background:${color};color:#ffffff;text-decoration:none;padding:11px 18px;border-radius:10px;font-weight:700">Join meeting</a>
+          <div style="color:#666666;font-size:13px;margin-top:10px">${esc(r.meet)}</div></td></tr>
+        <tr><td style="padding:18px 0 6px;font-weight:700;font-size:14px">Going?</td></tr>
+        <tr><td>${btn(act('yes'), 'Accept', true)}${btn(act('no'), 'Decline', false)}${btn(moveUrl, 'Reschedule', false)}</td></tr>
+        <tr><td style="color:#666666;font-size:13px;padding-top:8px">The calendar file is attached: open it to add the meeting to your calendar. Reply to this email to reach ${esc(r.owner)}.</td></tr>
+      </table></td></tr></table>`;
+    sendMail(r.email, `${old ? 'Moved' : 'Confirmed'}: ${r.title} with ${r.owner}${company ? ` (${company})` : ''}`, `Hi ${r.name},\n\nYour meeting with ${r.owner}${company ? ` (${company})` : ''} is booked for ${when(guestTz)}.\n\nJoin online: ${r.meet}\n\nThe calendar file is attached.`, html,
       { fromName: company ? `${r.owner} · ${company}` : r.owner, replyTo: r.ownerEmail, attachments: [{ filename: 'invite.ics', content: invite, contentType: 'text/calendar; charset=utf-8; method=REQUEST' }] }).catch((e) => console.warn('booking mail', e.message));
-    sendMail(r.ownerEmail, `New booking: ${r.name} — ${when(r.tz)}`, `${r.name} <${r.email}> booked "${r.title}" for ${when(r.tz)}.${r.note ? `\n\nNote: ${r.note}` : ''}\n\nJoin online: ${r.meet}\n\nIt is in your calendar.`, undefined,
+    sendMail(r.ownerEmail, `${old ? 'Rescheduled' : 'New booking'}: ${r.name} — ${when(r.tz)}`, `${r.name} <${r.email}> ${old ? 'moved their meeting to' : 'booked'} "${r.title}" for ${when(r.tz)}.${r.note ? `\n\nNote: ${r.note}` : ''}\n\nJoin online: ${r.meet}\n\nIt is in your calendar.`, undefined,
       { fromName: company ? `${company} bookings` : 'Booking page', replyTo: r.email }).catch((e) => console.warn('booking mail', e.message));
     Booking.notify(r.ownerEmail, { event: 'booking.created', booking: { title: r.title, start: new Date(r.start).toISOString(), end: new Date(r.end).toISOString(), minutes: r.minutes, timezone: r.tz,
       meet: r.meet, guest: { name: r.name, email: r.email, note: r.note || '' }, owner: { name: r.owner, email: r.ownerEmail }, page: `${APP_URL}/book/${r.slug}`, source: String(req.body?.source || 'page').slice(0, 40) } }).catch(() => {});
     res.json({ ok: true, start: r.start, end: r.end, meet: r.meet, owner: r.owner, title: r.title });
   } catch (e) { bookErr(res, e); }
+});
+
+// Accept / Decline from the booking email. GET only shows a button (mail scanners open links), the POST records the answer.
+const rsvpSig = (slug, h, e) => createHmac('sha256', SECRET).update(`rsvp|${slug}|${h}|${e}`).digest('base64url').slice(0, 32);
+const rsvpPage = (res, title, body, form) => res.set({ 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' }).type('html').send(
+  `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="margin:0;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#f4f4f6;color:#111"><main style="max-width:420px;margin:12vh auto;background:#fff;border:1px solid #e6e6ea;border-radius:16px;padding:28px 24px;text-align:center"><h1 style="font-size:20px;margin:0 0 8px">${title}</h1><p style="color:#555;margin:0 0 18px">${body}</p>${form || ''}</main>`);
+const rsvpRead = (req) => { try { const o = JSON.parse(Buffer.from(String(req.query.t || '').slice(0, 2000), 'base64url').toString()); return o?.s === rsvpSig(req.params.slug, o.h, o.e) ? o : null; } catch { return null; } };
+app.get('/book/:slug/rsvp', (req, res) => {
+  const o = rsvpRead(req), yes = req.query.a === 'yes'; if (!o) return rsvpPage(res.status(400), 'This link is not valid', 'Open the latest email about this meeting.');
+  const h = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  rsvpPage(res, yes ? 'Accept this meeting?' : 'Decline this meeting?', yes ? 'The organiser will see that you are coming.' : 'The organiser will see that you can\u2019t make it.',
+    `<form method="post"><button style="border:0;border-radius:10px;padding:12px 22px;font:700 15px system-ui;background:${yes ? '#111' : '#b3261e'};color:#fff;cursor:pointer">${yes ? 'Accept' : 'Decline'}</button></form><p style="margin:16px 0 0"><a style="color:#555" href="/book/${h(req.params.slug)}?r=${h(Buffer.from(JSON.stringify({ h: o.h, e: o.e, s: o.s })).toString('base64url'))}">Pick another time instead</a></p>`);
+});
+app.post('/book/:slug/rsvp', bookLimit(30), async (req, res) => {
+  const o = rsvpRead(req), yes = req.query.a === 'yes'; if (!o) return rsvpPage(res.status(400), 'This link is not valid', 'Open the latest email about this meeting.');
+  try {
+    const r = await Booking.respond(req.params.slug, o.h, o.e, yes ? 'ACCEPTED' : 'DECLINED');
+    sendMail(r.ownerEmail, `${yes ? 'Accepted' : 'Declined'}: ${r.title}`, `${o.e} ${yes ? 'accepted' : 'declined'} "${r.title}". Your calendar is updated.`).catch(() => {});
+    rsvpPage(res, yes ? 'You\u2019re going' : 'Declined', yes ? `${r.owner} will see that you accepted.` : `${r.owner} will see that you declined.`);
+  } catch (e) { rsvpPage(res.status(e.status || 500), 'Could not update the meeting', e.status === 400 || e.status === 404 ? 'It may have been moved or cancelled.' : 'Try again in a minute.'); }
 });
 
 // everything below needs a session
