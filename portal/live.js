@@ -4,11 +4,13 @@
 // moves, deletes or sends. Each page/app then refreshes only what it shows.
 import { WebSocketServer } from 'ws';
 
-const PING = 25_000, MAIL_EVERY = 5_000, CHAT_EVERY = 10_000;
+const PING = 25_000, MAIL_EVERY = 5_000, CHAT_EVERY = 10_000, MAX_CONNS = 20;
+let onNew = null;   // (email, token, ids) => warm summaries for new mail
 const people = new Map();   // email -> { conns:Set<{ws,tok}>, timer, sig, chatSig, chatAt, busy }
 
 /** @param {{ server: import('http').Server, auth: (req) => Promise<null|{ email: string, tok: () => Promise<string|null> }>, W: any }} o */
-export function start({ server, auth, W }) {
+export function start({ server, auth, W, newMail }) {
+  onNew = newMail || null;
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
   server.on('upgrade', async (req, socket, head) => {
     if (!String(req.url || '').startsWith('/api/live')) return;   // only this path; leave other upgrades alone
@@ -28,6 +30,8 @@ function all(email, msg) { const p = people.get(email); if (p) for (const c of p
 function join(who, ws, W) {
   const email = who.email.toLowerCase();
   let p = people.get(email); if (!p) { p = { conns: new Set(), timer: 0, sig: '', chatSig: '', chatAt: 0, busy: false }; people.set(email, p); }
+  // at most 20 open pages/apps per person: the oldest one closes (it reconnects if still in use)
+  if (p.conns.size >= MAX_CONNS) { const old = p.conns.values().next().value; p.conns.delete(old); try { old.ws.close(4000, 'too many'); } catch { /* gone */ } }
   const c = { ws, tok: who.tok, alive: true }; p.conns.add(c);
   ws.on('pong', () => { c.alive = true; });
   ws.on('message', () => { c.alive = true; });   // clients may send "ping" text
@@ -51,14 +55,19 @@ async function check(email, W) {
     // any open connection's sign-in will do (they are all this person)
     let t = null; for (const c of p.conns) { t = await c.tok().catch(() => null); if (t) break; }
     if (!t) return;
-    const b = await W.boxes(t).catch(() => null);
-    const inbox = b?.connected && b.boxes.find((x) => x.role === 'inbox');
+    let b = await W.boxes(t).catch(() => null);
+    let inbox = b?.connected && b.boxes.find((x) => x.role === 'inbox');
     if (inbox) {
+      // list first (it syncs the folder), then the counts, so the new email and its unread number arrive together
       const m = await W.messages(t, inbox.id, { limit: 6 }).catch(() => null);
+      const b2 = await W.boxes(t).catch(() => null); if (b2?.connected) { b = b2; inbox = b.boxes.find((x) => x.role === 'inbox') || inbox; }
       const latest = (m?.messages || []).map((x) => ({ id: x.id, from: x.from?.name || x.from?.email || '', subject: x.subject, unread: x.unread, date: x.date }));
       const sig = `${inbox.unread}|${latest.map((x) => `${x.id}${x.unread ? 'u' : ''}`).join(',')}|${b.boxes.map((x) => `${x.id}:${x.unread}`).join(',')}`;
       if (sig !== p.sig) {
         const msg = { t: 'mail', unread: inbox.unread, latest, boxes: b.boxes.map((x) => ({ id: x.id, unread: x.unread })) };
+        const before = new Set((p.lastIds || [])); p.lastIds = latest.map((x) => x.id);
+        const fresh = latest.filter((x) => x.unread && !before.has(x.id)).map((x) => x.id);
+        if (before.size && fresh.length && onNew) Promise.resolve(onNew(email, t, fresh.slice(0, 3))).catch(() => {});
         p.sig = sig; p.last = JSON.stringify(msg); all(email, msg);
       }
     }
