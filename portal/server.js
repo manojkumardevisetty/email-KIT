@@ -830,9 +830,7 @@ app.get('/api/w/mail/message/:id/assist', W_(async (t, r) => {   // kept per per
   const rulesOnly = !(await planOf(r)).features.includes('assistant');
   const who = String(r.s.user?.email || '').toLowerCase(), k = who && `${who}|${r.params.id}|${rulesOnly ? 'r' : 'a'}`, hit = k && AssistCache.get(k);
   if (hit) return hit;
-  const v = await AI.summarizeMail(await W.message(t, r.params.id), rulesOnly);
-  if (k && (v.ai || rulesOnly)) AssistCache.set(k, v);
-  return v;
+  return summaryOnce(k, t, r.params.id, rulesOnly);
 }));
 app.post('/api/w/mail/bulk', jsonBody, W_((t, r) => W.bulk(t, r.body || {})));
 app.post('/api/w/mail/box/:id/read-all', W_((t, r) => W.readAll(t, r.params.id)));
@@ -1267,11 +1265,20 @@ setInterval(async () => {
 }, 10 * 60_000).unref();
 const server = app.listen(Number(env.PORT || 3000), () => { console.log(`Workspace home on ${APP_URL}`); Billing.startLoop(); });
 // live updates over one WebSocket per page/app: the web uses its session cookie (same site only), the phone its device token
+// one AI request per email: opening an email while its background summary is still being written waits for that one
+const summaryWork = new Map();
+function summaryOnce(k, t, id, rulesOnly) {
+  if (k && summaryWork.has(k)) return summaryWork.get(k);
+  const p = (async () => { const v = await AI.summarizeMail(await W.message(t, id), rulesOnly); if (k && (v.ai || rulesOnly)) AssistCache.set(k, v); return v; })()
+    .finally(() => { if (k) summaryWork.delete(k); });
+  if (k) summaryWork.set(k, p);
+  return p;
+}
 // new mail: prepare its summary in the background, so opening it shows the summary at once
 const warmSummary = async (email, t, ids) => {
   const rulesOnly = !Brands.tierOf(await Brands.byEmail(email)).features.includes('assistant');
   for (const id of ids) { const k = `${email}|${id}|${rulesOnly ? 'r' : 'a'}`; if (AssistCache.get(k)) continue;
-    const v = await AI.summarizeMail(await W.message(t, id), rulesOnly).catch(() => null); if (v && (v.ai || rulesOnly)) AssistCache.set(k, v); }
+    await summaryOnce(k, t, id, rulesOnly).catch(() => null); }
 };
 Live.start({ server, W, newMail: warmSummary, auth: async (req) => {
   const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');   // header only: never a token in the address
