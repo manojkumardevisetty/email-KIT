@@ -1344,7 +1344,7 @@ Live.start({ server, W, newMail: warmSummary, prefs: (email) => Prefs.get(email)
 server.requestTimeout = 300_000; server.headersTimeout = 65_000; server.keepAliveTimeout = 61_000;   // slow uploads still fit; idle sockets close after the proxy's
 // a stray failed promise is logged, never takes everyone's session down
 process.on('unhandledRejection', (e) => console.error('[unhandled]', e?.stack || e));
-process.on('uncaughtException', (e) => console.error('[uncaught]', e?.stack || e));
+process.on('uncaughtException', (e) => { console.error('[uncaught]', e?.stack || e); setTimeout(() => process.exit(1), 200).unref(); }); // log, then exit: Docker (restart: unless-stopped) brings it back clean
 // deploys: finish requests in flight (up to 10 s), then exit
 const stop = () => { console.log('Shutting down'); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 10_000).unref(); };
 process.once('SIGTERM', stop); process.once('SIGINT', stop);
