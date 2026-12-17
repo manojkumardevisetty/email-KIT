@@ -101,3 +101,9 @@
 .og-pick img{width:100%;height:auto;aspect-ratio:1200/630;border-radius:8px;display:block;background:#f2f2f4}
 .og-pick.on{border-color:var(--accent,#5b34d0);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#5b34d0) 20%,transparent)}
 .og-name{display:flex;flex-direction:column;gap:2px;padding:0 4px 4px}
+
+/* web address: DNS record table */
+.dns-table{border:1px solid var(--line,#e3e3e8);border-radius:12px;overflow:hidden}
+.dns-table tr+tr th,.dns-table tr+tr td{border-top:1px solid var(--line,#e3e3e8)}
+.dns-table code{font-size:15px;font-weight:600}
+@media (max-width:600px){.dns-table th{width:auto!important}}
