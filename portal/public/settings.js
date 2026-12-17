@@ -126,7 +126,7 @@
       }
       const on = el('input'); on.type = 'checkbox'; on.className = 'switch'; on.checked = st.enabled;
       const link = el('input'); link.readOnly = true; link.value = st.url;
-      const copy = btn('btn', 'check', 'Copy link', async () => { try { await navigator.clipboard.writeText(st.url); toast('Link copied'); } catch { link.select(); } });
+      const copy = btn('btn', 'copy', 'Copy', async () => { try { await navigator.clipboard.writeText(st.url); toast('Link copied'); } catch { link.select(); } });
       const open = el('a', 'btn', 'Preview'); open.href = st.url; open.target = '_blank'; open.rel = 'noopener';
       const slug = el('input'); slug.value = st.slug; slug.maxLength = 40; slug.setAttribute('aria-label', 'Your link name');
       const title = el('input'); title.value = st.title; title.maxLength = 80;
