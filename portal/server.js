@@ -29,6 +29,7 @@ import * as Importer from './importer.js';
 import * as Booking from './booking.js';
 import { sendMail } from './mailops.js';
 import * as Live from './live.js';
+import * as WA from './whatsapp.js';
 import * as Attendance from './attendance.js';
 import { createReadStream, statSync, readFileSync } from 'node:fs';
 import { readFile, writeFile, rename } from 'node:fs/promises';
@@ -593,6 +594,17 @@ app.get('/meet/:code', async (req, res, next) => {
   res.redirect(302, `${MEET_ORIGIN}/${c}`);
 });
 
+// WhatsApp webhook from Meta (public; each call is checked against the company's app secret)
+app.get('/wa/hook/:slug', async (req, res) => { const c = await WA.verifyHook(req.params.slug, req.query).catch(() => null); return c ? res.type('text').send(c) : res.sendStatus(403); });
+app.post('/wa/hook/:slug', express.raw({ type: '*/*', limit: '2mb' }), async (req, res) => {
+  try {
+    const changed = await WA.receive(req.params.slug, req.body, req.get('x-hub-signature-256'));
+    res.sendStatus(200);
+    if (changed.length) { const b = await Brands.get(req.params.slug).catch(() => null);
+      if (b) { const items = changed.filter((x) => !x.status).map((x) => ({ wa: x.wa, name: x.name, text: String(x.text || '').slice(0, 140), assigned: x.assigned }));
+        Live.company(b.domains, { t: 'wa', items, changed: true }); Push.whatsapp(b.domains, items).catch(() => {}); } }
+  } catch (e) { res.sendStatus(e.status === 401 ? 401 : 200); }
+});
 // everything below needs a session
 app.use(async (req, res, next) => {
   if (req.path === '/healthz' || req.path.startsWith('/assets/') || /\.(css|js|svg|png|ico|webmanifest)$/.test(req.path)) return next();
@@ -659,7 +671,7 @@ async function me(req) {
   // time zone: the person's own choice, else the company's, else the server default (Asia/Dubai)
   const companyTz = W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai';
   const pr = await Prefs.get(email), userTz = W.validTz(pr.timezone) || null;
-  return { lang: pr.lang === 'ar' || pr.lang === 'en' ? pr.lang : '', user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: linksFor(brand), billing: billingOf(brand), assistant: AI.enabled() && plan.features.includes('assistant'),
+  return { wa: brand ? await WA.configured(brand.slug).catch(() => false) : false, lang: pr.lang === 'ar' || pr.lang === 'en' ? pr.lang : '', user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: linksFor(brand), billing: billingOf(brand), assistant: AI.enabled() && plan.features.includes('assistant'),
     tz: userTz || companyTz, companyTz, userTz, hour12: pr.hour12 === true };
 }
 app.get('/api/me', async (req, res) => res.set('Cache-Control', 'no-store').json(await me(req)));
@@ -709,6 +721,15 @@ const W_ = (fn) => async (req, res) => {
     res.status(e.status || 502).json({ error: e.status ? e.message : 'The workspace did not answer. Try again in a moment.' }); }
 };
 const jsonBody = express.json({ limit: '1mb' });
+// WhatsApp inbox (for everyone in a company that connected WhatsApp)
+const waSlug = async (req) => { const b = await Brands.byEmail(req.s.user.email); if (!b || !(await WA.configured(b.slug))) { const e = new Error('WhatsApp is not connected for your company. Your company admin can connect it in Company admin → WhatsApp.'); e.status = 404; throw e; } return b; };
+const WAh = (fn) => async (req, res) => { try { const b = await waSlug(req); res.set('Cache-Control', 'no-store').json(await fn(b, req)); } catch (e) { res.status(e.status || 502).json({ error: e.status ? e.message : 'WhatsApp did not answer. Try again.' }); } };
+app.get('/api/w/wa', WAh((b, r) => WA.list(b.slug, { filter: String(r.query.filter || 'open'), me: r.s.user.email.toLowerCase() })));
+app.get('/api/w/wa-templates', WAh((b) => WA.templates(b.slug)));
+app.get('/api/w/wa-media/:id', async (req, res) => { try { const b = await waSlug(req); const m = await WA.media(b.slug, req.params.id); res.set({ 'Content-Type': m.type, 'Cache-Control': 'private, max-age=3600', 'Content-Disposition': 'inline' }).send(m.body); } catch (e) { res.status(e.status || 502).send(e.message); } });
+app.get('/api/w/wa/:wa', WAh((b, r) => WA.get(b.slug, r.params.wa)));
+app.post('/api/w/wa/:wa', jsonBody, WAh(async (b, r) => { const x = await WA.update(b.slug, r.params.wa, r.body || {}, r.s.user.email.toLowerCase()); Live.company(b.domains, { t: 'wa', changed: true }); return x; }));
+app.post('/api/w/wa/:wa/send', jsonBody, WAh(async (b, r) => { const x = await WA.send(b.slug, String(r.params.wa).replace(/\D/g, ''), r.body || {}, r.s.user.email.toLowerCase()); Live.company(b.domains, { t: 'wa', changed: true }); return x; }));
 app.post('/api/w/lang', jsonBody, async (req, res) => { const l = req.body?.lang === 'ar' ? 'ar' : 'en'; await Prefs.set(req.s.user.email, { lang: l }); res.json({ lang: l }); });   // English / Arabic, all devices
 // plan check: Mail / Business / Pro decide which apps a company has
 const planOf = async (req) => (req._plan ??= Brands.tierOf(await Brands.byEmail(req.s.user.email)));
@@ -1203,6 +1224,10 @@ app.get('/api/admin/data/export', async (req, res, next) => {   // a whole mailb
 app.get('/api/admin/quarantine', A((c) => Admin.quarantine(c)));
 app.post('/api/admin/quarantine/release', A((c, r) => Admin.releaseJunk(c, String(r.body?.email || '').toLowerCase(), r.body?.uid, (email, sender) => W.sortLearnFor(email, sender, 'primary'))));
 app.get('/api/admin/security', A((c) => Admin.security(c)));
+// WhatsApp setup (company admin pastes the Meta keys; they are checked with Meta before saving and never sent back)
+app.get('/api/admin/whatsapp', A((c) => WA.setupView(c.b.slug, APP_URL)));
+app.post('/api/admin/whatsapp', jsonBody, A(async (c, r) => { const v = await WA.saveSetup(c.b.slug, r.body || {}); await Admin.note(c, 'connected WhatsApp Business'); return { ...v, ...(await WA.setupView(c.b.slug, APP_URL)) }; }));
+app.post('/api/admin/whatsapp/remove', A(async (c) => { await WA.removeSetup(c.b.slug); await Admin.note(c, 'disconnected WhatsApp Business'); return WA.setupView(c.b.slug, APP_URL); }));
 app.post('/api/admin/security/require2fa', A((c, r) => Admin.setRequire2fa(c, !!r.body?.on)));
 app.post('/api/admin/security/reset2fa', A((c, r) => Admin.reset2fa(c, String(r.body?.email || '').toLowerCase())));
 // ends what the portal itself holds for a person: web sign-ins, the AI connector link, signed-in phones (Keycloak's own

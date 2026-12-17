@@ -253,6 +253,38 @@
         : h('div', { class: 'empty' }, 'Nothing caught as junk in the last 7 days.'))];
   };
 
+  // ---------- WhatsApp Business (the admin pastes the Meta keys once) ----------
+  V.whatsapp = async () => {
+    const d = await api('/whatsapp');
+    const f = (label, el, hint) => h('label', { class: 'field' }, h('span', null, label), el, hint ? h('small', { class: 'dim' }, hint) : '');
+    const phoneId = h('input', { value: d.phoneId, placeholder: '123456789012345', inputmode: 'numeric' }), wabaId = h('input', { value: d.wabaId, placeholder: '109876543210987', inputmode: 'numeric' });
+    const token = h('input', { type: 'password', placeholder: d.hasToken ? 'Saved (paste a new one to replace it)' : 'EAAG…', autocomplete: 'off' });
+    const secret = h('input', { type: 'password', placeholder: d.hasSecret ? 'Saved (paste a new one to replace it)' : '32 letters and numbers', autocomplete: 'off' });
+    const copyBox = (v) => h('div', { style: { display: 'flex', gap: '8px' } }, h('input', { value: v, readonly: true, style: { flex: 1 }, onclick: (e) => e.target.select() }),
+      h('button', { class: 'btn', type: 'button', onclick: () => navigator.clipboard?.writeText(v).then(() => toast('Copied'), () => toast('Select and copy')) }, 'Copy'));
+    const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => {
+      await api('/whatsapp', { method: 'POST', body: { phoneId: phoneId.value.trim(), wabaId: wabaId.value.trim(), token: token.value.trim(), appSecret: secret.value.trim() } });
+      toast('WhatsApp connected'); render(); }) }, d.connected ? 'Save changes' : 'Check and connect');
+    const rm = d.connected ? h('button', { class: 'btn btn--danger', type: 'button', onclick: async (e) => { const b = e.currentTarget; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure? Messages stay, sending stops'; return; }
+      await busy(b, async () => { await api('/whatsapp/remove', { method: 'POST' }); toast('WhatsApp disconnected'); render(); }); } }, 'Disconnect') : '';
+    return [
+      h('div', { class: 'head' }, h('h1', null, 'WhatsApp')),
+      h('article', { class: 'panel', style: { padding: '16px' } },
+        d.connected ? h('div', { class: 'frow' }, h('span', { class: 'pill pill--ok' }, 'Connected'), h('span', { class: 'grow' }, h('b', null, d.name || 'WhatsApp Business'), ` · ${d.display || d.phoneId}`))
+          : h('p', { class: 'dim', style: { margin: 0 } }, 'Answer your clients\' WhatsApp messages from Workspace: one shared WhatsApp inbox for your team, with assign, done and notes. You need a WhatsApp Business number on Meta\'s Cloud API.')),
+      h('article', { class: 'panel form', style: { padding: '16px', display: 'grid', gap: '12px' } },
+        h('b', null, '1. Paste your Meta keys'),
+        h('div', { class: 'row2' }, f('Phone number ID', phoneId, 'Meta app → WhatsApp → API setup'), f('WhatsApp Business Account ID', wabaId, 'Same page; needed for templates')),
+        f('Access token', token, 'Best: a permanent System User token (Business settings → System users) with WhatsApp permissions'),
+        f('App secret', secret, 'Meta app → App settings → Basic → App secret'),
+        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, save, rm)),
+      h('article', { class: 'panel', style: { padding: '16px', display: 'grid', gap: '10px' } },
+        h('b', null, '2. In your Meta app: WhatsApp → Configuration → Webhook'),
+        f('Callback URL', copyBox(d.webhook)), f('Verify token', copyBox(d.verify || 'Shown after step 1')),
+        h('p', { class: 'dim small', style: { margin: 0 } }, 'Then press "Manage" next to Webhook fields and subscribe to "messages". New WhatsApp messages then arrive in Workspace → WhatsApp for everyone in your company.')),
+      h('p', { class: 'dim small' }, 'Keys are checked with Meta before saving and kept on the server only; they are never shown again. WhatsApp allows free replies within 24 hours of the client\'s last message; after that, only your approved templates.')];
+  };
+
   // ---------- security ----------
   V.security = async () => {
     const d = await api('/security');

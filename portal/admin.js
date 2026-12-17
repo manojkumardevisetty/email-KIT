@@ -699,6 +699,8 @@ export async function removeHost(ctx, host) {
   await audit(ctx.b, ctx.who, `removed web address ${host}`);
   return { ok: true };
 }
+/** Write a line in the company's activity log from elsewhere in the app. */
+export async function note(ctx, what) { if (ctx?.b) await audit(ctx.b, ctx.who, what); }
 export async function auditLog({ b }) {
   const { readFile } = await import('node:fs/promises');
   const lines = (await readFile(`/data/audit/${b.slug}.log`, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean);

@@ -6,6 +6,7 @@
     home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
     mail: 'M3 7l8.1 5.6a1.6 1.6 0 0 0 1.8 0L21 7M5.5 4.5h13a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3z',
     chat: 'M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z',
+    wa: 'M3.5 20.5l1.3-4.1A8.5 8.5 0 1 1 8 19.4zM9 8.5c.2 2.6 3.9 6.3 6.5 6.5l1-1.5-2-1-1 .8c-1-.5-2.3-1.8-2.8-2.8l.8-1-1-2z',
     meet: 'M2.5 8.5A2.5 2.5 0 0 1 5 6h8a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 13 18H5a2.5 2.5 0 0 1-2.5-2.5zM15.5 10.5l6-3v9l-6-3',
     cal: 'M6 4.5h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-10a3 3 0 0 1 3-3zM3 9.5h18M8 2.5v4M16 2.5v4',
     files: 'M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2h7.4A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z',
@@ -87,7 +88,7 @@
 
   // ----- frame -----
   const app = document.body.dataset.app;
-  const RAIL = [['home', 'Home', '/'], ['mail', 'Mail', '/mail'], ['chat', 'Chat', '/chat'], ['meet', 'Meet', '/meet'], ['cal', 'Calendar', '/calendar'], ['files', 'Files', '/files'], ['rec', 'Recordings', '/recordings'], ['people', 'People', '/people']];
+  const RAIL = [['home', 'Home', '/'], ['mail', 'Mail', '/mail'], ['chat', 'Chat', '/chat'], ['wa', 'WhatsApp', '/whatsapp'], ['meet', 'Meet', '/meet'], ['cal', 'Calendar', '/calendar'], ['files', 'Files', '/files'], ['rec', 'Recordings', '/recordings'], ['people', 'People', '/people']];
   const page = $('page');
   const top = el('header', 'top');
   const mark = el('span', 'brand__mark'); const logo = el('img'); logo.src = '/logo.svg'; logo.alt = ''; logo.width = 18; logo.height = 18; mark.append(logo);
@@ -140,6 +141,7 @@
       r.setProperty('--violet', b.color); r.setProperty('--violet-2', mix(b.color, '#ffffff', .25)); r.setProperty('--soft-l', mix(b.color, '#ffffff', .9)); r.setProperty('--soft-ink-l', mix(b.color, '#000000', .15)); r.setProperty('--soft-d', '#232325'); r.setProperty('--soft-ink-d', mix(b.color, '#ffffff', .55)); }
   };
   const showApps = (allowed) => { for (const [k, a] of Object.entries(railLinks)) if (PLAN_APPS.includes(k) || k === 'home' || k === 'mail' || k === 'cal' || k === 'people') a.hidden = !!(allowed?.length && !allowed.includes(k)); };
+  if (railLinks.wa) railLinks.wa.hidden = !cached?.wa && app !== 'wa';   // WhatsApp: only for companies that connected it
   if (cached) { look(cached.brand); showApps(cached.apps); }
   else { bname.style.visibility = 'hidden'; for (const k of PLAN_APPS) if (railLinks[k] && k !== app) railLinks[k].hidden = true; }
   function mix(hex, to, t) { const n = (h) => parseInt(h, 16); const c = [1, 3, 5].map((i) => n(hex.slice(i, i + 2))), d = [1, 3, 5].map((i) => n(to.slice(i, i + 2)));
@@ -147,13 +149,14 @@
   const ready = api('/api/me').then((me) => {
     // the language saved on another device wins over this browser's guess (reload once into it)
     try { if (me.lang && me.lang !== window.GH_LANG && localStorage.getItem('gh-lang') !== me.lang) { localStorage.setItem('gh-lang', me.lang); location.reload(); } } catch { /* ignore */ }
+    if (railLinks.wa) railLinks.wa.hidden = !me.wa;
     const b = me.brand;
     look(b); bname.style.visibility = '';
     rail.querySelectorAll('a[data-key]').forEach((a) => { const k = a.dataset.key; if (!k.startsWith('/') && me.links[k]) a.href = me.links[k]; });
     const allowed = me.plan?.apps || [];
     showApps(allowed);
-    try { localStorage.setItem('gh-frame', JSON.stringify({ brand: b ? { name: b.name, logo: b.logo, color: b.color } : null, apps: allowed, first: me.user.first || String(me.user.name || '').split(' ')[0] })); } catch {}
-    if (allowed.length && app && !allowed.includes(app) && app !== 'settings') {
+    try { localStorage.setItem('gh-frame', JSON.stringify({ brand: b ? { name: b.name, logo: b.logo, color: b.color } : null, apps: allowed, wa: !!me.wa, first: me.user.first || String(me.user.name || '').split(' ')[0] })); } catch {}
+    if (allowed.length && app && !allowed.includes(app) && app !== 'settings' && !(app === 'wa' && me.wa)) {   // WhatsApp: on when the company connected it
       page.replaceChildren(el('div', 'panel col', el('div', 'empty-big', el('div', null, ico('lock'), el('b', null, 'Not in your plan yet'),
         el('div', null, `Your company is on the ${me.plan.name} plan. Ask your company admin to upgrade to get ${({ chat: 'Chat', files: 'Files', rec: 'Recordings', meet: 'Meet' })[app] || 'this'}.`)))));
       throw new Error('plan');
