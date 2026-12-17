@@ -26,12 +26,17 @@
   // Gmail-style: a box to tick every email shown, with a menu for All / None / Read / Unread / Starred
   const allBox = el('button', 'selall'); allBox.type = 'button'; allBox.setAttribute('role', 'checkbox'); allBox.title = 'Select';
   allBox.onclick = () => { const ids = visible().map((m) => m.id); const every = ids.length && ids.every((id) => S.picked.has(id)); if (every || S.picked.size) S.picked.clear(); else ids.forEach((id) => S.picked.add(id)); renderList(); };
-  const allMenu = btn('iconbtn selmenu', 'dots', null, (e) => { e.stopPropagation();
-    const pickBy = (f) => { S.picked.clear(); visible().filter(f).forEach((m) => S.picked.add(m.id)); renderList(); close(); };
-    const box = el('div', 'form', ...[['All', () => true], ['None', () => false], ['Read', (m) => !m.unread], ['Unread', (m) => m.unread], ['Starred', (m) => m.flagged], ['Not starred', (m) => !m.flagged]]
-      .map(([l, f]) => btn('nav-i', null, l, () => pickBy(f))));
-    const close = modal('Select', box); }, 'Select options');
-  listHead.append(el('span', 'selwrap', allBox, allMenu), listTitle, viewSeg, chips, btn('iconbtn', 'check', null, () => readAll(), 'Mark all as read'), btn('iconbtn', 'refresh', null, () => loadList(), 'Refresh'));
+  // the options drop down under the box, like Gmail
+  const selDrop = el('div', 'menu seldrop'); selDrop.hidden = true; selDrop.setAttribute('role', 'menu');
+  for (const [l, f] of [['All', () => true], ['None', () => false], ['Read', (m) => !m.unread], ['Unread', (m) => m.unread], ['Starred', (m) => m.flagged], ['Not starred', (m) => !m.flagged]]) {
+    const it = el('button', 'seldrop__i', l); it.type = 'button'; it.setAttribute('role', 'menuitem');
+    it.onclick = (e) => { e.stopPropagation(); S.picked.clear(); visible().filter(f).forEach((m) => S.picked.add(m.id)); selDrop.hidden = true; renderList(); };
+    selDrop.append(it); }
+  const allMenu = btn('iconbtn selmenu', 'dots', null, (e) => { e.stopPropagation(); selDrop.hidden = !selDrop.hidden; }, 'Select options');
+  allMenu.setAttribute('aria-haspopup', 'menu');
+  document.addEventListener('click', () => { selDrop.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') selDrop.hidden = true; });
+  listHead.append(el('span', 'selwrap', allBox, allMenu, selDrop), listTitle, viewSeg, chips, btn('iconbtn', 'check', null, () => readAll(), 'Mark all as read'), btn('iconbtn', 'refresh', null, () => loadList(), 'Refresh'));
   // several emails at once: tick the avatar (or Ctrl/Cmd-click a row), then act on all of them
   const bulkBar = el('div', 'toolbar bulkbar'); bulkBar.hidden = true;
   function renderBulk() {
