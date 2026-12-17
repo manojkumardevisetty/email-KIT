@@ -301,6 +301,12 @@ app.post('/api/m/token', express.json({ limit: '4kb' }), (req, res) => {
   return r ? res.set('Cache-Control', 'no-store').json(r) : res.status(400).json({ error: 'invalid_code' });
 });
 
+// Universal links: app.globalhostia.com/meet/<code> opens the GH Workspace app on iPhone, iPad and Mac (it is how the
+// meeting countdown's tap works from the Mac menu bar). Without the app installed, the same link opens the web meeting.
+const AASA = JSON.stringify({ applinks: { details: [{ appIDs: [`${env.APPLE_TEAM_ID || env.APNS_TEAM_ID || 'R4GDTGFJ3B'}.${env.APNS_BUNDLE || 'com.globalhostia.workspace'}`],
+  components: [{ '/': '/meet/*', comment: 'meeting links open the call in the app' }] }] } });
+app.get(['/.well-known/apple-app-site-association', '/apple-app-site-association'], (_req, res) => res.set('Cache-Control', 'public, max-age=3600').type('application/json').send(AASA));
+
 // iPad and Mac: the app shows the full web workspace. It trades its device sign-in for a one-time code (60 s), then opens /m/web?c=… in its web view,
 // which becomes a normal web session (12 h, renewed from the same device sign-in; signing the device out ends it).
 const webCodes = new Map();

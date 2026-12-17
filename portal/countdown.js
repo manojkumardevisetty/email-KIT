@@ -60,7 +60,7 @@ export function apns(token, body) {
 
 /** Who is in a Workspace Meet call right now (count only), or null if it cannot tell. */
 export async function presence(meetUrl) {
-  const code = /\/(?:meet\/)?([a-z0-9][a-z0-9-]{2,62})(?:[/?#]|$)/i.exec(String(meetUrl || '').replace(/^https?:\/\/[^/]+/i, ''))?.[1];
+  const code = codeOf(meetUrl);
   if (!code || !SECRET) return null;
   try {
     const r = await fetch(`${MEET}/api/presence/${encodeURIComponent(code.toLowerCase())}`, { headers: { 'x-meet-secret': SECRET }, signal: AbortSignal.timeout(3000) });
@@ -84,7 +84,11 @@ export function props(e, me, brand, { state = 'soon', inCall = 0, by = '', tz } 
     company: name.slice(0, 30), logo: initial(name), brand: /^#[0-9a-f]{6}$/i.test(brand?.color || '') ? brand.color : '#5b34d0',
   };
 }
-const link = (e) => (e.meet ? `globalhostia-workspace://meet/room?url=${encodeURIComponent(e.meet)}` : 'globalhostia-workspace://calendar');
+const APP = (process.env.PORTAL_URL || `https://app.${process.env.BASE_DOMAIN || 'globalhostia.com'}`).replace(/\/$/, '');
+const codeOf = (u) => /\/(?:meet\/)?([a-z0-9][a-z0-9-]{2,62})(?:[/?#]|$)/i.exec(String(u || '').replace(/^https?:\/\/[^/]+/i, ''))?.[1]?.toLowerCase() || '';
+// a universal link (app.globalhostia.com/meet/<code>): opens the app's call on iPhone, and also works when the Mac
+// shows the iPhone's countdown in its menu bar (an app-scheme link fails there)
+export const link = (e) => (e?.meet && codeOf(e.meet) ? `${APP}/meet/${codeOf(e.meet)}` : 'globalhostia-workspace://calendar');
 const alertFor = (p) => (p.state === 'cancelled' ? { title: `Cancelled: ${p.title}`, body: `${p.by ? `${p.by} cancelled ` : 'Cancelled '}the ${p.at} meeting.` }
   : p.state === 'moved' ? { title: `Moved: ${p.title}`, body: `Now at ${p.at}.` }
   : p.state === 'live' ? { title: `${p.title} has started`, body: `${p.inCall} in the call. Tap to join.` }
