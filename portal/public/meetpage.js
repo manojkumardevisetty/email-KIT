@@ -10,8 +10,10 @@
   const q = new URLSearchParams(location.search); if (own) q.set('via', location.hostname);
   const src = `${base}/${code}${q.toString() ? `?${q}` : ''}${location.hash}`;
   // inside the iPad/Mac app a meeting opens in the app's own call screen; the frame keeps the start page
-  const inApp = !!(window.GH_APP && window.ReactNativeWebView);
-  if (inApp && code) { try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'gh-meet', url: src })); } catch { /* ignore */ } }
+  // the iPad/Mac app injects GH_APP before the page loads; its message channel is ReactNativeWebView
+  const inApp = !!window.GH_APP;
+  const toApp = (msg) => { try { (window.ReactNativeWebView || window.webkit?.messageHandlers?.ReactNativeWebView)?.postMessage(JSON.stringify(msg)); return true; } catch { return false; } };
+  if (inApp && code) toApp({ type: 'gh-meet', url: src });
   const f = el('iframe', 'meetframe'); f.src = inApp && code ? `${base}/` : src; f.title = 'Meeting'; f.referrerPolicy = 'origin';   // Meet sees which company address shows it (allowed for registered addresses)
   f.allow = `camera ${base}; microphone ${base}; display-capture ${base}; autoplay ${base}; fullscreen ${base}; picture-in-picture ${base}; clipboard-write ${base}; speaker-selection ${base}`;
   f.setAttribute('allowfullscreen', '');
@@ -23,6 +25,13 @@
     const reply = (value) => f.contentWindow.postMessage({ ghReply: e.data.id, value }, base);
     try {
       if (e.data.ghAsk === 'me') { reply(me?.user ? { name: me.user.name || '', email: me.user.email || '' } : null); return; }
+      // Meet is about to open a meeting's lobby in the frame: in the app, the app's call screen takes it instead
+      if (e.data.ghAsk === 'open') {
+        const room = String(e.data.room || '').toLowerCase();
+        if (!inApp || !/^[a-z0-9][a-z0-9-]{2,62}$/.test(room)) return reply(false);
+        const u = new URL(`${base}/${room}`); if (own) u.searchParams.set('via', location.hostname);
+        return reply(toApp({ type: 'gh-meet', url: String(u) }));
+      }
       if (e.data.ghAsk === 'ticket') {
         const r = await fetch(`/api/w/meet/ticket?room=${encodeURIComponent(String(e.data.room || '*'))}`, { credentials: 'same-origin' });
         reply(r.ok ? (await r.json()).ticket || '' : '');
@@ -31,7 +40,7 @@
         if (!r.ok || !j.url) return reply(false);
         const u = new URL(j.url); if (own) u.searchParams.set('via', location.hostname);
         // iPad / Mac app: the call runs in the app's own call screen (the embedded web view has no camera, microphone or call connection there)
-        if (inApp) { reply(true); try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'gh-meet', url: String(u), hostKey: j.hostKey || '' })); } catch { /* ignore */ } f.src = `${base}/`; return; }
+        if (inApp) { reply(toApp({ type: 'gh-meet', url: String(u), hostKey: j.hostKey || '' })); f.src = `${base}/`; return; }
         reply(true); f.src = `${u}#host=${encodeURIComponent(j.hostKey || '')}`; history.replaceState(null, '', `/meet${u.pathname}`);
       }
     } catch { reply(null); }
