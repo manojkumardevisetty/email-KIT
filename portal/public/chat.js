@@ -99,6 +99,6 @@
   try { S.me = await GH.ready; } catch { return; }
   await loadRooms();
   const want = new URLSearchParams(location.search).get('c'); const r0 = S.rooms.find((r) => r.token === want); if (r0) openRoom(r0);
-  setInterval(() => { if (!document.hidden) loadRooms(); }, 20000);
+  setInterval(() => { if (!document.hidden) loadRooms(); }, 10000);
   void field;
 })();

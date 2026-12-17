@@ -123,7 +123,7 @@
     side.append(el('span', 'grow'), el('div', 'small dim', S.acc.email || ''));
     renderTabs();
     const inbox = S.acc.boxes.find((b) => b.role === 'inbox');
-    if (inbox?.unread && GH.railLinks.mail) { GH.railLinks.mail.querySelector('.badge')?.remove(); GH.railLinks.mail.append(el('span', 'badge', inbox.unread > 99 ? '99+' : inbox.unread)); }
+    GH.setMailBadge?.(inbox?.unread || 0);
   }
   // ---------- star + labels ----------
   async function star(m, on = !m.flagged) {
@@ -530,8 +530,8 @@
       if (changed) renderList(); if (side) renderSide();
     } catch {}
   }
-  addEventListener('gh:newmail', sync);
-  setInterval(() => { if (!document.hidden) sync(); }, 20000);
+  addEventListener('gh:newmail', sync); addEventListener('gh:mailchanged', sync);
+  setInterval(() => { if (!document.hidden) sync(); }, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
   // ---------- start (after everything above is defined) ----------
   await (async () => {

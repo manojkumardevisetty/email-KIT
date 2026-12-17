@@ -773,8 +773,10 @@ const uid = (req) => req.s.user.id;
 app.get('/api/w/mail/boxes', W_((t) => W.boxes(t)));
 // small "anything new?" check for sounds and desktop notifications on every page (cached 20 s per person)
 const pulseCache = new Map();
+// any change to mail (read, unread, move, delete, send) makes the next check fresh instead of waiting out the cache
+app.use('/api/w/mail', (req, _res, next) => { if (req.method !== 'GET' && req.s?.user?.email) pulseCache.delete(req.s.user.email); next(); });
 app.get('/api/w/mail/pulse', W_(async (t, r) => {
-  const k = r.s.user.email, c = pulseCache.get(k); if (c && Date.now() - c.at < 20e3) return c.v;
+  const k = r.s.user.email, c = pulseCache.get(k); if (c && Date.now() - c.at < 8e3) return c.v;
   const b = await W.boxes(t); const inbox = b.connected && b.boxes.find((x) => x.role === 'inbox');
   let latest = [];
   if (inbox) { const m = await W.messages(t, inbox.id, { limit: 5 }); latest = (m.messages || []).map((x) => ({ id: x.id, from: x.from?.name || x.from?.email || '', subject: x.subject, unread: x.unread, date: x.date })); }
