@@ -465,3 +465,29 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 #booking .bksnip__h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 8px 14px;border-bottom:1px solid var(--line);font-size:13px}
 #booking .bkcode{margin:0;padding:12px 14px;font:500 12.5px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all;background:var(--soft)}
 #booking .bksec a{color:var(--violet,#6d4cff);font-weight:600;text-decoration:none}
+/* Settings 2.1: one group at a time, cards side by side, calm buttons */
+.setmain{min-height:0;display:flex;flex-direction:column;gap:14px;overflow:auto;padding:2px 4px 24px}
+.setmain .set{overflow:visible;flex:none}
+.sethead{padding:16px 20px;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);max-width:1280px}.sethead h1{margin:0 0 2px;font:700 24px/1.2 var(--head);letter-spacing:-.02em}
+.setlay .setg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:14px;align-items:start;max-width:1280px}
+.setlay .setc.wide{grid-column:1/-1;order:2}
+.setlay .setc[hidden]{display:none!important}
+.setc{border-radius:16px;padding:18px 20px;gap:12px}
+.setc h2{font-size:15px;font-weight:650}.setc h2 svg{color:var(--dim)}
+/* buttons inside settings: one solid neutral main action, quiet outlines for the rest (no gradient) */
+.setlay .btn{height:34px;border-radius:10px;background:transparent;border:1px solid var(--line);color:var(--ink)!important;box-shadow:none;font-weight:600}
+.setlay .btn:hover{background:var(--field)}
+.setlay .btn--pri{background:var(--ink);border-color:var(--ink);color:var(--bg)!important;box-shadow:none}
+.setlay .btn--pri:hover{background:var(--ink);opacity:.88}
+.setlay .btn--pri svg{color:var(--bg)}
+.secstate{display:grid;gap:8px}.secrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.setc .pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.pill--on{background:#e6f7ee;color:#137a45}.pill--off{background:#fdf0e6;color:#a4520f}
+[data-theme=dark] .pill--on{background:#0f2a1b;color:#5fdc99}[data-theme=dark] .pill--off{background:#2a1a0d;color:#ffb067}
+.setnav{gap:4px}.setnav a{min-height:40px;font-size:13.5px}
+/* narrow windows: the groups become a row of tabs above the cards */
+@media (max-width:900px){
+  .setlay{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)}
+  .setnav{display:flex!important;flex-direction:row;overflow-x:auto;padding:6px;gap:4px;border-radius:14px}
+  .setnav h2{display:none}.setnav a{flex:none;min-height:36px;white-space:nowrap}
+}
