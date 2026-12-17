@@ -94,3 +94,10 @@
   .adminpg .main{padding:0;min-width:0}
   .adminpg .main>.head h1,.adminpg .main>.head .dim{color:#fff}
 }
+
+/* link preview card picker */
+.og-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.og-pick{display:flex;flex-direction:column;gap:8px;padding:8px;border:2px solid var(--line,#e3e3e8);border-radius:14px;background:transparent;cursor:pointer;text-align:left;color:inherit;font:inherit}
+.og-pick img{width:100%;height:auto;aspect-ratio:1200/630;border-radius:8px;display:block;background:#f2f2f4}
+.og-pick.on{border-color:var(--accent,#5b34d0);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#5b34d0) 20%,transparent)}
+.og-name{display:flex;flex-direction:column;gap:2px;padding:0 4px 4px}

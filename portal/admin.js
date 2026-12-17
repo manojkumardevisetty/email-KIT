@@ -1,6 +1,7 @@
 // Company admin: each company's own admin manages its users, mailboxes, shared addresses, look, web address and DNS,
 // always inside its own domains and plan. GlobalHostia staff (PORTAL_SUPER_ADMINS) manage companies and plans.
 // Talks to: sign-in (Keycloak admin API, service account), mail server (Stalwart management API), DNS.
+import * as OG from './og.js';
 import { randomBytes, createHmac, createPublicKey } from 'node:crypto';
 import * as Prefs from './prefs.js';
 import * as AssistCache from './assistcache.js';
@@ -533,6 +534,8 @@ export async function saveLook(ctx, body) {
   const b = ctx.b;
   // description, logo and colour are for every plan; changing the workspace name (white-label) is part of Pro
   if (body.description != null) b.description = clean(body.description, 300);
+  // share card shown when a meeting or booking link is pasted into WhatsApp, LinkedIn, X, Slack…
+  if (body.shareTemplate != null) { if (!OG.isTemplate(body.shareTemplate)) throw bad('Pick a share card'); b.shareTemplate = body.shareTemplate; }
   if (body.name != null && clean(body.name, 60) !== b.name) pro(ctx, 'brand');
   if (body.name != null) { const n = clean(body.name, 60); if (n.length < 2) throw bad('Enter the company name'); b.name = n; }
   if (body.color != null) { if (!Brands.HEX.test(body.color)) throw bad('Pick a colour'); b.color = body.color.toLowerCase(); }

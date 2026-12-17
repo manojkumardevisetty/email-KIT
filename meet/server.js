@@ -385,11 +385,14 @@ app.get(['/', '/:room'], async (req, res, next) => {
   const origin = `https://${req.hostname}`;
   const company = b?.name ? `${b.name} Workspace` : BRAND;
   const desc = b?.description ? `${b.description} Join the meeting from your browser or the app.` : `Real-time meetings by ${company}. Join from your browser or the app: share your video, screen and chat with everyone in the call.`;
-  const img = (await previewLogo(b?.logo)) || `${origin}/og.png`;
+  // the company's share card (picked in its admin): logo, name, colour and the meeting code, 1200×630 for every chat app
+  const img = PUBLIC_APP ? `${PUBLIC_APP.replace(/\/$/, '')}/og/meet.png?${new URLSearchParams({ ...(b?.slug ? { b: b.slug } : {}), ...(room ? { code: room } : {}), v: String(b?.updated || 0) })}` : ((await previewLogo(b?.logo)) || `${origin}/og.png`);
   const html = PAGE.replace(/<meta property="og:site_name" content="[^"]*">/, `<meta property="og:site_name" content="${esc(company)}">`)
     .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(desc)}">`)
     .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(desc)}">`)
-    .replace(/<meta property="og:image:width"[^\n]*\n/, img.endsWith('/og.png') ? '$&' : '')
+    .replace(/<meta property="og:image:width"[^\n]*\n/, img.endsWith('/og.png') ? '$&' : '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">\n')
+    .replace('<meta name="twitter:card" content="summary">', img.endsWith('/og.png') ? '<meta name="twitter:card" content="summary">' : `<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(img)}">`)
+    .replace('<meta property="og:title" content="Meet">', `<meta property="og:title" content="${esc(room ? `Join the meeting · ${company}` : `Meet · ${company}`)}">`)
     .replace('<meta property="og:image" content="/og.png">', `<meta property="og:image" content="${esc(img)}"><meta property="og:url" content="${origin}/${room}">`);
   res.set('Cache-Control', 'no-cache').type('html').send(html);
 });

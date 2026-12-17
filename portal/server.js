@@ -2,7 +2,7 @@
 // then shows one home page with their mail, today's meetings, files, storage and a short briefing.
 // Data is read live from the workspace app with the user's own token; nothing is stored here except the login session (memory).
 import * as AssistCache from './assistcache.js';
-import { sendPage, staticOptions } from './assetver.js';
+import { sendPage, pageHtml, staticOptions } from './assetver.js';
 import express from 'express';
 import { Issuer, generators } from 'openid-client';
 import { createHmac, randomBytes, timingSafeEqual, createHash, createCipheriv, createDecipheriv, randomUUID } from 'node:crypto';
@@ -13,6 +13,7 @@ import * as Signin from './signin.js';
 import { markLinks } from './linkcheck.js';
 import * as Billing from './billing.js';
 import * as W from './work.js';
+import * as OG from './og.js';
 import * as AI from './ai.js';
 import * as Link from './link.js';
 import * as Mobile from './mobile.js';
@@ -421,7 +422,14 @@ const bookErr = (res, e) => { if (!e.status) console.warn('booking', e.message);
 app.get('/book/:slug', (req, res) => {
   if (req.query.embed === '1') { res.removeHeader('X-Frame-Options'); res.set('Content-Security-Policy', String(res.get('Content-Security-Policy') || '').replace("frame-ancestors 'none'", 'frame-ancestors *')); }
   else res.set('X-Frame-Options', 'SAMEORIGIN');
-  sendPage(res, 'book.html');
+  Booking.cardInfo(req.params.slug).then(async (i) => {
+    const b = await Brands.byEmail(i.email).catch(() => null), co = b?.name || i.company || '';
+    const h = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const title = `Book a meeting with ${i.name}${co ? ` · ${co}` : ''}`, desc = `${i.title} · ${plural(i.durations)}. Pick a time that suits you; the video link comes with your confirmation.`;
+    const img = `${APP_URL}/og/book/${encodeURIComponent(req.params.slug)}.png?v=${b?.updated || 0}`;
+    const tags = `<meta property="og:type" content="website"><meta property="og:site_name" content="${h(co ? `${co} Workspace` : 'GlobalHostia Workspace')}"><meta property="og:title" content="${h(title)}"><meta property="og:description" content="${h(desc)}"><meta name="description" content="${h(desc)}"><meta property="og:url" content="${APP_URL}/book/${h(req.params.slug)}"><meta property="og:image" content="${h(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${h(img)}">`;
+    res.set('Cache-Control', 'no-cache').type('html').send(pageHtml('book.html').replace(/<title>[^<]*<\/title>/, `<title>${h(title)}</title>`).replace('</head>', `${tags}\n</head>`));
+  }).catch(() => sendPage(res, 'book.html'));
 });
 app.get('/book-api', (_req, res) => sendPage(res, 'book-api.html'));
 // open API: other websites and chat bots may call it from the browser or a server
@@ -474,6 +482,35 @@ app.post('/api/book/:slug', express.json({ limit: '8kb' }), bookLimit(20), async
       meet: r.meet, guest: { name: r.name, email: r.email, note: r.note || '' }, owner: { name: r.owner, email: r.ownerEmail }, page: `${APP_URL}/book/${r.slug}`, source: String(req.body?.source || 'page').slice(0, 40) } }).catch(() => {});
     res.json({ ok: true, start: r.start, end: r.end, meet: r.meet, owner: r.owner, title: r.title });
   } catch (e) { bookErr(res, e); }
+});
+
+// Share cards (1200×630) for link previews in WhatsApp, LinkedIn, X, Telegram, Slack: the company's chosen template,
+// logo, name and colour. Public on purpose (those apps fetch without signing in); only public brand details are used.
+const ogLogo = async (b) => { const f = await Brands.logoFile(b).catch(() => null); if (!f?.type) return null; try { return { buf: await readFile(f.path), type: f.type }; } catch { return null; } };
+const sendCard = (res, buf) => res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' }).send(buf);
+const plural = (d) => { const l = (d || []).map((m) => (m >= 60 ? `${m / 60} h` : `${m} min`)); return l.length > 1 ? `${l.slice(0, -1).join(', ')} or ${l.at(-1)}` : l[0] || ''; };
+app.get('/og/book/:slug.png', bookLimit(240), async (req, res) => {
+  try {
+    const i = await Booking.cardInfo(req.params.slug), b = await Brands.byEmail(i.email).catch(() => null);
+    const photo = await Avatar.own(i.email).catch(() => null);
+    const key = `book|${req.params.slug}|${b?.slug}|${b?.updated}|${b?.shareTemplate}|${i.name}|${i.title}|${(i.durations || []).join()}|${photo?.at || 0}`;
+    sendCard(res, OG.png({ template: b?.shareTemplate, color: b?.color, company: b?.name || i.company || 'GlobalHostia Workspace', logo: b ? await ogLogo(b) : null,
+      kicker: 'Book a meeting', title: `Book a meeting with ${i.name}`, sub: `${i.title} · ${plural(i.durations)} · pick a free time`, person: i.name, photo: photo?.own === 'photo' || photo?.own === 'company' ? photo : null }, key));
+  } catch (e) { res.status(e.status === 404 ? 404 : 500).end(); }
+});
+app.get('/og/meet.png', bookLimit(240), async (req, res) => {
+  const b = /^[a-z0-9-]{1,64}$/.test(String(req.query.b || '')) ? await Brands.get(String(req.query.b)).catch(() => null) : null;
+  const code = /^[a-z0-9-]{3,40}$/.test(String(req.query.code || '')) ? String(req.query.code) : '';
+  const company = b?.name ? `${b.name} Workspace` : 'GlobalHostia Workspace';
+  sendCard(res, OG.png({ template: b?.shareTemplate === 'personal' ? 'clean' : b?.shareTemplate, color: b?.color || '#5b34d0', company: b?.name || 'GlobalHostia Workspace', logo: b ? await ogLogo(b) : null,
+    kicker: 'Video meeting', title: 'Join the meeting', sub: code ? `Code ${code} · join from your browser or the app` : `Video meetings by ${company}` }, `meet|${b?.slug}|${b?.updated}|${b?.shareTemplate}|${code}`));
+});
+// admin picker previews: one template with the company's own look (sample text)
+app.get('/og/sample/:tpl.png', bookLimit(240), async (req, res) => {
+  if (!OG.isTemplate(req.params.tpl)) return res.status(404).end();
+  const b = /^[a-z0-9-]{1,64}$/.test(String(req.query.b || '')) ? await Brands.get(String(req.query.b)).catch(() => null) : null;
+  sendCard(res, OG.png({ template: req.params.tpl, color: b?.color, company: b?.name || 'Your company', logo: b ? await ogLogo(b) : null,
+    kicker: 'Book a meeting', title: 'Book a meeting with Sara Ahmed', sub: 'Intro call · 30 or 60 min · pick a free time', person: 'Sara Ahmed' }, `sample|${req.params.tpl}|${b?.slug}|${b?.updated}`));
 });
 
 // Accept / Decline from the booking email. GET only shows a button (mail scanners open links), the POST records the answer.
@@ -1116,7 +1153,7 @@ app.get('/api/admin/companies', A((c) => Admin.companies(c), false));
 app.post('/api/admin/companies', A((c, r) => Admin.saveCompany(c, r.body), false));
 app.post('/api/admin/companies/:slug/delete', A((c, r) => Admin.deleteCompany(c, r.params.slug, r.body?.confirm), false));
 app.post('/api/admin/companies/:slug/logo', express.raw({ type: ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'], limit: '600kb' }), A((c, r) => Admin.companyLogo(c, r.params.slug, r.get('content-type'), r.body), false));
-app.get('/api/admin/me', A((c) => ({ super: c.isSuper, company: c.b ? { slug: c.b.slug, name: c.b.name, domains: c.b.domains, plan: c.b.plan, hosts: c.b.hosts || [], color: c.b.color, logo: Brands.publicView(c.b).logo, description: c.b.description || '', sampleDescription: Brands.sampleDescription(c.b.name), signature: c.b.signature || '', sigMode: c.b.sigMode || 'default', timezone: W.validTz(c.b.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai' } : null }), false));
+app.get('/api/admin/me', A((c) => ({ super: c.isSuper, company: c.b ? { slug: c.b.slug, name: c.b.name, domains: c.b.domains, plan: c.b.plan, hosts: c.b.hosts || [], color: c.b.color, logo: Brands.publicView(c.b).logo, description: c.b.description || '', sampleDescription: Brands.sampleDescription(c.b.name), signature: c.b.signature || '', sigMode: c.b.sigMode || 'default', shareTemplate: c.b.shareTemplate || 'clean', updated: c.b.updated || 0, timezone: W.validTz(c.b.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai' } : null }), false));
 app.get('/admin/reveal/:k', (req, res) => {             // temporary password from an AI admin action, shown once
   const r = Link.takeReveal(req.params.k, String(req.s.user.email || '').toLowerCase());
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
