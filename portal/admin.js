@@ -13,6 +13,7 @@ import * as Backup from './backup.js';
 import * as Brands from './brands.js';
 import { sanitize } from './richtext.js';
 import * as DNS from './dnssetup.js';
+import geoip from 'geoip-country';
 import * as W from './work.js';
 
 const env = process.env;
@@ -245,7 +246,58 @@ export async function security({ b }) {
   const ev = await kc(`/events?type=LOGIN_ERROR&max=300`).catch(() => []);
   const failed = ev.filter((e) => ids.has(e.userId) || b.domains.some((d) => String(e.details?.username || '').toLowerCase().endsWith('@' + d)))
     .slice(0, 50).map((e) => ({ email: ids.get(e.userId) || e.details?.username, ip: e.ipAddress, time: e.time, error: e.error }));
-  return { require2fa: !!m.security?.require2fa, people: rows.sort((x, y) => x.email.localeCompare(y.email)), failed };
+  // successful sign-ins (90 days kept by Keycloak), with the country of each address, and what looks unusual
+  const ok = (await kc(`/events?type=LOGIN&max=1000`).catch(() => [])).filter((e) => ids.has(e.userId))
+    .map((e) => ({ email: ids.get(e.userId), ip: e.ipAddress, country: countryOf(e.ipAddress), time: e.time, app: e.clientId || '' }));
+  const byCountry = Object.entries(ok.reduce((a, x) => ((a[x.country.code] = a[x.country.code] || { ...x.country, n: 0, people: new Set() }), a[x.country.code].n++, a[x.country.code].people.add(x.email), a), {}))
+    .map(([, v]) => ({ code: v.code, name: v.name, n: v.n, people: v.people.size })).sort((x, y) => y.n - x.n);
+  return { require2fa: !!m.security?.require2fa, people: rows.sort((x, y) => x.email.localeCompare(y.email)), failed: failed.map((f) => ({ ...f, country: countryOf(f.ip) })),
+    signins: ok.slice(0, 60), byCountry, alerts: unusual(ok, ev.filter((e) => ids.has(e.userId)).map((e) => ({ email: ids.get(e.userId), time: e.time, ip: e.ipAddress }))) };
+}
+// IP address -> country (offline database in the app; private addresses are "This network")
+function countryOf(ip) {
+  const v = String(ip || '').replace(/^::ffff:/, '');
+  if (!v || /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1|fc|fd)/i.test(v)) return { code: '--', name: 'This network' };
+  const g = geoip.lookup(v); return g ? { code: g.country, name: g.name || g.country } : { code: '??', name: 'Unknown' };
+}
+// unusual: a sign-in from a country this person had not signed in from before (in the kept history), or 5+ failed
+// sign-ins for one account within an hour
+export function unusual(ok, fails) {
+  const out = [], seen = new Map();
+  for (const x of [...ok].sort((a, b) => a.time - b.time)) {
+    const s = seen.get(x.email) || new Set();
+    if (s.size && !s.has(x.country.code) && x.country.code !== '--') out.push({ kind: 'country', email: x.email, time: x.time, ip: x.ip, country: x.country.name, usual: [...s].join(', ') });
+    s.add(x.country.code); seen.set(x.email, s);
+  }
+  const byUser = {}; for (const f of fails) (byUser[f.email] ||= []).push(f.time);
+  for (const [email, ts] of Object.entries(byUser)) { ts.sort((a, b) => a - b); for (let i = 0; i + 4 < ts.length; i++) if (ts[i + 4] - ts[i] < 3600_000) { out.push({ kind: 'failures', email, time: ts[i + 4], n: 5 }); break; } }
+  return out.sort((a, b) => b.time - a.time).slice(0, 30);
+}
+/** Every 10 minutes: email company admins about sign-ins from a new country and bursts of failed sign-ins (once each). */
+export async function loginWatch() {
+  const { readFile: rf, writeFile: wf } = await import('node:fs/promises');
+  const stampF = '/data/audit/login-watch.json'; let st = {}; try { st = JSON.parse(await rf(stampF, 'utf8')); } catch {}
+  for (const b of await Brands.list()) {
+    try {
+      if (!b.admins?.length) continue;
+      const d = await security({ b }); const since = st[b.slug] || Date.now() - 15 * 60_000;
+      const fresh = d.alerts.filter((a) => a.time > since); st[b.slug] = Math.max(since, ...d.alerts.map((a) => a.time), Date.now() - 60_000);
+      if (!fresh.length) continue;
+      const lines = fresh.map((a) => a.kind === 'country' ? `- ${a.email} signed in from ${a.country} (${a.ip}) at ${new Date(a.time).toUTCString()}. Usually: ${a.usual}.` : `- ${a.email}: ${a.n} failed sign-ins within an hour (latest ${new Date(a.time).toUTCString()}).`);
+      for (const x of fresh) await audit(b, 'security', x.kind === 'country' ? `sign-in for ${x.email} from a new country: ${x.country} (${x.ip})` : `${x.n} failed sign-ins for ${x.email} within an hour`);
+      const text = [`Unusual sign-in activity for ${b.name}:`, '', ...lines, '', 'If this was not them: Company admin → Security → "Sign out everywhere" for that person, then reset their password.', '', 'GlobalHostia Workspace'].join('\n');
+      for (const a of b.admins) await Ops.sendMail(a, `Security alert for ${b.name}`, text).catch((e) => console.warn('login watch', e?.message || e));
+    } catch (e) { console.warn('login watch', b.slug, e?.message || e); }
+  }
+  await wf(stampF, JSON.stringify(st)).catch(() => {});
+}
+/** The whole activity log as CSV (for audits): optional from/to dates (ms). */
+export async function auditCsv({ b }, from = 0, to = Date.now()) {
+  const { readFile: rf } = await import('node:fs/promises');
+  const lines = (await rf(`/data/audit/${b.slug}.log`, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean);
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^[=+\-@]/, "'$&")}"`;   // quoted; no formulas when opened in Excel
+  const rows = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((x) => x && x.t >= from && x.t <= to);
+  return ['time_utc,who,what', ...rows.map((x) => [new Date(x.t).toISOString(), x.who, x.what].map(q).join(','))].join('\r\n') + '\r\n';
 }
 export async function setRequire2fa(ctx, on) {
   const { b } = ctx, m = await metaLoad(b.slug); m.security = { ...(m.security || {}), require2fa: !!on }; await metaSave(b.slug, m);
