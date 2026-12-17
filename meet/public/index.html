@@ -13,7 +13,7 @@
 <meta property="og:image" content="/og.png">
 <meta property="og:image:width" content="600"><meta property="og:image:height" content="600">
 <meta name="twitter:card" content="summary">
-<script>try{var t=localStorage.getItem("gh-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var t=localStorage.getItem("gh-theme"),u=new URLSearchParams(location.search).get("theme");if(window.parent!==window&&(u==="dark"||u==="light"))t=u;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="icon" href="/logo.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">

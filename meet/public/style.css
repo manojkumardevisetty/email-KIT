@@ -816,7 +816,17 @@ button.tool{cursor:pointer}button.tool:hover{background:var(--line2)}
 
 /* inside the workspace page (framed): no second top bar, no wallpaper (the workspace shows its own around the frame) */
 body.framed .top{display:none!important}
-@media (min-width:761px){body.framed:not(.incall){background:#0a0918!important}[data-theme=dark] body.framed:not(.incall){background:#000!important}}
+/* framed: plain theme background (light grey or true black), normal text colours — the wallpaper rules above don't apply */
+body.framed:not(.incall){background:var(--bg)!important;background-image:none!important}
+[data-theme=dark] body.framed:not(.incall){background:#000!important}
+@media (min-width:761px){
+  body.framed:not(.incall) .start__main h1,body.framed:not(.incall) .facts b{color:var(--ink)}
+  body.framed:not(.incall) .start__main .sub,body.framed:not(.incall) .facts span,body.framed:not(.incall) .start .or{color:var(--sub)}
+  body.framed:not(.incall) .start__main .eyebrow,body.framed:not(.incall) .facts svg{color:var(--violet)}
+  body.framed:not(.incall) .facts{border-top-color:var(--line)}
+  body.framed:not(.incall) .start .or::before,body.framed:not(.incall) .start .or::after{background:var(--line)}
+  body.framed .lobby .card{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--panel)}
+}
 body.framed .lobby{min-height:100vh}
 /* people list: host controls per person */
 .person .hc,.person .mh,.person .rm{width:28px;height:28px;flex:none;border-radius:8px}
