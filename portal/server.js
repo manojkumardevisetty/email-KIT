@@ -859,7 +859,7 @@ app.post('/api/w/mail/settings', jsonBody, async (req, res) => {
   res.json({ ...Prefs.resolve(pr, brand, req.s.user), timezone: pr.timezone || '', hour12: pr.hour12 === true, companyTz: W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai' });
 });
 app.get('/api/w/security', async (req, res) => {
-  try { res.set('Cache-Control', 'no-store').json({ ...(await Admin.mySecurity(req.s.user.email)), account: LINKS.account, signingIn: `${LINKS.account}account-security/signing-in` }); }
+  try { res.set('Cache-Control', 'no-store').json({ ...(await Admin.mySecurity(req.s.user.email)), account: LINKS.account, signingIn: `${LINKS.account}account-security/signing-in`, setupUrl: '/auth/action?do=otp', passwordUrl: '/password' }); }
   catch (e) { res.status(502).json({ error: 'Could not read your sign-in settings' }); }
 });
 app.post('/api/w/mail/labels', jsonBody, W_((t, r) => W.createLabel(t, r.body?.name, r.body?.color)));
@@ -1182,7 +1182,6 @@ app.post('/api/admin/security/signout', A(async (c, r) => {
 }));
 app.post('/api/w/password', express.json({ limit: '10kb' }), W_(async (_t, r) => Admin.changeOwnPassword(String(r.s.user.email || ''), r.body || {})));
 app.get('/api/w/password', W_(async (_t, r) => ({ mustChange: await Admin.mustChange(String(r.s.user.email || '').toLowerCase()) })));
-app.get('/api/w/security', W_(async (t, r) => ({ ...(await Admin.myOtp(String(r.s.user.email || '').toLowerCase())), setupUrl: `${LINKS.account}#/account-security/signing-in`, passwordUrl: `${LINKS.account}#/account-security/signing-in` })));
 app.get('/api/admin/team', A((c) => Admin.team(c)));
 app.post('/api/admin/team/inbox', A((c, r) => Admin.saveInbox(c, r.body)));
 app.delete('/api/admin/team/inbox/:email', A((c, r) => Admin.removeInbox(c, em(r))));
