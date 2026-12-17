@@ -459,7 +459,7 @@
     room.on(E.Disconnected, (reason) => {
       clearInterval(S.timerT); clearTimeout(S.hostT);
       const byHost = reason === LK.DisconnectReason?.ROOM_DELETED || S.endedByMe;
-      try { sessionStorage.setItem(`gh-meet-last-${S.code}`, JSON.stringify({ mic: !!room.localParticipant.isMicrophoneEnabled, cam: !!room.localParticipant.isCameraEnabled })); } catch { /* private mode */ }
+      try { sessionStorage.setItem(`gh-meet-last-${S.code}`, JSON.stringify({ mic: !!S.micOn, cam: !!S.camOn })); } catch { /* private mode */ }
       try { S.stream?.getTracks().forEach((x) => x.stop()); room.localParticipant.getTrackPublications?.().forEach((pub) => pub.track?.stop()); } catch {}
       S.room = null; clearTimeout(S.leaveT); clearTimeout(toast.t); $('toast').hidden = true; closeMore(); $('unread2').hidden = true; chime(byHost ? 'end' : 'leave'); soundBar(false); $('audioSink').replaceChildren(); $('lobbyDevices').appendChild($('devices'));
       const removed = reason === LK.DisconnectReason?.PARTICIPANT_REMOVED;
@@ -733,8 +733,8 @@
   }
 
   // controls
-  $('mic').onclick = async () => { const on = !S.room.localParticipant.isMicrophoneEnabled; await S.room.localParticipant.setMicrophoneEnabled(on).catch(() => toast('Microphone not available')); setPressed('mic', on); render(); };
-  $('cam').onclick = async () => { const on = !S.room.localParticipant.isCameraEnabled; await S.room.localParticipant.setCameraEnabled(on).catch(() => toast('Camera not available')); setPressed('cam', on); if (on) { const b = savedBg(); if (b) applyBg(b, false); } render(); };
+  $('mic').onclick = async () => { const on = !S.room.localParticipant.isMicrophoneEnabled; await S.room.localParticipant.setMicrophoneEnabled(on).then(() => { S.micOn = on; }).catch(() => toast('Microphone not available')); setPressed('mic', on); render(); };
+  $('cam').onclick = async () => { const on = !S.room.localParticipant.isCameraEnabled; await S.room.localParticipant.setCameraEnabled(on).then(() => { S.camOn = on; }).catch(() => toast('Camera not available')); setPressed('cam', on); if (on) { const b = savedBg(); if (b) applyBg(b, false); } render(); };
   $('share').onclick = async () => {
     const on = !S.room.localParticipant.isScreenShareEnabled;
     try { await S.room.localParticipant.setScreenShareEnabled(on, { audio: true, contentHint: 'detail', resolution: { width: 1920, height: 1080, frameRate: 12 } }); setPressed('share', on); render(); } catch { toast('Screen sharing was not started'); }
@@ -857,7 +857,7 @@
     const pub = S.room.localParticipant.getTrackPublication(LK.Track.Source.Camera);
     try {
       if (pub?.track && !pub.isMuted) await pub.track.restartTrack({ facingMode: S.facing, resolution: (store.get('gh-cam-q') === '1080' ? LK.VideoPresets.h1080 : LK.VideoPresets.h720).resolution });
-      else { await S.room.localParticipant.setCameraEnabled(true, { facingMode: S.facing }); setPressed('cam', true); }
+      else { await S.room.localParticipant.setCameraEnabled(true, { facingMode: S.facing }); setPressed('cam', true); S.camOn = true; }
       S.dev.videoinput = ''; toast(S.facing === 'user' ? 'Front camera' : 'Back camera', 1500);
     } catch { S.facing = S.facing === 'user' ? 'environment' : 'user'; toast('Could not switch the camera'); }
     render();
