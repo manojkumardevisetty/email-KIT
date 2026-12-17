@@ -261,7 +261,7 @@
   })();
   (async () => { // 2-step sign-in
     let st; try { st = await api('/api/w/security'); } catch { return; }
-    const go = el('a', 'btn' + (st.otp ? '' : ' btn--pri'), ico('lock'), st.otp ? 'Manage 2-step sign-in' : 'Turn on 2-step sign-in'); go.href = st.setupUrl; go.target = '_blank'; go.rel = 'noopener';
+    const go = el('a', 'btn' + (st.otp ? '' : ' btn--pri'), ico('lock'), st.otp ? 'Manage 2-step sign-in' : 'Turn on 2-step sign-in'); go.href = `/auth/action?do=otp&hint=${encodeURIComponent(me?.user?.email || '')}`;   // our own sign-in pages, then back here
     box.firstChild.prepend(card('lock', '2-step sign-in',
       el('div', st.otp ? 'small' : 'small warn', st.otp ? 'On: each sign-in is confirmed with a code from your authenticator app.' : st.required ? 'Your company requires it: you set it up at your next sign-in.' : 'Off. Add a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password) so a stolen password alone cannot open your account.'),
       el('div', 'top__r', go)));
