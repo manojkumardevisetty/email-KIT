@@ -6,11 +6,12 @@ import { WebSocketServer } from 'ws';
 
 const PING = 25_000, MAIL_EVERY = 5_000, CHAT_EVERY = 10_000, MAX_CONNS = 20;
 let onNew = null;   // (email, token, ids) => warm summaries for new mail
+let prefsOf = null; // (email) => { alert: [tabs], summary: [tabs] } — tabs besides Primary that also alert / get summaries
 const people = new Map();   // email -> { conns:Set<{ws,tok}>, timer, sig, chatSig, chatAt, busy }
 
 /** @param {{ server: import('http').Server, auth: (req) => Promise<null|{ email: string, tok: () => Promise<string|null> }>, W: any }} o */
-export function start({ server, auth, W, newMail }) {
-  onNew = newMail || null;
+export function start({ server, auth, W, newMail, prefs }) {
+  onNew = newMail || null; prefsOf = prefs || null;
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
   server.on('upgrade', async (req, socket, head) => {
     if (!String(req.url || '').startsWith('/api/live')) return;   // only this path; leave other upgrades alone
@@ -70,6 +71,7 @@ async function check(email, W) {
         if (before.size && fresh.length && onNew) Promise.resolve(onNew(email, t, fresh.slice(0, 3))).catch(() => {});
         p.sig = sig; p.last = JSON.stringify(msg); all(email, msg);
       }
+      await tabs(email, p, t, b, W);
     }
     if (Date.now() - p.chatAt >= CHAT_EVERY) {
       p.chatAt = Date.now();
@@ -83,6 +85,27 @@ async function check(email, W) {
   } finally { p.busy = false; }
 }
 
+// inbox tabs the person chose (Settings → Mail → Inbox tabs): new mail sorted there also alerts and/or gets a summary.
+// The tab's list is only read when its unread number went up, so this costs nothing while nothing new arrives.
+const TAB = /^(transactions|updates|promotions|social)$/i;
+async function tabs(email, p, t, b, W) {
+  if (!prefsOf) return;
+  if (!p.prefs || Date.now() - p.prefsAt > 60_000) { p.prefs = await prefsOf(email).catch(() => ({ alert: [], summary: [] })); p.prefsAt = Date.now(); }
+  const want = new Set([...(p.prefs.alert || []), ...(p.prefs.summary || [])]); if (!want.size) return;
+  p.tabUnread ||= {}; p.tabMax ||= {};
+  for (const bx of b.boxes) {
+    const k = !bx.role && !bx.depth && TAB.test(bx.path) ? bx.path.toLowerCase() : ''; if (!k || !want.has(k)) continue;
+    const before = p.tabUnread[k]; p.tabUnread[k] = bx.unread;
+    if (before == null || bx.unread <= before) { if (before == null) { const m = await W.messages(t, bx.id, { limit: 4 }).catch(() => null); p.tabMax[k] = Math.max(0, ...(m?.messages || []).map((x) => x.id)); } continue; }
+    const m = await W.messages(t, bx.id, { limit: 4 }).catch(() => null); if (!m) continue;
+    const fresh = m.messages.filter((x) => x.unread && x.id > (p.tabMax[k] || 0)); p.tabMax[k] = Math.max(p.tabMax[k] || 0, ...m.messages.map((x) => x.id));
+    if (!fresh.length) continue;
+    if (p.prefs.alert.includes(k)) all(email, { t: 'tabmail', tab: k, items: fresh.map((x) => ({ id: x.id, from: x.from?.name || x.from?.email || '', subject: x.subject, unread: true, date: x.date })) });
+    if (p.prefs.summary.includes(k) && onNew) Promise.resolve(onNew(email, t, fresh.slice(0, 3).map((x) => x.id))).catch(() => {});
+  }
+}
+/** The person changed which tabs alert: read it again on the next check. */
+export function prefsChanged(email) { const p = people.get(String(email || '').toLowerCase()); if (p) p.prefsAt = 0; }
 /** Something changed for this person (read, moved, deleted, sent, chat sent): tell all their open pages and apps now,
  *  then check again shortly for the new counts. */
 export function changed(email, what = 'mail', W) {

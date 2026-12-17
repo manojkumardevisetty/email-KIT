@@ -884,6 +884,15 @@ app.post('/api/w/mail/settings', jsonBody, async (req, res) => {
   const pr = await Prefs.get(req.s.user.email);
   res.json({ ...Prefs.resolve(pr, brand, req.s.user), timezone: pr.timezone || '', hour12: pr.hour12 === true, companyTz: W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai' });
 });
+// which inbox tabs (besides Primary) also give new-mail alerts and background AI summaries: per person
+const ALERT_TABS = ['transactions', 'updates', 'promotions', 'social'];
+const tabList = (v) => [...new Set([].concat(v || []).map(String).filter((x) => ALERT_TABS.includes(x)))];
+app.get('/api/w/mail/tabprefs', async (req, res) => { const p = await Prefs.get(req.s.user.email); res.set('Cache-Control', 'no-store').json({ alert: tabList(p.alertTabs), summary: tabList(p.summaryTabs) }); });
+app.post('/api/w/mail/tabprefs', jsonBody, async (req, res) => {
+  const patch = {}; if (req.body?.alert) patch.alertTabs = tabList(req.body.alert); if (req.body?.summary) patch.summaryTabs = tabList(req.body.summary);
+  const p = await Prefs.set(req.s.user.email, patch); Live.prefsChanged(req.s.user.email);
+  res.json({ alert: tabList(p.alertTabs), summary: tabList(p.summaryTabs) });
+});
 app.get('/api/w/security', async (req, res) => {
   try { res.set('Cache-Control', 'no-store').json({ ...(await Admin.mySecurity(req.s.user.email)), account: LINKS.account, signingIn: `${LINKS.account}account-security/signing-in`, setupUrl: '/auth/action?do=otp', passwordUrl: '/password' }); }
   catch (e) { res.status(502).json({ error: 'Could not read your sign-in settings' }); }
@@ -1280,7 +1289,7 @@ const warmSummary = async (email, t, ids) => {
   for (const id of ids) { const k = `${email}|${id}|${rulesOnly ? 'r' : 'a'}`; if (AssistCache.get(k)) continue;
     await summaryOnce(k, t, id, rulesOnly).catch(() => null); }
 };
-Live.start({ server, W, newMail: warmSummary, auth: async (req) => {
+Live.start({ server, W, newMail: warmSummary, prefs: (email) => Prefs.get(email).then((p) => ({ alert: tabList(p.alertTabs), summary: tabList(p.summaryTabs) })), auth: async (req) => {
   const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');   // header only: never a token in the address
   if (bearer.startsWith('ghm_')) {
     const s = await Mobile.session(bearer, oidc).catch(() => null); if (!s) return null;

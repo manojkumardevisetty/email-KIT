@@ -6,6 +6,7 @@ import * as NC from './nextcloud.js';
 import * as W from './work.js';
 import * as Brands from './brands.js';
 import * as Countdown from './countdown.js';
+import * as Prefs from './prefs.js';
 
 const EXPO = 'https://exp.host/--/api/v2/push/send';
 const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
@@ -55,11 +56,20 @@ export async function tick(oidc) {
     await Promise.all(Array.from({ length: workers }, async () => { for (let d; (d = queue.shift());) await one(d, oidc); }));
   } finally { running = false; }
 }
+// the inbox, plus the newest mail of the tabs this person also wants alerts for (Settings → Mail → Inbox tabs)
+async function mailFor(t, email) {
+  const inbox = await NC.mail(t, 10, { sync: true });
+  const tabs = ((await Prefs.get(email).catch(() => ({}))).alertTabs || []).filter((x) => /^(transactions|updates|promotions|social)$/.test(x));
+  if (!tabs.length || !inbox?.connected) return inbox;
+  const all = await W.allMessages(t).catch(() => null); if (!all) return inbox;
+  const extra = all.messages.filter((m) => tabs.includes(m.tab)).map((m) => ({ id: m.id, from: m.from?.name || m.from?.email || '', subject: m.subject, unread: m.unread, date: m.date }));
+  return { ...inbox, messages: [...inbox.messages, ...extra].sort((a, b) => b.id - a.id).slice(0, 20) };
+}
 async function one(d, oidc) {
       try {
         const t = await Mobile.accessFor(d, oidc); if (!t) return;
         const [mail, rooms] = await Promise.all([
-          d.push.mail ? NC.mail(t, 10, { sync: true }).catch(() => null) : null,
+          d.push.mail ? mailFor(t, d.user.email).catch(() => null) : null,
           d.push.chat ? W.rooms(t).catch(() => null) : null]);
         const { next, notes } = diff(d.push.seen || {}, { mail, rooms }, d.push);
         if (notes.length) {

@@ -84,6 +84,9 @@
     ws.onmessage = (e) => { let d; try { d = JSON.parse(e.data); } catch { return; }
       if (d.t === 'mail') { window.GH?.setMailBadge?.(d.unread || 0); onNew(d.latest || []); dispatchEvent(new CustomEvent('gh:mailstate', { detail: d })); }
       else if (d.t === 'chat') dispatchEvent(new CustomEvent('gh:chat', { detail: d }));
+      else if (d.t === 'tabmail' && d.items?.length) {   // new mail in a tab this person chose to be alerted for
+        GHSound('mail'); const m = d.items[0], more = d.items.length > 1 ? ` (+${d.items.length - 1} more)` : '';
+        GHNotify(m.from || 'New email', `${m.subject}${more}`, '/mail', 'gh-mail'); dispatchEvent(new CustomEvent('gh:newmail', { detail: d.items })); }
       else if (d.t === 'changed') dispatchEvent(new Event(d.what === 'chat' ? 'gh:chatchanged' : 'gh:mailchanged'));
     };
     ws.onclose = () => { wsUp = false; ws = null; setTimeout(live, Math.min(30_000, 1000 * 2 ** wsTry++)); };
