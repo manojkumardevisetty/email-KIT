@@ -107,3 +107,6 @@
 .dns-table tr+tr th,.dns-table tr+tr td{border-top:1px solid var(--line,#e3e3e8)}
 .dns-table code{font-size:15px;font-weight:600}
 @media (max-width:600px){.dns-table th{width:auto!important}}
+
+/* no frosted glass anywhere (WebKit on Mac/iPad/iPhone mis-paints it, and text over it gets hard to read); dark = true black */
+*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
