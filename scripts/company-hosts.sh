@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Company web addresses (workspace.client.com) on a server where host nginx + certbot serve HTTPS.
+# Company web addresses (workspace.client.com): adds the site to Caddy (the kit's web server), or to host nginx + certbot.
 # The company admin page confirms the CNAME and leaves a note in the Home app's data; this script gets the
 # certificate, adds the nginx site and reloads. Run every minute from root's crontab:
 #   * * * * * /opt/gh-workspace/scripts/company-hosts.sh >> /var/log/gh-hosts.log 2>&1
@@ -8,7 +8,21 @@ cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 PORT="${PORTAL_PORT:-3010}"
 SITES=/etc/nginx/sites-enabled
-for host in $(docker compose exec -T portal sh -c 'ls /data/hosts 2>/dev/null' | tr -d '\r'); do
+HOSTS=$(docker compose exec -T portal sh -c 'ls /data/hosts 2>/dev/null' | tr -d '\r')
+# Caddy in front (the standard kit): a site file per address; Caddy gets and renews the certificate itself
+if docker compose ps --services --status running 2>/dev/null | grep -qx caddy; then
+  changed=0
+  for host in $HOSTS; do
+    [[ "$host" =~ ^[a-z0-9.-]+$ ]] || continue
+    f="caddy/sites/company-$host.caddy"
+    printf '%s\n' "# company web address (Company admin > Your web address)" "$host {" "	encode zstd gzip" "	header Strict-Transport-Security \"max-age=31536000\"" "	reverse_proxy portal:3000" "}" > "$f"
+    if docker compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1; then changed=1; docker compose exec -T portal rm -f "/data/hosts/$host"; echo "$(date -Is) added: https://$host"
+    else rm -f "$f"; echo "$(date -Is) caddy config check failed for $host, site removed"; fi
+  done
+  [ "$changed" = 1 ] && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 && echo "$(date -Is) caddy reloaded"
+  exit 0
+fi
+for host in $HOSTS; do
   [[ "$host" =~ ^[a-z0-9.-]+$ ]] || continue
   conf="$SITES/gh-company-$host.conf"
   if [ ! -f "/etc/letsencrypt/live/$host/fullchain.pem" ]; then
