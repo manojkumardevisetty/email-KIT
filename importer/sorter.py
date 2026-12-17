@@ -332,7 +332,38 @@ def main():
         rstate = load(f"{DIR}/rules.json", {}); data_rules(people, rstate); save(f"{DIR}/rules.json", rstate)
         if len(AI_CACHE) > 20000: [AI_CACHE.pop(k) for k in list(AI_CACHE)[:5000]]
         save(ai_path, AI_CACHE)
-        time.sleep(EVERY)
+        for email in people: ran(email)
+        wait_or_quick(people, state, state_path)
+
+
+# The portal asks for a quick pass when new mail arrives (a file in now/), so mail is sorted within seconds and the
+# portal can alert once, for the tab the email really ends up in. ran/<sha1> holds when this person was last sorted.
+NOW_DIR, RAN_DIR = f"{DIR}/now", f"{DIR}/ran"
+def ran(email):
+    try:
+        os.makedirs(RAN_DIR, exist_ok=True)
+        with open(f"{RAN_DIR}/{hashlib.sha1(email.encode()).hexdigest()}", "w") as fh: fh.write(str(int(time.time() * 1000)))
+    except Exception as e: print("ran:", e)
+
+def wait_or_quick(people, state, state_path):
+    by_sha = {hashlib.sha1(e.encode()).hexdigest(): e for e in people}
+    end = time.time() + EVERY
+    while time.time() < end:
+        try: asks = os.listdir(NOW_DIR)
+        except FileNotFoundError: asks = []
+        if asks:
+            for sha in asks:
+                try: os.remove(f"{NOW_DIR}/{sha}")
+                except OSError: pass
+                email = by_sha.get(sha)
+                if not email: continue
+                try:
+                    n = sort_one(email, state)
+                    if n: print(f"sorted {n} for {sha[:8]} (quick)")
+                except Exception as e: drop(email); print(f"{sha[:8]}: {type(e).__name__}: {e}")
+                ran(email)
+            save(state_path, state)
+        time.sleep(1)
 
 
 if __name__ == "__main__":
