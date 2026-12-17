@@ -552,6 +552,15 @@ app.post('/book/:slug/rsvp', bookLimit(30), async (req, res) => {
   } catch (e) { rsvpPage(res.status(e.status || 500), 'Could not update the meeting', e.status === 400 || e.status === 404 ? 'It may have been moved or cancelled.' : 'Try again in a minute.'); }
 });
 
+// a meeting link on a company's own address (workspace.client.com/meet/<code>) for someone who isn't signed in there
+// (an outside guest): straight to the meeting page, where guests ask to join
+app.get('/meet/:code', async (req, res, next) => {
+  const c = String(req.params.code || '').toLowerCase();
+  if (c === 'new' || !/^[a-z0-9][a-z0-9-]{2,62}$/.test(c)) return next();
+  if (String(req.get('authorization') || '').startsWith('Bearer ') || await session(req).catch(() => null)) return next();
+  res.redirect(302, `${MEET_ORIGIN}/${c}`);
+});
+
 // everything below needs a session
 app.use(async (req, res, next) => {
   if (req.path === '/healthz' || req.path.startsWith('/assets/') || /\.(css|js|svg|png|ico|webmanifest)$/.test(req.path)) return next();

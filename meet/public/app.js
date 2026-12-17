@@ -7,6 +7,9 @@
   const VIA = new URLSearchParams(location.search).get('via') || '';
   const withVia = (u) => (VIA && u.startsWith('/') ? `${u}${u.includes('?') ? '&' : '?'}via=${encodeURIComponent(VIA)}` : u);
   window.GHMeetVia = withVia;
+  // the link people get: the company's own address when Meet is shown there (guests are sent on to the meeting page)
+  const shareUrl = (code) => (VIA ? `https://${VIA}/meet/${code}` : `${location.origin}/${code}`);
+  window.GHMeetShare = shareUrl;
   // shown inside the workspace page: ask that page (it holds the person's own sign-in on that address) instead of a sign-in of our own
   const FRAMED = window.parent !== window && !window.ReactNativeWebView;
   const askParent = (ask, data = {}) => new Promise((done) => {
@@ -83,10 +86,10 @@
   if (window.ReactNativeWebView) document.body.classList.add('inapp');
   // the invite text people paste into WhatsApp or email, like Google Meet's
   const inviteText = () => { const who = ($('name').value || store.get('gh-meet-name') || '').trim();
-    return `${who ? `${who} has invited you` : 'You are invited'} to join a video meeting on ${$('brand').textContent || 'GlobalHostia Workspace'}.\n\nJoin the meeting: ${location.origin}/${S.code}`; };
+    return `${who ? `${who} has invited you` : 'You are invited'} to join a video meeting on ${$('brand').textContent || 'GlobalHostia Workspace'}.\n\nJoin the meeting: ${shareUrl(S.code)}`; };
   const copyLink = async () => {
     const text = inviteText();
-    try { await navigator.clipboard.writeText(text); toast('Invitation copied'); } catch { toast(`${location.origin}/${S.code}`); }
+    try { await navigator.clipboard.writeText(text); toast('Invitation copied'); } catch { toast(shareUrl(S.code)); }
   };
 
   // ---------- start ----------
@@ -173,6 +176,7 @@
       video: S.camOn ? (S.dev.videoinput ? { deviceId: { exact: S.dev.videoinput } } : true) : false,
       audio: S.micOn ? (S.dev.audioinput ? { deviceId: { exact: S.dev.audioinput } } : true) : false
     };
+    S.previewTried = !!want.video;
     if (!want.video && !want.audio) return paintPreview();
     try { S.stream = await navigator.mediaDevices.getUserMedia(want); }
     catch {
@@ -196,6 +200,7 @@
       loop();
     } else $('meter').style.width = '0';
   }
+  const want0 = (s) => s.previewTried;
   function paintPreview(user) {
     const v = S.stream && S.stream.getVideoTracks()[0];
     $('preview').srcObject = v ? new MediaStream([v]) : null; if (v) $('preview').play?.().catch(() => {});
@@ -215,6 +220,7 @@
         } catch (e) { fxFail('preview', e); if (lt && S.previewTrack === lt) bgFailed(); }
       })();
     }
+    if (!v && S.camOn && want0(S)) S.camOn = false;   // no picture in the preview: join with the camera off, as the lobby shows
     $('previewOff').hidden = !!v;
     $('previewState').textContent = v ? 'Camera preview' : (S.camOn ? 'No camera found' : 'Camera off');
     $('pMic').setAttribute('aria-pressed', String(S.micOn)); $('pCam').setAttribute('aria-pressed', String(S.camOn));
@@ -582,7 +588,7 @@
     // layout like Google Meet on phones: alone → invite card + small self view; one other → them full screen + you small
     const g = $('grid'), n = [...g.children].filter((c) => !c.classList.contains('stay')).length;   // not the resize handle g.dataset.n = String(Math.min(n, 5));
     g.classList.toggle('grid--alone', all.length === 1); g.classList.toggle('grid--pair', all.length === 2 && n === 2);
-    $('alone').hidden = all.length !== 1; $('aloneLink').textContent = `${location.host}/${S.code}`;
+    $('alone').hidden = all.length !== 1; $('aloneLink').textContent = shareUrl(S.code).replace(/^https?:\/\//, '');
     // the "main" video: the one that floats (picture in picture) and the one the app's mini window shows
     const kids = [...g.children].filter((c) => c.classList.contains('tile'));
     if (S.pin && !kids.some((c) => c.id === S.pin)) S.pin = '';
@@ -802,7 +808,7 @@
   };
   $('rejoin').onclick = () => location.assign(withVia(`/${S.code}`));
   $('aloneCopy').onclick = copyLink;
-  $('aloneShare').onclick = async () => { const url = `${location.origin}/${S.code}`; if (navigator.share) { try { await navigator.share({ title: 'Join my meeting', text: inviteText().replace(url, '').trim(), url }); return; } catch {} } copyLink(); };
+  $('aloneShare').onclick = async () => { const url = shareUrl(S.code); if (navigator.share) { try { await navigator.share({ title: 'Join my meeting', text: inviteText().replace(url, '').trim(), url }); return; } catch {} } copyLink(); };
   document.addEventListener('keydown', (e) => {
     if (!S.room || !(e.ctrlKey || e.metaKey)) return;
     if (e.key === 'd') { e.preventDefault(); $('mic').click(); } else if (e.key === 'e') { e.preventDefault(); $('cam').click(); }
