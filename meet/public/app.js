@@ -101,6 +101,7 @@
     $('new').disabled = false;
     if (r.room) { store.set(`gh-host-${r.room}`, r.hostKey); return openLobby(r.room); }
     if (FRAMED && await askParent('new')) return;   // the workspace page makes the meeting and opens it in this frame
+    if (VIA) { if (await askParent('new')) return; toast('Could not start a meeting. Check you are signed in to the workspace, then try again.'); return; }
     if (S.home) { const u = `${S.home.replace(/\/$/, '')}/meet/new`; try { if (window.top !== window) { window.top.location.href = u; return; } } catch { /* fall through */ } location.href = u; return; }
     toast(r.error || 'Sign in to your GlobalHostia Workspace to start a meeting.');
   };
@@ -124,6 +125,7 @@
 
   // ---------- pre-join ----------
   async function openLobby(code) {
+    try { const last = JSON.parse(sessionStorage.getItem(`gh-meet-last-${String(code || '').toLowerCase()}`) || 'null'); if (last) { S.micOn = !!last.mic; S.camOn = !!last.cam; sessionStorage.removeItem(`gh-meet-last-${String(code || '').toLowerCase()}`); } } catch { /* nothing saved */ }
     S.code = code; S.hostKey = store.get(`gh-host-${code}`); S.isHost = !!S.hostKey;
     // recording is off unless the host turns it on; a scheduled meeting link with ?rec=1 starts with it on
     const wantRec = new URLSearchParams(location.search).get('rec') === '1';
@@ -457,6 +459,7 @@
     room.on(E.Disconnected, (reason) => {
       clearInterval(S.timerT); clearTimeout(S.hostT);
       const byHost = reason === LK.DisconnectReason?.ROOM_DELETED || S.endedByMe;
+      try { sessionStorage.setItem(`gh-meet-last-${S.code}`, JSON.stringify({ mic: !!room.localParticipant.isMicrophoneEnabled, cam: !!room.localParticipant.isCameraEnabled })); } catch { /* private mode */ }
       try { S.stream?.getTracks().forEach((x) => x.stop()); room.localParticipant.getTrackPublications?.().forEach((pub) => pub.track?.stop()); } catch {}
       S.room = null; clearTimeout(S.leaveT); clearTimeout(toast.t); $('toast').hidden = true; closeMore(); $('unread2').hidden = true; chime(byHost ? 'end' : 'leave'); soundBar(false); $('audioSink').replaceChildren(); $('lobbyDevices').appendChild($('devices'));
       const removed = reason === LK.DisconnectReason?.PARTICIPANT_REMOVED;
@@ -806,7 +809,7 @@
     try { await post(`/api/host/${S.code}`, { hostKey: S.hostKey, action: 'end' }); } catch {}
     $('leaveSheet').hidden = true; if (S.room) S.room.disconnect();
   };
-  $('rejoin').onclick = () => location.assign(withVia(`/${S.code}`));
+  $('rejoin').onclick = () => location.assign(withVia(`/${S.code}`));   // the lobby starts with the mic/camera you left with (saved above)
   $('aloneCopy').onclick = copyLink;
   $('aloneShare').onclick = async () => { const url = shareUrl(S.code); if (navigator.share) { try { await navigator.share({ title: 'Join my meeting', text: inviteText().replace(url, '').trim(), url }); return; } catch {} } copyLink(); };
   document.addEventListener('keydown', (e) => {
