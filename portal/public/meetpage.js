@@ -6,7 +6,9 @@
   const base = String(me?.links?.meet || '').replace(/\/$/, '');
   if (!base) { page.append(el('div', 'panel empty-big', el('div', null, el('b', null, 'Meet is not available')))); return; }
   const code = location.pathname.replace(/\.html$/, '').replace(/^\/meet\/?/, '').replace(/[^a-z0-9-]/gi, '');
-  const src = `${base}/${code}${location.search}${location.hash}`;
+  const own = !location.hostname.endsWith(base.replace(/^https?:\/\/[^.]+\./, '.'));   // a company's own address (not app.<our domain>)
+  const q = new URLSearchParams(location.search); if (own) q.set('via', location.hostname);
+  const src = `${base}/${code}${q.toString() ? `?${q}` : ''}${location.hash}`;
   // inside the iPad/Mac app a meeting opens in the app's own call screen; the frame keeps the start page
   const inApp = !!(window.GH_APP && window.ReactNativeWebView);
   if (inApp && code) { try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'gh-meet', url: src })); } catch { /* ignore */ } }

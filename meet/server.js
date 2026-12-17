@@ -66,7 +66,9 @@ async function companyHost(host) {
 app.use(async (req, res, next) => {
   // the workspace (app.<domain> and company addresses on the same domain) shows Meet inside its own page; nobody else may frame it
   let extra = '';
-  try { const h = new URL(req.get('referer') || '').hostname.toLowerCase(); if (h && !FRAMERS.includes(h) && !h.endsWith(`.${BASE_HOST}`) && await companyHost(h)) extra = ` https://${h}`; } catch { /* no referer */ }
+  let h = ''; try { h = new URL(req.get('referer') || '').hostname.toLowerCase(); } catch { /* no referer */ }
+  if (!h || h === req.hostname || FRAMERS.includes(h)) h = String(req.query.via || '').toLowerCase();   // reloads inside the frame carry ?via=
+  if (h && !FRAMERS.includes(h) && !h.endsWith(`.${BASE_HOST}`) && await companyHost(h)) extra = ` https://${h}`;
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': `frame-ancestors 'self'${FRAMERS}${extra}`,
     'Permissions-Policy': 'camera=(self), microphone=(self), display-capture=(self)' });
   if (extra) res.vary('Referer');
