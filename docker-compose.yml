@@ -182,6 +182,10 @@ services:
       PWCHECK_SECRET: "${PWCHECK_SECRET:-}"                       # checks the current password when someone changes it (scripts/portal.sh)
       MEET_SECRET: "${LIVEKIT_API_SECRET}"                       # signs "may host a meeting" tickets for Meet (same value as meet)
       MEET_INTERNAL: http://meet:3000
+      APNS_KEY_ID: "${APNS_KEY_ID:-}"                             # iPhone meeting countdown (Live Activity pushes): Apple push key ID
+      APNS_TEAM_ID: "${APNS_TEAM_ID:-}"                           # Apple Developer team ID
+      APNS_KEY_FILE: "${APNS_KEY_FILE:-/data/apns/AuthKey.p8}"    # the .p8 key file inside the portal_data volume
+      APNS_BUNDLE: "${APNS_BUNDLE:-com.globalhostia.workspace}"
       WORKSPACE_LINK_SECRET: "${WORKSPACE_LINK_SECRET}"           # AI connector link with globalhostia.com (same value in the website's env)
       LINK_RETURN_HOSTS: "${LINK_RETURN_HOSTS:-globalhostia.com,www.globalhostia.com}"
       WORKSPACE_TIMEZONE: "${WORKSPACE_TIMEZONE:-UTC}"                # events made without a browser zone (mobile, AI connector)

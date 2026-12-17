@@ -5,6 +5,7 @@ import * as Mobile from './mobile.js';
 import * as NC from './nextcloud.js';
 import * as W from './work.js';
 import * as Brands from './brands.js';
+import * as Countdown from './countdown.js';
 
 const EXPO = 'https://exp.host/--/api/v2/push/send';
 const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
@@ -70,8 +71,17 @@ async function one(d, oidc) {
         }
         // morning briefing: once a day after 08:00 local time, for plans with the assistant (Business/Pro)
         // morning briefing and evening wrap-up: once a day each, on Business/Pro
-        const prepped = await prep(d, t).catch((e) => (console.warn('prep', e.message), null));
-        next.prep = prepped || d.push.seen?.prep || {};
+        // app 1.2.7+: the meeting countdown (Live Activity / pinned card) replaces the prep alert and the phone's own reminders
+        if (d.push.cd) {
+          if (d.push.meet !== false && d.user?.id) {
+            const running = d.push.seen?.cd?.key && !d.push.seen.cd.ended;
+            const { events, fresh } = await agendaOf(d, t, running ? 55e3 : 5 * 60e3);
+            next.cd = await Countdown.step(d, events, await Brands.byEmail(d.user.email).catch(() => null), { send, agendaFresh: fresh }).catch((e) => (console.warn('countdown', e.message), d.push.seen?.cd || {}));
+          }
+        } else {
+          const prepped = await prep(d, t).catch((e) => (console.warn('prep', e.message), null));
+          next.prep = prepped || d.push.seen?.prep || {};
+        }
         for (const k of ['brief', 'wrap']) {
           const was = d.push.seen?.[k], day = await daily(k, d, t, mail, rooms, was).catch((e) => (console.warn(k, e.message), null));
           if (day || was) next[k] = day || was;
@@ -102,6 +112,15 @@ async function daily(kind, d, t, mail, rooms, last) {
 // Meeting prep: about 10 minutes before a meeting (not all-day), one notification with who it is with and a Join button.
 // The calendar is read at most every 5 minutes per device (it is not cheap); the 10-minute window is checked every minute.
 const agendaCache = new Map();
+/** The next hour of meetings for one device, re-read when older than maxAge. fresh = read successfully. */
+async function agendaOf(d, t, maxAge) {
+  const now = Date.now(); let c = agendaCache.get(d.id);
+  if (!c || now - c.at > maxAge) {
+    let fresh = true; const events = await NC.agenda(t, d.user.id, now - 15 * 60e3, now + 3600e3).catch(() => { fresh = false; return null; });
+    c = { at: fresh ? now : (c?.at || 0), events: events || c?.events || [], fresh }; agendaCache.set(d.id, c);
+  }
+  return c;
+}
 const PREP_MIN = Number(process.env.PREP_MINUTES || 10);
 async function prep(d, t) {
   if (d.push.prep === false || !d.user?.id) return null;
