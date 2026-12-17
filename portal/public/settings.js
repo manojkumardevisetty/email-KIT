@@ -151,8 +151,35 @@
         row('Link name', el('span', 'small dim', `${location.origin}/book/`), slug),
         row('Meeting name', title), row('Lengths', lensBox), row('Days', dayBox), row('Hours', from, el('span', 'dim', '–'), to), row('Time zone', tz),
         row('Earliest booking', notice), row('Book up to', ahead), row('Gap between meetings', buffer), row('Note on the page', note),
-        el('div', 'top__r', save, off));
+        el('div', 'top__r', save, off), embedBox(), hookBox());
     };
+    // "Add to your website" snippets and the booking-alerts web address
+    function snippet(label, code) {
+      const pre = el('pre', 'bkcode', code);
+      const b = btn('btn', 'check', 'Copy', async () => { try { await navigator.clipboard.writeText(code); toast(`${label} copied`); } catch { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); } });
+      return el('div', 'bksnip', el('div', 'bksnip__h', el('b', null, label), b), pre);
+    }
+    function embedBox() {
+      const js = `${location.origin}/book-embed.js`;
+      const docs = el('a', null, 'Developer guide: API, chat assistants and alerts ›'); docs.href = '/book-api'; docs.target = '_blank'; docs.rel = 'noopener';
+      return el('div', 'bksec', el('h3', null, 'Add to your website'), el('div', 'small dim', 'Paste one of these into your website. Your calendar shows there with the same free times.'),
+        snippet('Calendar inside your page', `<div data-gh-book="${st.url}"></div>\n<script src="${js}" async></script>`),
+        snippet('Button that opens the calendar', `<button data-gh-book-button="${st.url}">Book a meeting</button>\n<script src="${js}" async></script>`),
+        snippet('API address (for your developers or chat assistant)', st.api), el('div', 'small', docs));
+    }
+    function hookBox() {
+      const url = el('input'); url.type = 'url'; url.placeholder = 'https://your-crm.example.com/hooks/booking'; url.value = st.webhook || '';
+      const saveHook = btn('btn btn--pri', 'check', 'Save', async () => { try { st = await api('/api/w/booking', { method: 'PUT', body: { webhook: url.value.trim() } }); toast(url.value.trim() ? 'Booking alerts are on' : 'Booking alerts are off'); draw(); } catch (e) { toast(e.message); } });
+      const kids = [el('h3', null, 'Booking alerts to your systems'), el('div', 'small dim', 'Each new booking is sent to this web address, so your CRM, Zapier or Make can record it.'), el('div', 'bklink', url, saveHook)];
+      if (st.webhook) {
+        const sec = el('input'); sec.readOnly = true; sec.type = 'password'; sec.value = st.webhookSecret;
+        const show = btn('btn', 'eye', 'Show', () => { sec.type = sec.type === 'password' ? 'text' : 'password'; });
+        const roll = btn('btn', 'refresh', 'New secret', async () => { if (!confirm('Make a new signing secret? Alerts signed with the old one will stop being accepted by your system.')) return; try { st = await api('/api/w/booking', { method: 'PUT', body: { newSecret: true } }); toast('New secret made'); draw(); } catch (e) { toast(e.message); } });
+        const last = st.webhookLast ? `Last alert ${new Date(st.webhookLast.at).toLocaleString()}: ${st.webhookLast.status >= 200 && st.webhookLast.status < 300 ? 'delivered' : st.webhookLast.status > 0 ? `your system answered ${st.webhookLast.status}` : 'could not be delivered'}` : 'No alerts sent yet.';
+        kids.push(el('div', 'small', el('b', null, 'Signing secret')), el('div', 'bklink', sec, show, roll), el('div', 'small dim', last));
+      }
+      return el('div', 'bksec', ...kids);
+    }
     draw(); box.firstChild.append(c);
     const q = new URLSearchParams(location.search).get('booking');
     if (q === 'on') { toast('Your booking page is on'); setTimeout(() => c.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300); }

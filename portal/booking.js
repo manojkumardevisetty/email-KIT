@@ -6,6 +6,9 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import { mkdir, readFile, writeFile, readdir, rename, unlink } from 'node:fs/promises';
 import * as NC from './nextcloud.js';
 import * as W from './work.js';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+import { createHmac } from 'node:crypto';
 
 const env = process.env;
 const DIR = env.BOOKING_DIR || '/data/booking';
@@ -36,7 +39,7 @@ async function load(email) { try { return JSON.parse(await readFile(fileOf(email
 async function save(rec) { await mkdir(DIR, { recursive: true }); await atomic(fileOf(rec.email), JSON.stringify(rec)); bySlug.set(rec.slug, rec.email); }
 
 /** The settings as the owner sees them (never the token). */
-export const view = (rec, base) => rec ? { connected: !!rec.refresh, slug: rec.slug, url: `${base}/book/${rec.slug}`, ...DEFAULTS, ...rec.settings } : null;
+export const view = (rec, base) => rec ? { connected: !!rec.refresh, slug: rec.slug, url: `${base}/book/${rec.slug}`, api: `${base}/api/book/${rec.slug}`, ...DEFAULTS, ...rec.settings, webhook: rec.webhook?.url || '', webhookSecret: rec.webhook?.secret || '', webhookLast: rec.webhook?.last || null } : null;
 export async function mine(email) { await loadAll(); return load(email); }
 
 function makeSlug(user) {
@@ -77,7 +80,39 @@ export async function update(email, body) {
     if (bySlug.has(n) && bySlug.get(n) !== rec.email) throw bad('That link is taken. Try another.');
     bySlug.delete(rec.slug); rec.slug = n;
   }
+  if (body.webhook != null) {
+    const u = String(body.webhook).trim();
+    if (!u) rec.webhook = null;
+    else { await safeUrl(u); rec.webhook = { url: u, secret: rec.webhook?.secret || randomBytes(24).toString('base64url'), last: rec.webhook?.last || null }; }
+  }
+  if (body.newSecret && rec.webhook) rec.webhook.secret = randomBytes(24).toString('base64url');
   rec.settings = s; await save(rec); return rec;
+}
+
+// ---- booking alerts to the owner's own systems (CRM, Zapier…): POST JSON, signed with HMAC-SHA256 ----
+const PRIVATE = [/^0\./, /^10\./, /^127\./, /^169\.254\./, /^172\.(1[6-9]|2\d|3[01])\./, /^192\.168\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./, /^::1$/, /^f[cd]/i, /^fe80/i, /^::ffff:(10|127|192\.168|169\.254)\./i];
+async function safeUrl(u) {
+  let x; try { x = new URL(u); } catch { throw bad('Enter a full web address starting with https://'); }
+  if (x.protocol !== 'https:' || x.username || x.password) throw bad('The address must start with https://');
+  const host = x.hostname.replace(/^\[|\]$/g, '');
+  if (/^(localhost|.*\.local|.*\.internal)$/i.test(host)) throw bad('Use a public web address.');
+  const ips = isIP(host) ? [host] : (await lookup(host, { all: true }).catch(() => [])).map((a) => a.address);
+  if (!ips.length) throw bad('That web address could not be found.');
+  if (ips.some((ip) => PRIVATE.some((r) => r.test(ip)))) throw bad('Use a public web address.');
+  return x;
+}
+export async function notify(email, payload) {
+  const rec = await load(email); const hook = rec?.webhook; if (!hook?.url) return;
+  const body = JSON.stringify(payload), ts = Math.floor(Date.now() / 1000);
+  const sig = createHmac('sha256', hook.secret).update(`${ts}.${body}`).digest('hex');
+  let status = 0;
+  try {
+    await safeUrl(hook.url);
+    const r = await fetch(hook.url, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(8000),
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'GlobalHostia-Booking/1', 'X-GH-Event': payload.event, 'X-GH-Timestamp': String(ts), 'X-GH-Signature': `sha256=${sig}` }, body });
+    status = r.status;
+  } catch (e) { status = -1; console.warn('booking webhook', e.message); }
+  const cur = await load(email); if (cur?.webhook) { cur.webhook.last = { at: Date.now(), status }; await save(cur).catch(() => {}); }
 }
 export async function disconnect(email) {
   const rec = await load(email); if (!rec) return;
@@ -151,5 +186,5 @@ export async function book(slug, body, meetBase) {
   const t = await token(rec);
   await W.createEvent(t, rec.user, { title: `${s.title} with ${name}`, start, end: start + len * 60e3, attendees: email, tz: s.tz, location: meet, alarm: 10,
     description: [`Booked by ${name} <${email}> through your booking page.`, note ? `Note from ${name}:\n${note}` : '', `Join online: ${meet}`].filter(Boolean).join('\n\n') });
-  return { ok: true, meet, start, end: start + len * 60e3, tz: s.tz, owner: rec.user.name, ownerEmail: rec.email, title: s.title, name, email, note };
+  return { ok: true, meet, start, end: start + len * 60e3, minutes: len, tz: s.tz, owner: rec.user.name, ownerEmail: rec.email, title: s.title, slug: rec.slug, name, email, note };
 }
