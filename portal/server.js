@@ -47,6 +47,8 @@ const LINKS = {
   contacts: '/people', classicContacts: `https://workspace.${BASE}/apps/contacts/`,
   tasks: `https://workspace.${BASE}/apps/deck/`, settings: '/settings', classicSettings: `https://workspace.${BASE}/settings/user`, account: `https://id.${BASE}/realms/workspace/account/`
 };
+// meeting links people share use the company's own web address when it has one (workspace.client.com/meet/<code>)
+const linksFor = (b) => { const h = (b?.hosts || [])[0]; return { ...LINKS, meetShare: h ? `https://${h}/meet/` : LINKS.meet }; };
 
 const SUPERS = String(env.PORTAL_SUPER_ADMINS || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
 async function baseUrl(req) {
@@ -351,7 +353,7 @@ app.post('/api/link/exchange', ...linkApi, (req, res) => {
   return u ? res.json(u) : res.status(400).json({ error: 'invalid_code' });
 });
 app.post('/api/link/call', ...linkApi, async (req, res) => {
-  try { res.set('Cache-Control', 'no-store').json(await Link.call(String(req.body?.email || ''), String(req.body?.tool || ''), req.body?.args || {}, { oidc, links: LINKS })); }
+  try { res.set('Cache-Control', 'no-store').json(await Link.call(String(req.body?.email || ''), String(req.body?.tool || ''), req.body?.args || {}, { oidc, links: linksFor(await Brands.byEmail(String(req.body?.email || '')).catch(() => null)) })); }
   catch (e) { if (!e.status) console.error('link call', e); res.status(e.status || 500).json({ error: e.message || 'error', code: e.code || 'error' }); }
 });
 // 14-day trial started on globalhostia.com: create the company and its first admin
@@ -444,7 +446,8 @@ app.post('/api/book/:slug', express.json({ limit: '8kb' }), bookLimit(20), async
     let old = null;
     if (req.body?.reschedule) { try { const o = JSON.parse(Buffer.from(String(req.body.reschedule).slice(0, 2000), 'base64url').toString());
       if (o?.e === String(req.body.email || '').trim().toLowerCase() && o.s === rsvpSig(req.params.slug, o.h, o.e)) old = o; } catch { /* treat as a new booking */ } }
-    const r = await Booking.book(req.params.slug, req.body || {}, LINKS.meet);
+    const ob = await companyBase((await Booking.cardInfo(req.params.slug)).email).catch(() => APP_URL);
+    const r = await Booking.book(req.params.slug, req.body || {}, ob === APP_URL ? LINKS.meet : `${ob}/meet`);
     if (old) await Booking.cancel(req.params.slug, old.h).catch((e) => console.warn('booking move', e.message));
     const tok = Buffer.from(JSON.stringify({ h: r.href, e: r.email, s: rsvpSig(r.slug, r.href, r.email) })).toString('base64url');
     const again = Buffer.from(JSON.stringify({ h: r.href, e: r.email, n: r.name, s: rsvpSig(r.slug, r.href, r.email) })).toString('base64url');
@@ -558,6 +561,11 @@ app.get('/meet/:code', async (req, res, next) => {
   const c = String(req.params.code || '').toLowerCase();
   if (c === 'new' || !/^[a-z0-9][a-z0-9-]{2,62}$/.test(c)) return next();
   if (String(req.get('authorization') || '').startsWith('Bearer ') || await session(req).catch(() => null)) return next();
+  // link-preview apps: the company's meeting card, not the sign-in page
+  const b = BOTS.test(req.get('user-agent') || '') ? await Brands.byHost(req.hostname).catch(() => null) : null;
+  if (b) { const h = (x) => String(x).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); const t = `Join the meeting · ${b.name} Workspace`, d = `Join from your browser or the app. Meeting code ${c}.`;
+    const img = `https://${req.hostname}/og/meet.png?b=${b.slug}&code=${c}&v=${b.updated || 0}`;
+    return res.set('Cache-Control', 'public, max-age=600').type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${h(t)}</title><meta name="description" content="${h(d)}"><meta property="og:type" content="website"><meta property="og:site_name" content="${h(`${b.name} Workspace`)}"><meta property="og:title" content="${h(t)}"><meta property="og:description" content="${h(d)}"><meta property="og:url" content="https://${h(req.hostname)}/meet/${c}"><meta property="og:image" content="${h(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${h(img)}"></head><body></body></html>`); }
   res.redirect(302, `${MEET_ORIGIN}/${c}`);
 });
 
@@ -587,7 +595,7 @@ app.get('/api/home', async (req, res) => {
   const brand = (await Brands.byEmail(user.email)) || (await Brands.byHost(req.hostname));
   const email = user.email.toLowerCase();
   const role = SUPERS.includes(email) ? 'super' : (brand?.admins || []).includes(email) ? 'admin' : 'user';
-  res.set('Cache-Control', 'no-store').json({ user: { ...user, role }, brand: Brands.publicView(brand, ''), plan: Brands.tierOf(brand), links: LINKS, billing: billingOf(brand), now, mail, events, files, storage, briefing: briefing({ mail, events, now }) });
+  res.set('Cache-Control', 'no-store').json({ user: { ...user, role }, brand: Brands.publicView(brand, ''), plan: Brands.tierOf(brand), links: linksFor(brand), billing: billingOf(brand), now, mail, events, files, storage, briefing: briefing({ mail, events, now }) });
 });
 function startOfDay(t, tz) {
   const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -624,7 +632,7 @@ async function me(req) {
   // time zone: the person's own choice, else the company's, else the server default (Asia/Dubai)
   const companyTz = W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai';
   const pr = await Prefs.get(email), userTz = W.validTz(pr.timezone) || null;
-  return { user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: LINKS, billing: billingOf(brand), assistant: AI.enabled() && plan.features.includes('assistant'),
+  return { user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: linksFor(brand), billing: billingOf(brand), assistant: AI.enabled() && plan.features.includes('assistant'),
     tz: userTz || companyTz, companyTz, userTz, hour12: pr.hour12 === true };
 }
 app.get('/api/me', async (req, res) => res.set('Cache-Control', 'no-store').json(await me(req)));
@@ -704,7 +712,7 @@ app.get('/api/w/meet/home', meetCors, async (req, res) => {
     if (!(from > 0) || !(to > from) || to - from > 15 * 864e5) return res.status(400).json({ error: 'Bad range' });
     const ev = await NC.agenda(req.s.tokens.access_token, uid(req), from, to).catch(() => []);
     const mine = await newMeeting(req, true).catch(() => null);
-    res.set('Cache-Control', 'no-store').json({ user: { name: req.s.user.name || '', email: req.s.user.email }, personal: mine && { url: mine.url, room: mine.room },
+    res.set('Cache-Control', 'no-store').json({ user: { name: req.s.user.name || '', email: req.s.user.email }, personal: mine && { url: mine.url, shareUrl: mine.shareUrl, room: mine.room },
       events: (ev || []).filter((e) => e.meet).map((e) => ({ title: e.title, start: e.start, end: e.end, meet: e.meet, who: (e.attendees || []).slice(0, 4).map((a) => String(a).split('@')[0]) })) });
   } catch (e) { res.status(e.status || 502).json({ error: e.message }); }
 });
@@ -714,7 +722,8 @@ async function newMeeting(req, personal = false) {
   if (!(await planOf(req)).features.includes('meet')) { const e = new Error('Meetings are part of the Business and Pro plans. Ask your company admin to upgrade.'); e.status = 403; throw e; }
   const r = await fetch(`${MEET_INTERNAL}/api/room`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-meet-secret': MEET_SECRET }, body: JSON.stringify({ email: req.s.user.email, personal, version }), signal: AbortSignal.timeout(5000) });
   const j = await r.json().catch(() => ({})); if (!r.ok || !j.room) { const e = new Error(j.error || 'Could not start a meeting. Try again.'); e.status = 502; throw e; }
-  return { room: j.room, hostKey: j.hostKey, url: `${MEET_ORIGIN}/${j.room}` };
+  const cb = await companyBase(req.s.user.email);   // url joins the meeting; shareUrl is the link people get (the company's own address when set)
+  return { room: j.room, hostKey: j.hostKey, url: `${MEET_ORIGIN}/${j.room}`, shareUrl: cb === APP_URL ? `${MEET_ORIGIN}/${j.room}` : `${cb}/meet/${j.room}` };
 }
 // the person's own meeting link (always the same code; asking again also re-arms it as host after a meet restart)
 // a new personal link (the old one, and its host key, stop working), e.g. after it was shared too widely
@@ -729,7 +738,7 @@ app.post('/api/w/meet/personal/reset', async (req, res) => {
 app.post('/api/w/meet/personal', async (req, res) => { try { res.set('Cache-Control', 'no-store').json(await newMeeting(req, true)); } catch (e) { res.status(e.status || 502).json({ error: e.message }); } });
 app.post('/api/w/meet/new', async (req, res) => { try { res.set('Cache-Control', 'no-store').json(await newMeeting(req)); } catch (e) { res.status(e.status || 502).json({ error: e.message }); } });
 app.get('/meet/new', async (req, res) => {           // "New meeting" on meet.BASE sends people here; signed-in subscribers go straight into their new meeting
-  try { const m = await newMeeting(req); res.redirect(`${m.url}#host=${encodeURIComponent(m.hostKey)}`); }
+  try { const m = await newMeeting(req); res.redirect(`${(await reqBase(req)) === APP_URL ? m.url : `/meet/${m.room}`}#host=${encodeURIComponent(m.hostKey)}`); }
   catch (e) { res.status(e.status || 502).type('text/plain').send(e.message); }
 });
 app.use('/api/w/files', needs('files')); app.use(['/api/w/chat', '/api/w/chat-new'], needs('chat')); app.use('/api/w/rec', async (req, res, next) => { const f = (await planOf(req)).features; if (f.includes('recordings') || f.includes('notes')) return next(); res.status(403).json({ error: 'AI meeting notes are part of the Business and Pro plans; call recording is part of Pro.' }); });
@@ -1012,7 +1021,7 @@ app.post('/api/w/chat/:token/call', jsonBody, W_(async (t, r) => {
   const who = String(r.s.user.email), hist = rings.get(who) || [], now = Date.now();
   if (hist.filter((x) => x > now - 3600e3).length >= 20 || (rings.get(`${who}:${r.params.token}`) || [0])[0] > now - 20e3) { const e = new Error('You just rang. Wait a few seconds.'); e.status = 429; throw e; }
   rings.set(who, [...hist, now]); rings.set(`${who}:${r.params.token}`, [now]);
-  const link = String(r.body?.link || ''); if (!new RegExp(`^${MEET_ORIGIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/[a-z0-9-]{6,40}$`).test(link)) { const e = new Error('Bad meeting link'); e.status = 400; throw e; }
+  const link = String(r.body?.link || ''); if (!new RegExp(`^${MEET_ORIGIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/[a-z0-9-]{6,40}$`).test(link) && !/^https:\/\/[a-z0-9.-]+\/meet\/[a-z0-9-]{6,40}$/.test(link)) { const e = new Error('Bad meeting link'); e.status = 400; throw e; }
   await W.post(t, r.params.token, `Join my video call: ${link}`);
   return Push.ring(t, r.params.token, link, r.s.user);
 }));
