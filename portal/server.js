@@ -1234,6 +1234,13 @@ app.post('/api/admin/dns/send', A((c, r) => Admin.sendDnsInstructions(c, r.s.tok
 app.post('/api/admin/hosts', A((c, r) => Admin.addHost(c, r.body.host)));
 app.delete('/api/admin/hosts/:host', A((c, r) => Admin.removeHost(c, String(r.params.host).toLowerCase())));
 app.get('/api/admin/audit', A((c) => Admin.auditLog(c)));
+app.get('/api/admin/audit.csv', async (req, res) => {   // the full activity log for audits (company admins only)
+  try { const c = await Admin.context(req.s.user, req.query.company); if (!c?.b) return res.status(400).send('Choose a company first');   // context() allows company admins and GlobalHostia staff only
+    const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? Date.parse(`${v}T00:00:00Z`) : 0);
+    const from = day(req.query.from), to = req.query.to ? day(req.query.to) + 86_400_000 - 1 : Date.now();
+    res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="activity-${c.b.slug}-${new Date().toISOString().slice(0, 10)}.csv"`, 'Cache-Control': 'no-store' })
+      .send('\ufeff' + await Admin.auditCsv(c, from, to));
+  } catch (e) { res.status(e.status || 500).send(e.message || 'Could not export'); } });
 app.post('/api/admin/signature', A((c, r) => Admin.saveSignature(c, r.body)));
 app.get('/api/admin/companies', A((c) => Admin.companies(c), false));
 app.post('/api/admin/companies', A((c, r) => Admin.saveCompany(c, r.body), false));
@@ -1263,6 +1270,8 @@ setInterval(async () => {
   await writeFile(stamp, day).catch(() => {});
   Admin.weeklyBackups().catch((e) => console.warn('weekly backups', e?.message || e));
 }, 10 * 60_000).unref();
+// security alerts for company admins: sign-ins from a new country, bursts of failed sign-ins (checked every 10 minutes)
+setInterval(() => { Admin.loginWatch().catch((e) => console.warn('login watch', e?.message || e)); }, 10 * 60_000).unref();
 // daily junk summary for company admins, around 07:00 local time (once a day; survives restarts through a stamp file)
 setInterval(async () => {
   const now = new Date(), local = new Date(now.toLocaleString('en-US', { timeZone: env.TZ || 'Asia/Dubai' }));
