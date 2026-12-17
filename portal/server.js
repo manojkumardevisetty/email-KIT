@@ -968,6 +968,8 @@ app.get('/api/w/prep', async (req, res) => {
 app.get('/api/w/booking', W_(async (_t, r) => Booking.view(await Booking.mine(r.s.user.email), await companyBase(r.s.user.email)) || { connected: false, start: `${APP_URL}/auth/booking` }));
 app.put('/api/w/booking', jsonBody, W_(async (_t, r) => Booking.view(await Booking.update(r.s.user.email, r.body || {}), await companyBase(r.s.user.email))));
 app.delete('/api/w/booking', W_(async (_t, r) => { await Booking.disconnect(r.s.user.email); return { ok: true }; }));
+const nowIn = (tz) => `${new Date().toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: tz })} (${tz})`;
+const plainText = (x) => String(x || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/^#{1,6}\s+/gm, '').replace(/^\s*[-*]\s+/gm, '• ').replace(/`([^`]+)`/g, '$1');
 app.get('/api/w/briefing', async (req, res) => {
   const { tokens, user } = req.s, t = tokens.access_token, now = Date.now();
   const tz = /^[A-Za-z_]+\/[A-Za-z_]+$/.test(req.query.tz || '') ? req.query.tz : 'Asia/Dubai';
@@ -981,7 +983,8 @@ app.get('/api/w/briefing', async (req, res) => {
   const time = (x) => new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz });
   let ai = null;
   if (AI.enabled() && Brands.can(await Brands.byEmail(user.email), 'assistant')) {
-    ai = await AI.dailyBriefing({ evening, name: user.name || user.email, mail: unread, chats, steps: steps || [], events: today.map((e) => ({ ...e, time: time(e.start) })) }).catch((e) => (console.warn('briefing', e.message), null));
+    ai = await AI.dailyBriefing({ evening, now: nowIn(tz), name: user.name || user.email, mail: unread, chats, steps: steps || [], events: today.map((e) => ({ ...e, time: time(e.start) })) }).catch((e) => (console.warn('briefing', e.message), null));
+    if (ai) ai = { summary: plainText(ai.summary), actions: (ai.actions || []).map(plainText) };
   }
   res.set('Cache-Control', 'no-store').json({ now, mode: evening ? 'evening' : 'morning', mailboxId: mail?.mailboxId, name: (user.name || '').split(' ')[0] || '', ai, points: briefing({ mail, events, now }),
     unreadTotal: mail?.unread || 0, mail: unread, chats, steps: steps || [], events: today.map((e) => ({ ...e, time: time(e.start) })) });
@@ -998,10 +1001,10 @@ app.post('/api/w/briefing/ask', jsonBody, needs('assistant', 'The assistant is p
   const ctx = [...bodies, ...unread.slice(4).map((m) => `Email from ${m.from} "${m.subject}": ${m.preview || ''}`),
     ...(rooms || []).filter((r) => r.unread).slice(0, 6).map((r) => `Chat ${r.name} (${r.unread} unread)${r.last ? `: ${r.last.who}: ${r.last.text}` : ''}`),
     ...(steps || []).map((n) => `Next step agreed in the meeting "${n.meeting}": ${[n.owner, n.task, n.due && `by ${n.due}`].filter(Boolean).join(' — ')}`),
-    ...(events || []).filter((e) => e.end > now).slice(0, 10).map((e) => `Meeting "${e.title}" ${new Date(e.start).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz })}${e.meet ? ' (online)' : ''}`)].join('\n\n');
+    ...(events || []).filter((e) => !e.allDay).slice(0, 12).map((e) => `Meeting "${e.title}" ${new Date(e.start).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz })}–${new Date(e.end).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz })}${e.meet ? ' (online)' : ''} — ${e.end <= now ? 'finished' : e.start <= now ? 'happening now' : 'upcoming'}`)].join('\n\n');
   const history = (Array.isArray(req.body?.history) ? req.body.history : []).slice(-6).map((h) => `${h.role === 'me' ? 'User' : 'Assistant'}: ${String(h.text || '').slice(0, 800)}`).join('\n');
-  const answer = await AI.askDay({ question: q, context: ctx, history, name: user.name || '' }).catch((e) => (console.warn('brief ask', e.message), null));
-  res.set('Cache-Control', 'no-store').json({ answer: answer || 'I could not answer that right now. Try again in a moment.' });
+  const answer = await AI.askDay({ question: q, context: ctx, history, name: user.name || '', now: nowIn(tz) }).catch((e) => (console.warn('brief ask', e.message), null));
+  res.set('Cache-Control', 'no-store').json({ answer: plainText(answer) || 'I could not answer that right now. Try again in a moment.' });
 });
 app.get('/api/w/search/answer', needs('assistant', 'Answers in search are part of the Pro plan.'), W_(async (t, r) => {
   const q = String(r.query.q || '').trim().slice(0, 300); if (q.length < 3 || !AI.enabled()) return { answer: null };
