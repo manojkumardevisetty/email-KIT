@@ -426,8 +426,8 @@ app.get('/book/:slug', (req, res) => {
     const b = await Brands.byEmail(i.email).catch(() => null), co = b?.name || i.company || '';
     const h = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const title = `Book a meeting with ${i.name}${co ? ` · ${co}` : ''}`, desc = `${i.title} · ${plural(i.durations)}. Pick a time that suits you; the video link comes with your confirmation.`;
-    const img = `${APP_URL}/og/book/${encodeURIComponent(req.params.slug)}.png?v=${b?.updated || 0}`;
-    const tags = `<meta property="og:type" content="website"><meta property="og:site_name" content="${h(co ? `${co} Workspace` : 'GlobalHostia Workspace')}"><meta property="og:title" content="${h(title)}"><meta property="og:description" content="${h(desc)}"><meta name="description" content="${h(desc)}"><meta property="og:url" content="${APP_URL}/book/${h(req.params.slug)}"><meta property="og:image" content="${h(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${h(img)}">`;
+    const base = await reqBase(req), img = `${base}/og/book/${encodeURIComponent(req.params.slug)}.png?v=${b?.updated || 0}`;
+    const tags = `<meta property="og:type" content="website"><meta property="og:site_name" content="${h(co ? `${co} Workspace` : 'GlobalHostia Workspace')}"><meta property="og:title" content="${h(title)}"><meta property="og:description" content="${h(desc)}"><meta name="description" content="${h(desc)}"><meta property="og:url" content="${base}/book/${h(req.params.slug)}"><meta property="og:image" content="${h(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${h(img)}">`;
     res.set('Cache-Control', 'no-cache').type('html').send(pageHtml('book.html').replace(/<title>[^<]*<\/title>/, `<title>${h(title)}</title>`).replace('</head>', `${tags}\n</head>`));
   }).catch(() => sendPage(res, 'book.html'));
 });
@@ -448,7 +448,8 @@ app.post('/api/book/:slug', express.json({ limit: '8kb' }), bookLimit(20), async
     if (old) await Booking.cancel(req.params.slug, old.h).catch((e) => console.warn('booking move', e.message));
     const tok = Buffer.from(JSON.stringify({ h: r.href, e: r.email, s: rsvpSig(r.slug, r.href, r.email) })).toString('base64url');
     const again = Buffer.from(JSON.stringify({ h: r.href, e: r.email, n: r.name, s: rsvpSig(r.slug, r.href, r.email) })).toString('base64url');
-    const act = (a) => `${APP_URL}/book/${r.slug}/rsvp?a=${a}&t=${tok}`, moveUrl = `${APP_URL}/book/${r.slug}?r=${again}`;
+    const base = await companyBase(r.ownerEmail);
+    const act = (a) => `${base}/book/${r.slug}/rsvp?a=${a}&t=${tok}`, moveUrl = `${base}/book/${r.slug}?r=${again}`;
     const when = (tz) => new Date(r.start).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: tz, timeZoneName: 'short' });
     const guestTz = /^[A-Za-z_]+\/[A-Za-z_+\-/0-9]+$/.test(req.body?.tz || '') ? req.body.tz : r.tz;
     // the guest's one email: the host company's name and logo, the join link and a calendar file (the calendar server's own invite is off)
@@ -479,10 +480,15 @@ app.post('/api/book/:slug', express.json({ limit: '8kb' }), bookLimit(20), async
     sendMail(r.ownerEmail, `${old ? 'Rescheduled' : 'New booking'}: ${r.name} — ${when(r.tz)}`, `${r.name} <${r.email}> ${old ? 'moved their meeting to' : 'booked'} "${r.title}" for ${when(r.tz)}.${r.note ? `\n\nNote: ${r.note}` : ''}\n\nJoin online: ${r.meet}\n\nIt is in your calendar.`, undefined,
       { fromName: company ? `${company} bookings` : 'Booking page', replyTo: r.email }).catch((e) => console.warn('booking mail', e.message));
     Booking.notify(r.ownerEmail, { event: 'booking.created', booking: { title: r.title, start: new Date(r.start).toISOString(), end: new Date(r.end).toISOString(), minutes: r.minutes, timezone: r.tz,
-      meet: r.meet, guest: { name: r.name, email: r.email, note: r.note || '' }, owner: { name: r.owner, email: r.ownerEmail }, page: `${APP_URL}/book/${r.slug}`, source: String(req.body?.source || 'page').slice(0, 40) } }).catch(() => {});
+      meet: r.meet, guest: { name: r.name, email: r.email, note: r.note || '' }, owner: { name: r.owner, email: r.ownerEmail }, page: `${base}/book/${r.slug}`, source: String(req.body?.source || 'page').slice(0, 40) } }).catch(() => {});
     res.json({ ok: true, start: r.start, end: r.end, meet: r.meet, owner: r.owner, title: r.title });
   } catch (e) { bookErr(res, e); }
 });
+
+// a company's own web address (workspace.client.com) when it has one, else ours: links people share use it
+const companyBase = async (email) => { const b = await Brands.byEmail(email).catch(() => null); const h = (b?.hosts || [])[0]; return h ? `https://${h}` : APP_URL; };
+const reqBase = async (req) => (await Brands.byHost(req.hostname).catch(() => null) ? `https://${req.hostname}` : APP_URL);
+const BOTS = /facebookexternalhit|facebot|whatsapp|twitterbot|linkedinbot|slackbot|telegrambot|discordbot|skypeuripreview|teams|googlebot|bingbot|applebot|pinterest|redditbot|embedly|iframely|vkshare|outbrain|quora link preview|w3c_validator/i;
 
 // Share cards (1200×630) for link previews in WhatsApp, LinkedIn, X, Telegram, Slack: the company's chosen template,
 // logo, name and colour. Public on purpose (those apps fetch without signing in); only public brand details are used.
@@ -511,6 +517,19 @@ app.get('/og/sample/:tpl.png', bookLimit(240), async (req, res) => {
   const b = /^[a-z0-9-]{1,64}$/.test(String(req.query.b || '')) ? await Brands.get(String(req.query.b)).catch(() => null) : null;
   sendCard(res, OG.png({ template: req.params.tpl, color: b?.color, company: b?.name || 'Your company', logo: b ? await ogLogo(b) : null,
     kicker: 'Book a meeting', title: 'Book a meeting with Sara Ahmed', sub: 'Intro call · 30 or 60 min · pick a free time', person: 'Sara Ahmed' }, `sample|${req.params.tpl}|${b?.slug}|${b?.updated}`));
+});
+
+app.get('/', async (req, res, next) => {
+  if (!BOTS.test(req.get('user-agent') || '')) return next();
+  const b = await Brands.byHost(req.hostname).catch(() => null); if (!b) return next();
+  const h = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const title = `${b.name} Workspace`, desc = b.description || Brands.sampleDescription(b.name), img = `https://${req.hostname}/og/org/${b.slug}.png?v=${b.updated || 0}`;
+  res.set('Cache-Control', 'public, max-age=600').type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${h(title)}</title><meta name="description" content="${h(desc)}"><meta property="og:type" content="website"><meta property="og:site_name" content="${h(title)}"><meta property="og:title" content="${h(title)}"><meta property="og:description" content="${h(desc)}"><meta property="og:url" content="https://${h(req.hostname)}/"><meta property="og:image" content="${h(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${h(img)}"></head><body><a href="/">${h(title)}</a></body></html>`);
+});
+app.get('/og/org/:slug.png', bookLimit(240), async (req, res) => {
+  const b = /^[a-z0-9-]{1,64}$/.test(req.params.slug) ? await Brands.get(req.params.slug).catch(() => null) : null; if (!b) return res.status(404).end();
+  sendCard(res, OG.png({ template: b.shareTemplate === 'personal' ? 'split' : b.shareTemplate, color: b.color, company: b.name, logo: await ogLogo(b),
+    kicker: 'Company workspace', title: `${b.name} Workspace`, sub: (b.description || 'Email, chat, meetings and files for the team').slice(0, 120) }, `org|${b.slug}|${b.updated}|${b.shareTemplate}`));
 });
 
 // Accept / Decline from the booking email. GET only shows a button (mail scanners open links), the POST records the answer.
@@ -928,8 +947,8 @@ app.get('/api/w/prep', async (req, res) => {
   res.set('Cache-Control', 'no-store').json({ event: { title: e.title, start: e.start, end: e.end, meet: e.meet || '', location: e.location || '', uid: e.uid }, people, mail: related, mailboxId: mail?.mailboxId, chats, note });
 });
 // Booking page settings (the owner)
-app.get('/api/w/booking', W_(async (_t, r) => Booking.view(await Booking.mine(r.s.user.email), APP_URL) || { connected: false, start: `${APP_URL}/auth/booking` }));
-app.put('/api/w/booking', jsonBody, W_(async (_t, r) => Booking.view(await Booking.update(r.s.user.email, r.body || {}), APP_URL)));
+app.get('/api/w/booking', W_(async (_t, r) => Booking.view(await Booking.mine(r.s.user.email), await companyBase(r.s.user.email)) || { connected: false, start: `${APP_URL}/auth/booking` }));
+app.put('/api/w/booking', jsonBody, W_(async (_t, r) => Booking.view(await Booking.update(r.s.user.email, r.body || {}), await companyBase(r.s.user.email))));
 app.delete('/api/w/booking', W_(async (_t, r) => { await Booking.disconnect(r.s.user.email); return { ok: true }; }));
 app.get('/api/w/briefing', async (req, res) => {
   const { tokens, user } = req.s, t = tokens.access_token, now = Date.now();
