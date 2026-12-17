@@ -46,7 +46,7 @@
     if (/^#[0-9a-f]{6}$/i.test(b.color || '')) {
       const r = document.documentElement.style;
       r.setProperty('--violet', b.color); r.setProperty('--violet-2', mix(b.color, '#ffffff', .25));
-      r.setProperty('--soft', mix(b.color, '#ffffff', .9)); r.setProperty('--soft-ink', mix(b.color, '#000000', .15));
+      r.setProperty('--soft-l', mix(b.color, '#ffffff', .9)); r.setProperty('--soft-ink-l', mix(b.color, '#000000', .15)); r.setProperty('--soft-d', mix(b.color, '#000000', .78)); r.setProperty('--soft-ink-d', mix(b.color, '#ffffff', .55));
     }
   }
 

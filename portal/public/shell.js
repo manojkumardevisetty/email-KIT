@@ -136,7 +136,7 @@
     if (b?.name) { bname.replaceChildren(`${b.name} `, el('span', 'dim', 'Workspace')); document.title = document.title.replace(/GlobalHostia Workspace/, `${b.name} Workspace`); }
     if (b?.logo) { logo.src = b.logo; railLogo.src = b.logo; mark.classList.add('has-logo'); railMark.classList.add('has-logo'); }
     if (/^#[0-9a-f]{6}$/i.test(b?.color || '')) { const r = document.documentElement.style;
-      r.setProperty('--violet', b.color); r.setProperty('--violet-2', mix(b.color, '#ffffff', .25)); r.setProperty('--soft', mix(b.color, '#ffffff', .9)); r.setProperty('--soft-ink', mix(b.color, '#000000', .15)); }
+      r.setProperty('--violet', b.color); r.setProperty('--violet-2', mix(b.color, '#ffffff', .25)); r.setProperty('--soft-l', mix(b.color, '#ffffff', .9)); r.setProperty('--soft-ink-l', mix(b.color, '#000000', .15)); r.setProperty('--soft-d', mix(b.color, '#000000', .78)); r.setProperty('--soft-ink-d', mix(b.color, '#ffffff', .55)); }
   };
   const showApps = (allowed) => { for (const [k, a] of Object.entries(railLinks)) if (PLAN_APPS.includes(k) || k === 'home' || k === 'mail' || k === 'cal' || k === 'people') a.hidden = !!(allowed?.length && !allowed.includes(k)); };
   if (cached) { look(cached.brand); showApps(cached.apps); }
