@@ -3,16 +3,37 @@
   const { el, ico, btn, api, toast } = GH;
   const page = GH.$('page');
   let me; try { me = await GH.ready; } catch { return; }
-  // 2.0: section list on the left (built from the cards' titles), the cards on the right
+  // Settings 2.1: six groups on the left; a group shows only its own cards, side by side
+  const GROUPS = [
+    { k: 'profile', label: 'Profile', icon: 'user', sub: 'How you appear to others, and how Workspace looks for you.', cards: ['Profile', 'Profile photo', 'Appearance'] },
+    { k: 'security', label: 'Security', icon: 'lock', sub: 'Your password, 2-step sign-in and passkeys.', cards: ['Sign-in and security'] },
+    { k: 'mail', label: 'Mail', icon: 'mail', sub: 'Signature, inbox tabs, auto-reply and moving your old email.', cards: ['Email signature', 'Inbox tabs', 'Out-of-office auto-reply', 'Bring your old email'] },
+    { k: 'calendar', label: 'Calendar & meetings', icon: 'cal', sub: 'Time zone, your booking page, reminders and importing calendars.', cards: ['Time zone and time format', 'Booking page', 'Reminders and invitations', 'Bring your calendar and contacts'] },
+    { k: 'devices', label: 'Phone & apps', icon: 'download', sub: 'Use your work mail and calendar in other apps.', cards: ['Mail on your phone or Outlook', 'Calendar and contacts on your phone'] },
+    { k: 'company', label: 'Company', icon: 'people', sub: 'People, mailboxes, logo and web address (admins).', cards: ['Company'] },
+  ];
+  const WIDE = new Set(['Sign-in and security', 'Booking page', 'Bring your old email', 'Mail on your phone or Outlook', 'Calendar and contacts on your phone', 'Profile photo', 'Email signature']);
+  const groupOf = (title) => (GROUPS.find((g) => g.cards.includes(title)) || GROUPS[2]).k;
   const box = el('div', 'set'); const nav = el('nav', 'panel setnav'); nav.setAttribute('aria-label', 'Settings sections');
-  page.append(el('div', 'setlay', nav, box));
-  const buildNav = () => {
-    const cards = [...box.querySelectorAll('.setc')]; const cur = nav.querySelector('a.on')?.dataset.i;
-    nav.replaceChildren(el('h2', null, 'Settings'), ...cards.map((c, i) => { const h = c.querySelector('h2'); const a = el('a', String(i) === cur ? 'on' : '', h?.querySelector('svg')?.cloneNode(true) || '', h?.textContent || '');
-      a.href = '#'; a.dataset.i = String(i); a.onclick = (e) => { e.preventDefault(); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); nav.querySelectorAll('a').forEach((x) => x.classList.toggle('on', x === a)); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 900); };
-      return a; }));
+  const head = el('div', 'sethead');
+  page.append(el('div', 'setlay', nav, el('div', 'setmain', head, box)));
+  let group = (() => { const h = location.hash.slice(1); return GROUPS.some((g) => g.k === h) ? h : 'profile'; })();
+  const show = () => {
+    const g = GROUPS.find((x) => x.k === group) || GROUPS[0];
+    head.replaceChildren(el('h1', null, g.label), el('div', 'small dim', g.sub));
+    for (const c of box.querySelectorAll('.setc')) { const t = c.querySelector('h2')?.textContent || ''; c.dataset.g = groupOf(t); c.classList.toggle('wide', WIDE.has(t)); c.hidden = c.dataset.g !== group; }
+    nav.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a.dataset.k === group));
   };
-  let navT; new MutationObserver(() => { clearTimeout(navT); navT = setTimeout(buildNav, 60); }).observe(box, { childList: true, subtree: true });
+  const buildNav = () => {
+    const present = new Set([...box.querySelectorAll('.setc h2')].map((h) => groupOf(h.textContent || '')));
+    nav.replaceChildren(el('h2', null, 'Settings'), ...GROUPS.filter((g) => present.has(g.k) || g.k === group).map((g) => {
+      const a = el('a', '', ico(g.icon), g.label); a.href = `#${g.k}`; a.dataset.k = g.k;
+      a.onclick = (e) => { e.preventDefault(); group = g.k; history.replaceState(null, '', `#${g.k}`); show(); box.scrollTop = 0; };
+      return a; }));
+    show();
+  };
+  let navT;
+  new MutationObserver(() => { clearTimeout(navT); navT = setTimeout(buildNav, 40); }).observe(box, { childList: true, subtree: true });
   const card = (icon, title, ...kids) => el('section', 'panel setc', el('h2', null, ico(icon), title), ...kids);
   const copyRow = (v) => el('div', 'code2', el('span', null, v), btn('iconbtn', 'copy', null, () => navigator.clipboard?.writeText(v).then(() => toast('Copied'), () => toast('Select and copy')), 'Copy'));
   // look
@@ -26,11 +47,9 @@
   const dav = `https://workspace.${base}/remote.php/dav`;
   // password, 2-step sign-in and passkeys are set up on our own sign-in pages, then you come back here
   const hint = encodeURIComponent(me.user.email || '');
-  const acc = el('a', 'btn btn--pri', ico('lock'), 'Change password'); acc.href = `/auth/action?do=password&hint=${hint}`;
-  const sec = el('a', 'btn', ico('user'), 'Set up 2-step sign-in'); sec.href = `/auth/action?do=otp&hint=${hint}`;
+  const acc = el('a', 'btn', ico('lock'), 'Change password'); acc.href = `/auth/action?do=password&hint=${hint}`;
   const pk = el('a', 'btn', ico('user'), 'Add a passkey'); pk.href = `/auth/action?do=passkey&hint=${hint}`;
   api('/api/w/security').then((x) => {
-    sec.replaceChildren(ico('user'), x.otp ? '2-step sign-in is on · set up again' : 'Set up 2-step sign-in');
     pk.replaceChildren(ico('user'), x.passkey ? 'Passkey is on · add another' : 'Add a passkey (Face ID / fingerprint)'); }).catch(() => {});
   const done = new URLSearchParams(location.search).get('done');
   if (done) { const ok = new URLSearchParams(location.search).get('status') !== 'cancelled'; setTimeout(() => toast(ok ? ({ otp: '2-step sign-in is set up', passkey: 'Passkey added', password: 'Password changed' })[done] || 'Saved' : 'Nothing was changed'), 300); history.replaceState(null, '', '/settings'); }
@@ -73,11 +92,12 @@
     show(); load();
     return card('user', 'Profile photo', el('div', 'pphead', pic, el('div', 'top__r', up, cam, rm)), note, el('div', 'small', el('b', null, 'Or pick one: your company logo or an avatar')), grid);
   }
+  const secState = el('div', 'secstate'); let secCard;
   box.append(el('div', 'setg',
     card('user', 'Profile', el('div', 'from', GH.av(me.user.name, me.user.email, 48), el('div', null, el('b', null, me.user.name), el('div', 'small dim', me.user.email), el('div', 'small dim', me.brand?.name ? `${me.brand.name} · ${me.user.role === 'user' ? 'Member' : me.user.role === 'admin' ? 'Company admin' : 'GlobalHostia staff'}` : '')))),
     photoCard(),
     card('moon', 'Appearance', seg, el('div', 'small dim', 'Dark mode is true black. Your company sets the logo and colour.')),
-    card('lock', 'Password and security', el('div', 'small dim', 'One password for mail, meetings, calendar and files.'), el('div', 'top__r', acc, sec, pk)),
+    secCard = card('lock', 'Sign-in and security', el('div', 'small dim', 'One password for mail, meetings, calendar and files.'), secState, el('div', 'top__r', acc, pk)),
     card('mail', 'Mail on your phone or Outlook', el('div', 'small dim', 'Use these settings in iPhone Mail, Android, Outlook or Thunderbird. Sign in with your work email and password.'),
       el('div', 'small', el('b', null, 'Incoming (IMAP)')), copyRow(`mx.${base} · port 993 · SSL`), el('div', 'small', el('b', null, 'Outgoing (SMTP)')), copyRow(`mx.${base} · port 587 · STARTTLS (or 465 · SSL)`), copyRow(me.user.email)),
     card('cal', 'Calendar and contacts on your phone', el('div', 'small dim', 'Add a CalDAV / CardDAV account (iPhone: Settings → Calendar → Accounts; Android: DAVx⁵). Use an app password, not your normal password.'),
@@ -259,12 +279,13 @@
       pick('calendar', '.ics,text/calendar', 'Upload calendar (.ics)', 'Google: calendar.google.com → Settings → Import & export → Export (unzip it). Outlook: File → Save Calendar, or Outlook on the web → Calendar → Share/Publish → ICS link, then download it.'),
       pick('contacts', '.vcf,text/vcard', 'Upload contacts (.vcf)', 'Google: contacts.google.com → Export → vCard. Outlook: People → Manage → Export contacts, then save as vCard. iPhone/Mac: Contacts → File → Export vCard.')));
   })();
-  (async () => { // 2-step sign-in
+  (async () => { // 2-step sign-in: status and button inside the sign-in and security card
     let st; try { st = await api('/api/w/security'); } catch { return; }
-    const go = el('a', 'btn' + (st.otp ? '' : ' btn--pri'), ico('lock'), st.otp ? 'Manage 2-step sign-in' : 'Turn on 2-step sign-in'); go.href = `/auth/action?do=otp&hint=${encodeURIComponent(me?.user?.email || '')}`;   // our own sign-in pages, then back here
-    box.firstChild.prepend(card('lock', '2-step sign-in',
-      el('div', st.otp ? 'small' : 'small warn', st.otp ? 'On: each sign-in is confirmed with a code from your authenticator app.' : st.required ? 'Your company requires it: you set it up at your next sign-in.' : 'Off. Add a code from an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password) so a stolen password alone cannot open your account.'),
-      el('div', 'top__r', go)));
+    const go = el('a', 'btn' + (st.otp ? '' : ' btn--pri'), ico('lock'), st.otp ? 'Manage 2-step sign-in' : 'Turn on 2-step sign-in'); go.href = `/auth/action?do=otp&hint=${hint}`;
+    secState.replaceChildren(el('div', 'secrow', el('span', 'pill ' + (st.otp ? 'pill--on' : 'pill--off'), st.otp ? '2-step on' : '2-step off'),
+      el('span', 'small dim', st.otp ? 'Each sign-in is confirmed with a code from your authenticator app.' : st.required ? 'Your company requires it: you set it up at your next sign-in.' : 'Add a code from an authenticator app so a stolen password alone cannot open your account.')),
+      el('div', 'secrow', el('span', 'pill ' + (st.passkey ? 'pill--on' : 'pill--off'), st.passkey ? 'Passkey on' : 'No passkey'), el('span', 'small dim', 'Sign in with Face ID or a fingerprint instead of a password.')));
+    secCard?.querySelector('.top__r')?.prepend(go);
   })();
   (async () => { // Inbox tabs: Primary / Promotions / Social / Updates
     let st; try { st = await api('/api/w/mail/sort'); } catch { return; }
