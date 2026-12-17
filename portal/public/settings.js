@@ -153,19 +153,10 @@
         row('Earliest booking', notice), row('Book up to', ahead), row('Gap between meetings', buffer), row('Note on the page', note),
         el('div', 'top__r', save, off), embedBox(), hookBox());
     };
-    // "Add to your website" snippets and the booking-alerts web address
-    function snippet(label, code) {
-      const pre = el('pre', 'bkcode', code);
-      const b = btn('btn', 'check', 'Copy', async () => { try { await navigator.clipboard.writeText(code); toast(`${label} copied`); } catch { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); } });
-      return el('div', 'bksnip', el('div', 'bksnip__h', el('b', null, label), b), pre);
-    }
+    // link to the developer guide, and the booking-alerts web address
     function embedBox() {
-      const js = `${location.origin}/book-embed.js`;
-      const docs = el('a', null, 'Developer guide: API, chat assistants and alerts ›'); docs.href = '/book-api'; docs.target = '_blank'; docs.rel = 'noopener';
-      return el('div', 'bksec', el('h3', null, 'Add to your website'), el('div', 'small dim', 'Paste one of these into your website. Your calendar shows there with the same free times.'),
-        snippet('Calendar inside your page', `<div data-gh-book="${st.url}"></div>\n<script src="${js}" async></script>`),
-        snippet('Button that opens the calendar', `<button data-gh-book-button="${st.url}">Book a meeting</button>\n<script src="${js}" async></script>`),
-        snippet('API address (for your developers or chat assistant)', st.api), el('div', 'small', docs));
+      const a = el('a', 'btn', 'Open the developer guide'); a.href = `/book-api?u=${encodeURIComponent(st.slug)}`; a.target = '_blank'; a.rel = 'noopener';
+      return el('div', 'bksec', el('h3', null, 'Add to your website, app or chat'), el('div', 'small dim', 'Embed codes, the API and chat-assistant setup are in the developer guide, ready with your link.'), el('div', 'top__r', a));
     }
     function hookBox() {
       const url = el('input'); url.type = 'url'; url.placeholder = 'https://your-crm.example.com/hooks/booking'; url.value = st.webhook || '';

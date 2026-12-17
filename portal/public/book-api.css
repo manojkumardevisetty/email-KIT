@@ -24,3 +24,8 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vert
 th{font-weight:700}
 td:first-child{font:600 13px "JetBrains Mono",monospace;white-space:nowrap}
 @media (max-width:600px){h1{font-size:30px}body{padding-top:28px}}
+pre{position:relative}
+.cp{position:absolute;top:8px;right:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:8px;padding:4px 10px;font:600 12px Inter,sans-serif;cursor:pointer}
+.cp:hover{background:var(--soft)}
+.mine{margin:0 0 16px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;font-size:15px}.mine a{color:var(--fg);font-weight:700}
+[hidden]{display:none!important}
