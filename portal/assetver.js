@@ -24,6 +24,10 @@ export const staticOptions = {
 };
 const pages = new Map();
 /** send public/<name> with versioned asset links (read once; files are baked into the image) */
+export function pageHtml(name) {
+  if (!pages.has(name)) pages.set(name, versioned(readFileSync(join('public', name), 'utf8')));
+  return pages.get(name);
+}
 export function sendPage(res, name, headers = {}) {
   if (!pages.has(name)) pages.set(name, versioned(readFileSync(join('public', name), 'utf8')));
   res.set({ 'Cache-Control': 'no-cache', ...headers }).type('html').send(pages.get(name));

@@ -379,8 +379,23 @@
           h('div', { class: 'field' }, h('span', null, 'Main colour (buttons and highlights)'), h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center' } }, sw, pick)))),
         h('article', { class: 'panel', style: { padding: '14px' } }, h('div', { class: 'field' }, h('span', null, 'Preview'), pv),
           h('p', { class: 'dim small' }, 'Your logo and colour appear on Home, in meetings and on invitations. "Powered by GlobalHostia" stays small in the account menu.'))),
-      sigCard(), tzCard()];
+      shareCard(), sigCard(), tzCard()];
   };
+  // the picture chat apps show when someone pastes a meeting or booking link (WhatsApp, LinkedIn, X, Telegram, Slack)
+  function shareCard() {
+    const m = me.company; let cur = m.shareTemplate || 'clean';
+    const T = [['clean', 'Clean', 'White, logo on top, colour band'], ['bold', 'Bold', 'Whole card in your colour'], ['split', 'Split', 'Big logo panel'], ['night', 'Night', 'Black with your colour as accent'], ['personal', 'Personal', 'The person’s photo up front']];
+    const grid = h('div', { class: 'og-grid', role: 'radiogroup', 'aria-label': 'Link preview card' });
+    const draw = () => grid.replaceChildren(...T.map(([id, name, hint]) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(id === cur), class: 'og-pick' + (id === cur ? ' on' : ''),
+      onclick: async () => { if (id === cur) return; const old = cur; cur = id; draw(); try { await api('/look', { method: 'POST', body: { shareTemplate: id } }); m.shareTemplate = id; toast(`${name} card saved`); } catch (e) { cur = old; draw(); toast(e.message); } } },
+      h('img', { src: `/og/sample/${id}.png?b=${encodeURIComponent(m.slug || '')}&v=${m.updated || 0}`, alt: '', loading: 'lazy', width: 600, height: 315 }),
+      h('span', { class: 'og-name' }, h('b', null, name), h('span', { class: 'dim small' }, hint)))));
+    draw();
+    return h('section', { class: 'panel', style: { padding: '14px', marginTop: '14px' } },
+      h('div', { class: 'head', style: { margin: '0 0 6px' } }, h('h2', { style: { margin: 0, fontSize: '17px' } }, 'Link preview card')),
+      h('p', { class: 'dim small', style: { marginTop: 0 } }, 'What WhatsApp, LinkedIn, X, Telegram and Slack show when someone in your company shares a meeting or booking link. It uses your logo, name and colour above. Apps keep a link’s first preview for a while, so a change shows on new shares.'),
+      grid);
+  }
   // the company's time zone: the default for everyone (send later, calendar, reminders); each person may pick their own
   function tzCard() {
     const m = me.company; let zones = []; try { zones = Intl.supportedValuesOf('timeZone'); } catch {}

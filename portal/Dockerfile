@@ -6,6 +6,8 @@ COPY *.js ./
 COPY public ./public
 ENV PORT=3000
 EXPOSE 3000
+# fonts for the link preview cards (Latin and Arabic company names)
+RUN apk add --no-cache fontconfig font-inter font-noto font-noto-arabic
 RUN mkdir -p /data /imports && chown node:node /data /imports
 VOLUME /data
 USER node

@@ -146,6 +146,8 @@ function zoned(y, mo, d, h, mi, tz) {
     return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - t; };
   const o1 = off(guess); const t1 = guess - o1; const o2 = off(t1); return guess - o2;
 }
+// the share card: page details plus the owner's email (for their photo and company), server side only
+export async function cardInfo(slug) { const rec = await publicRec(slug); return { ...(await info(slug)), email: rec.email }; }
 export async function info(slug) {
   const rec = await publicRec(slug); const s = { ...DEFAULTS, ...rec.settings };
   return { name: rec.user.name || rec.email.split('@')[0], company: rec.company || '', title: s.title, durations: s.durations, tz: s.tz, note: s.note, days: s.days, ahead: s.ahead, from: s.from, to: s.to };

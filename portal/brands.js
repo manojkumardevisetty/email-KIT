@@ -75,7 +75,7 @@ export async function logoFile(b) {
 export const sampleDescription = (name) => `${name} uses GlobalHostia Workspace for business email, video meetings, team chat and file sharing.`;
 // the company's logo and colour show on every plan; renaming the workspace is the Pro part (admin.saveLook)
 export const publicView = (b, base = '') => b ? { slug: b.slug, name: b.name, tier: tierOf(b).tier, description: b.description || sampleDescription(b.name),
-  logo: b.logo ? `${base}/brand/${b.slug}/logo?v=${b.updated}` : null, color: b.color || null } : null;
+  logo: b.logo ? `${base}/brand/${b.slug}/logo?v=${b.updated}` : null, color: b.color || null, shareTemplate: b.shareTemplate || 'clean', updated: b.updated || 0 } : null;
 
 /** Forget a company: its settings file and logo (mail, users and the domain are removed by admin.deleteCompany first). */
 export async function remove(slug) {
