@@ -786,9 +786,10 @@ app.use(['/api/w/mail', '/api/w/chat'], (req, res, next) => {
 });
 app.get('/api/w/mail/pulse', W_(async (t, r) => {
   const k = r.s.user.email, c = pulseCache.get(k); if (c && Date.now() - c.at < 8e3) return c.v;
-  const b = await W.boxes(t); const inbox = b.connected && b.boxes.find((x) => x.role === 'inbox');
+  let b = await W.boxes(t); let inbox = b.connected && b.boxes.find((x) => x.role === 'inbox');
   let latest = [];
-  if (inbox) { const m = await W.messages(t, inbox.id, { limit: 5 }); latest = (m.messages || []).map((x) => ({ id: x.id, from: x.from?.name || x.from?.email || '', subject: x.subject, unread: x.unread, date: x.date })); }
+  if (inbox) { const m = await W.messages(t, inbox.id, { limit: 5 }); latest = (m.messages || []).map((x) => ({ id: x.id, from: x.from?.name || x.from?.email || '', subject: x.subject, unread: x.unread, date: x.date }));
+    b = await W.boxes(t); inbox = (b.connected && b.boxes.find((x) => x.role === 'inbox')) || inbox; }   // counts after the list's sync
   const v = { unread: inbox ? inbox.unread : 0, latest }; pulseCache.set(k, { at: Date.now(), v }); if (pulseCache.size > 5000) pulseCache.clear();
   return v;
 }));
@@ -1266,8 +1267,14 @@ setInterval(async () => {
 }, 10 * 60_000).unref();
 const server = app.listen(Number(env.PORT || 3000), () => { console.log(`Workspace home on ${APP_URL}`); Billing.startLoop(); });
 // live updates over one WebSocket per page/app: the web uses its session cookie (same site only), the phone its device token
-Live.start({ server, W, auth: async (req) => {
-  const bearer = String(req.headers.authorization || new URL(req.url, 'http://x').searchParams.get('access') || '').replace(/^Bearer\s+/i, '');
+// new mail: prepare its summary in the background, so opening it shows the summary at once
+const warmSummary = async (email, t, ids) => {
+  const rulesOnly = !Brands.tierOf(await Brands.byEmail(email)).features.includes('assistant');
+  for (const id of ids) { const k = `${email}|${id}|${rulesOnly ? 'r' : 'a'}`; if (AssistCache.get(k)) continue;
+    const v = await AI.summarizeMail(await W.message(t, id), rulesOnly).catch(() => null); if (v && (v.ai || rulesOnly)) AssistCache.set(k, v); }
+};
+Live.start({ server, W, newMail: warmSummary, auth: async (req) => {
+  const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');   // header only: never a token in the address
   if (bearer.startsWith('ghm_')) {
     const s = await Mobile.session(bearer, oidc).catch(() => null); if (!s) return null;
     return { email: s.user.email, tok: async () => (await Mobile.session(bearer, oidc).catch(() => null))?.tokens.access_token || null };
