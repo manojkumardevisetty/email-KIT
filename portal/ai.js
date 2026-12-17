@@ -62,15 +62,17 @@ export async function answerSearch({ question, context }) {
 }
 
 // Daily briefing: a short, friendly read of the day from unread email, chats and today's meetings
-export async function dailyBriefing({ name, mail, chats, events, evening, steps = [], now = '' }) {
+export async function dailyBriefing({ name, mail, chats, events, evening, steps = [], now = '', lang = '' }) {
+  const chatL = (sys, ...r) => chatL(lang === 'ar' ? `${sys} Write all text in Arabic (Modern Standard Arabic).` : sys, ...r);
   if (!enabled()) return null;
-  const out = await chat((evening ? 'You are a calm executive assistant. Write the person\'s end-of-day wrap-up: what is still open from today (unread email, chats waiting) and how tomorrow starts (the meetings listed are TOMORROW). Keep it short and reassuring.' : 'You are a calm executive assistant. Write the person\'s daily briefing from their workspace data.') + ' Return JSON only: {"summary":"2-3 sentences, warm and direct, what matters most today","actions":[up to 4 short to-do strings, most important first]}. Use only the data given; never invent names, times or numbers.',
+  const out = await chatL((evening ? 'You are a calm executive assistant. Write the person\'s end-of-day wrap-up: what is still open from today (unread email, chats waiting) and how tomorrow starts (the meetings listed are TOMORROW). Keep it short and reassuring.' : 'You are a calm executive assistant. Write the person\'s daily briefing from their workspace data.') + ' Return JSON only: {"summary":"2-3 sentences, warm and direct, what matters most today","actions":[up to 4 short to-do strings, most important first]}. Use only the data given; never invent names, times or numbers.',
     `${now ? `Now: ${now}. Anything before this time has already happened; never call a past meeting upcoming.\n` : ''}Person: ${name}\nUnread emails:\n${mail.map((m) => `- ${m.from}: "${m.subject}" — ${m.preview}`).join('\n') || '(none)'}\nNext steps agreed in recent meetings (mention the ones the person owns as to-dos):\n${steps.map((n) => `- ${n.meeting}: ${[n.owner, n.task, n.due && `by ${n.due}`].filter(Boolean).join(' — ')}`).join('\n') || '(none)'}\nChats with unread messages:\n${chats.map((c) => `- ${c.name} (${c.unread} unread)${c.last ? `: ${c.last.who}: ${c.last.text}` : ''}`).join('\n') || '(none)'}\n${evening ? 'Tomorrow\'s meetings' : 'Today\'s meetings'}:\n${events.map((e) => `- ${e.title} at ${e.time}${e.meet ? ' (online)' : ''}`).join('\n') || '(none)'}`, 500);
   const p = JSON.parse(out.replace(/^```json|```$/g, '').trim());
   return { summary: String(p.summary || ''), actions: (p.actions || []).map(String).slice(0, 4) };
 }
-export async function askDay({ question, context, history, name, now = '' }) {
-  return chat(`You are ${name ? name.split(' ')[0] + "'s" : 'a'} workspace assistant, like a helpful chat assistant. Answer using only the workspace items given (unread emails, chats, meetings). Be concise and conversational. Write plain text with no markdown (no **, #, or backticks); for a list, start each line with "• ". Use the current date and time given to tell what has already happened. Name the sender or meeting you refer to. If the items do not answer it, say so. Answer in the language of the question.`,
+export async function askDay({ question, context, history, name, now = '', lang = '' }) {
+  const chatL = (sys, ...r) => chatL(lang === 'ar' ? `${sys} Write all text in Arabic (Modern Standard Arabic).` : sys, ...r);
+  return chatL(`You are ${name ? name.split(' ')[0] + "'s" : 'a'} workspace assistant, like a helpful chat assistant. Answer using only the workspace items given (unread emails, chats, meetings). Be concise and conversational. Write plain text with no markdown (no **, #, or backticks); for a list, start each line with "• ". Use the current date and time given to tell what has already happened. Name the sender or meeting you refer to. If the items do not answer it, say so. Answer in the language of the question.`,
     `${now ? `Now: ${now}. Meetings marked finished have already happened.\n\n` : ''}Workspace items:\n${context || '(nothing unread and no meetings)'}\n\n${history ? `Conversation so far:\n${history}\n\n` : ''}Question: ${question}`, 600);
 }
 

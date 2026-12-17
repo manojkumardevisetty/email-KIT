@@ -659,7 +659,7 @@ async function me(req) {
   // time zone: the person's own choice, else the company's, else the server default (Asia/Dubai)
   const companyTz = W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai';
   const pr = await Prefs.get(email), userTz = W.validTz(pr.timezone) || null;
-  return { user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: linksFor(brand), billing: billingOf(brand), assistant: AI.enabled() && plan.features.includes('assistant'),
+  return { lang: pr.lang === 'ar' || pr.lang === 'en' ? pr.lang : '', user: { ...user, role }, brand: Brands.publicView(brand, ''), plan, links: linksFor(brand), billing: billingOf(brand), assistant: AI.enabled() && plan.features.includes('assistant'),
     tz: userTz || companyTz, companyTz, userTz, hour12: pr.hour12 === true };
 }
 app.get('/api/me', async (req, res) => res.set('Cache-Control', 'no-store').json(await me(req)));
@@ -709,6 +709,7 @@ const W_ = (fn) => async (req, res) => {
     res.status(e.status || 502).json({ error: e.status ? e.message : 'The workspace did not answer. Try again in a moment.' }); }
 };
 const jsonBody = express.json({ limit: '1mb' });
+app.post('/api/w/lang', jsonBody, async (req, res) => { const l = req.body?.lang === 'ar' ? 'ar' : 'en'; await Prefs.set(req.s.user.email, { lang: l }); res.json({ lang: l }); });   // English / Arabic, all devices
 // plan check: Mail / Business / Pro decide which apps a company has
 const planOf = async (req) => (req._plan ??= Brands.tierOf(await Brands.byEmail(req.s.user.email)));
 const needs = (f, msg) => async (req, res, next) => (await planOf(req)).features.includes(f) ? next() : res.status(403).json({ error: msg || 'This is not part of your plan. Ask your company admin to upgrade.' });
@@ -1027,7 +1028,7 @@ app.get('/api/w/briefing', async (req, res) => {
   const time = (x) => new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz });
   let ai = null;
   if (AI.enabled() && Brands.can(await Brands.byEmail(user.email), 'assistant')) {
-    ai = await AI.dailyBriefing({ evening, now: nowIn(tz), name: user.name || user.email, mail: unread, chats, steps: steps || [], events: today.map((e) => ({ ...e, time: time(e.start) })) }).catch((e) => (console.warn('briefing', e.message), null));
+    ai = await AI.dailyBriefing({ lang: (await Prefs.get(user.email).catch(() => ({}))).lang, evening, now: nowIn(tz), name: user.name || user.email, mail: unread, chats, steps: steps || [], events: today.map((e) => ({ ...e, time: time(e.start) })) }).catch((e) => (console.warn('briefing', e.message), null));
     if (ai) ai = { summary: plainText(ai.summary), actions: (ai.actions || []).map(plainText) };
   }
   res.set('Cache-Control', 'no-store').json({ now, mode: evening ? 'evening' : 'morning', mailboxId: mail?.mailboxId, name: (user.name || '').split(' ')[0] || '', ai, points: briefing({ mail, events, now }),
@@ -1047,7 +1048,7 @@ app.post('/api/w/briefing/ask', jsonBody, needs('assistant', 'The assistant is p
     ...(steps || []).map((n) => `Next step agreed in the meeting "${n.meeting}": ${[n.owner, n.task, n.due && `by ${n.due}`].filter(Boolean).join(' — ')}`),
     ...(events || []).filter((e) => !e.allDay).slice(0, 12).map((e) => `Meeting "${e.title}" ${new Date(e.start).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz })}–${new Date(e.end).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz })}${e.meet ? ' (online)' : ''} — ${e.end <= now ? 'finished' : e.start <= now ? 'happening now' : 'upcoming'}`)].join('\n\n');
   const history = (Array.isArray(req.body?.history) ? req.body.history : []).slice(-6).map((h) => `${h.role === 'me' ? 'User' : 'Assistant'}: ${String(h.text || '').slice(0, 800)}`).join('\n');
-  const answer = await AI.askDay({ question: q, context: ctx, history, name: user.name || '', now: nowIn(tz) }).catch((e) => (console.warn('brief ask', e.message), null));
+  const answer = await AI.askDay({ lang: (await Prefs.get(user.email).catch(() => ({}))).lang, question: q, context: ctx, history, name: user.name || '', now: nowIn(tz) }).catch((e) => (console.warn('brief ask', e.message), null));
   res.set('Cache-Control', 'no-store').json({ answer: plainText(answer) || 'I could not answer that right now. Try again in a moment.' });
 });
 app.get('/api/w/search/answer', needs('assistant', 'Answers in search are part of the Pro plan.'), W_(async (t, r) => {

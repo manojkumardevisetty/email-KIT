@@ -295,3 +295,16 @@ li.skel{list-style:none;margin:0}
 .brief{background:#111!important;border:1px solid #232325!important}
 #greet{background:none!important;-webkit-background-clip:border-box;background-clip:border-box;color:var(--ink)!important}
 .rec__thumb{background:#111!important}
+/* ===== Arabic: right to left. Flex rows mirror by themselves; fixed side panels and offsets are mirrored here ===== */
+[dir=rtl] body{font-family:"Noto Sans Arabic","Segoe UI","Geeza Pro",Tahoma,var(--body),sans-serif}
+@media (min-width:901px){
+  [dir=rtl] .shell{padding:88px 116px 16px 16px}
+  [dir=rtl] .rail{left:auto;right:16px}
+  [dir=rtl] .top{left:16px;right:116px;padding:0 20px 0 10px}
+}
+[dir=rtl] .badge{right:auto;left:8px}
+[dir=rtl] .menu{right:auto;left:0}
+[dir=rtl] .seldrop{left:auto;right:0}
+[dir=rtl] .ico-back,[dir=rtl] .back-m svg,[dir=rtl] .next svg,[dir=rtl] [data-flip]{transform:scaleX(-1)}
+[dir=rtl] .composer{right:auto;left:18px}
+[dir=rtl] .mrow,[dir=rtl] .tabpref,[dir=rtl] .bitem{text-align:right}
