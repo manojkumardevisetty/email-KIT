@@ -59,3 +59,10 @@ test('iPhone start body uses expo-widgets attributes', () => {
   assert.equal(b.aps.event, 'start'); assert.equal(b.aps['attributes-type'], 'LiveActivityAttributes');
   assert.equal(b.aps['content-state'].name, 'MeetingActivity'); assert.equal(JSON.parse(b.aps['content-state'].props).title, 'Design review');
 });
+
+test('tap link: universal app link for online meetings, calendar otherwise', () => {
+  assert.match(C.link(ev({ meet: 'https://meet.globalhostia.com/prj-drdx-w4x' })), /^https:\/\/app\.[^/]+\/meet\/prj-drdx-w4x$/);
+  assert.match(C.link(ev({ meet: 'https://workspace.resystem.org/meet/abc-defg-hij?x=1' })), /\/meet\/abc-defg-hij$/);
+  assert.equal(C.link(ev()), 'globalhostia-workspace://calendar');
+  assert.match(C.iosStart(C.props(ev({ meet: 'https://meet.globalhostia.com/abc-defg-hij' }), 'x@y', null), ev({ meet: 'https://meet.globalhostia.com/abc-defg-hij' })).aps.attributes.url, /\/meet\/abc-defg-hij$/);
+});
