@@ -516,3 +516,14 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .setlay .chip.on{background:var(--violet,#6d4cff);border-color:var(--violet,#6d4cff);color:#fff}
 /* buttons keep their own width inside settings cards (they were stretched to the full card) */
 .setlay .setc>.btn,.setlay .setc>a.btn,.setlay .setc .form>.btn{justify-self:start;width:auto}
+/* Settings masonry: WebKit (Safari, Mac/iPad app) mis-paints backdrop-filter inside CSS columns — solid cards here */
+.setlay .setg .setc,.setlay .setg .panel{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--solid)!important;transform:translateZ(0)}
+/* Recordings → Attendance */
+.att{display:flex;flex-direction:column;gap:10px;padding:4px 2px}
+.attlist{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.attrow{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line2)}
+.attrow:first-child{border-top:0}
+.attrow .av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:700;font-size:12px;background:var(--soft);color:var(--soft-ink,var(--ink))}
+.attrow .ell{flex:1;min-width:0}
+.attrow .pill{margin-left:8px;font-size:10.5px;padding:1px 7px;border-radius:99px;background:var(--field);color:var(--dim);font-weight:600;vertical-align:1px}
+.attt{text-align:right;flex:none}

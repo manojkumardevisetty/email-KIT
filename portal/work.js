@@ -513,7 +513,7 @@ export async function recording(email, file) {
   const pick = async (ext) => (await readOpt(`${file}${ext}`)) || (await readOpt(`${base}${ext}`));
   const st = await Store.head(file).catch(() => null); const at = st?.at || Date.now();
   const notesRaw = await pick('.notes.json');
-  return { file, title: m.title || m.room || 'Meeting', kind: recKind(m), at, expires: expiresAt(at), keepDays: KEEP_DAYS, size: st?.size || 0, emails: m.emails || [], transcript: await pick('.txt'), vtt: await pick('.vtt'), summary: await pick('.summary.md'),
+  return { file, title: m.title || m.room || 'Meeting', room: m.room || '', kind: recKind(m), at, expires: expiresAt(at), keepDays: KEEP_DAYS, size: st?.size || 0, emails: m.emails || [], transcript: await pick('.txt'), vtt: await pick('.vtt'), summary: await pick('.summary.md'),
     notes: (() => { try { return JSON.parse(notesRaw) || null; } catch { return null; } })(), doc: !!(await Store.head(`${base}.notes.docx`).catch(() => null)), done: await isDone(file), ai: await aiState(file, m) };
 }
 /** delete a recording for everyone who received it: video, details, transcript, captions, summary and notes */

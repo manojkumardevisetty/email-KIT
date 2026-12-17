@@ -818,3 +818,10 @@ button.tool{cursor:pointer}button.tool:hover{background:var(--line2)}
 body.framed .top{display:none!important}
 @media (min-width:761px){body.framed:not(.incall){background:#0a0918!important}[data-theme=dark] body.framed:not(.incall){background:#000!important}}
 body.framed .lobby{min-height:100vh}
+/* people list: host controls per person */
+.person .hc,.person .mh,.person .rm{width:28px;height:28px;flex:none;border-radius:8px}
+.person .hc svg,.person .mh svg,.person .rm svg{width:15px;height:15px}
+.person .hc:hover,.person .mh:hover{background:var(--field);color:var(--ink)}
+.person .rm:hover{background:#fdecec;color:#d92d20}
+[data-theme=dark] .person .rm:hover{background:#2a1212;color:#ff6b5e}
+.person .hc[hidden]{display:none}
