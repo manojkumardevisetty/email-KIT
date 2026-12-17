@@ -73,7 +73,10 @@ async function check(email, W) {
         // new = a higher id than any seen before and received in the last hour (not "missing from the last check":
         // an older email can drop out of the newest few and come back when another one is moved away)
         const first = p.maxId == null, top = Math.max(0, ...latest.map((x) => x.id));
-        const fresh = first ? [] : latest.filter((x) => x.unread && x.id > p.maxId && Date.now() - x.date < 60 * 60_000);
+        // right after this person moved mail themselves (Not spam, Updates → Primary…), an email back in the Inbox gets a new
+        // id: count only mail that really just arrived (last 2 minutes), so their own move doesn't alert
+        const window = Date.now() - (p.ownMoveAt || 0) < 30_000 ? 2 * 60_000 : 60 * 60_000;
+        const fresh = first ? [] : latest.filter((x) => x.unread && x.id > p.maxId && Date.now() - x.date < window);
         p.maxId = Math.max(p.maxId || 0, top);
         p.sig = sig; p.last = JSON.stringify(msg); all(email, msg);
         // new mail lands in the Inbox first and the sorter may move it to a tab: ask it to sort now, and alert only once
@@ -132,7 +135,7 @@ export function prefsChanged(email) { const p = people.get(String(email || '').t
  *  then check again shortly for the new counts. */
 export function changed(email, what = 'mail', W) {
   email = String(email || '').toLowerCase(); const p = people.get(email); if (!p) return;
-  all(email, { t: 'changed', what });
+  all(email, { t: 'changed', what }); if (what === 'mail') p.ownMoveAt = Date.now();
   if (W) { p.sig = ''; p.chatAt = 0; loop(email, W, 600); }
 }
 export const stats = () => ({ people: people.size, conns: [...people.values()].reduce((n, p) => n + p.conns.size, 0) });
