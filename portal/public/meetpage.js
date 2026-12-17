@@ -10,7 +10,7 @@
   // inside the iPad/Mac app a meeting opens in the app's own call screen; the frame keeps the start page
   const inApp = !!(window.GH_APP && window.ReactNativeWebView);
   if (inApp && code) { try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'gh-meet', url: src })); } catch { /* ignore */ } }
-  const f = el('iframe', 'meetframe'); f.src = inApp && code ? `${base}/` : src; f.title = 'Meeting';
+  const f = el('iframe', 'meetframe'); f.src = inApp && code ? `${base}/` : src; f.title = 'Meeting'; f.referrerPolicy = 'origin';   // Meet sees which company address shows it (allowed for registered addresses)
   f.allow = `camera ${base}; microphone ${base}; display-capture ${base}; autoplay ${base}; fullscreen ${base}; picture-in-picture ${base}; clipboard-write ${base}; speaker-selection ${base}`;
   f.setAttribute('allowfullscreen', '');
   page.append(el('section', 'panel meetwrap', f));

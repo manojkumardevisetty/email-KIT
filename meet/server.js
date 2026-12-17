@@ -18,6 +18,7 @@ const BRAND = process.env.BRAND_NAME || 'GlobalHostia Workspace';
 const PORTAL = (process.env.PORTAL_INTERNAL || 'http://portal:3000').replace(/\/$/, '');
 const PUBLIC_APP = process.env.PORTAL_PUBLIC || '';
 const FRAMERS = (() => { try { const h = new URL(PUBLIC_APP).hostname; return ` https://${h} https://*.${h.replace(/^[^.]+\./, '')}`; } catch { return ''; } })();
+const BASE_HOST = (() => { try { return new URL(PUBLIC_APP).hostname.replace(/^[^.]+\./, ''); } catch { return 'invalid'; } })();
 async function brandFor(q) {                       // company look from the Home app (name, colour, logo)
   try {
     const r = await fetch(`${PORTAL}/brand/for?${new URLSearchParams(q)}`, { headers: MEET_SECRET ? { 'x-meet-secret': MEET_SECRET } : {}, signal: AbortSignal.timeout(2500) });
@@ -54,10 +55,21 @@ const roomSvc = new RoomServiceClient(LIVEKIT_HTTP, KEY, SECRET);
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '8kb' }));
-app.use((_req, res, next) => {
+// a company's own web address (workspace.client.com, registered in its admin) may show Meet inside its page too
+const hostOk = new Map();                          // host -> { ok, at }
+async function companyHost(host) {
+  if (!/^[a-z0-9.-]{3,253}$/.test(host)) return false;
+  const c = hostOk.get(host); if (c && Date.now() - c.at < 10 * 60_000) return c.ok;
+  const ok = !!(await brandFor({ host })); hostOk.set(host, { ok, at: Date.now() }); if (hostOk.size > 500) hostOk.delete(hostOk.keys().next().value);
+  return ok;
+}
+app.use(async (req, res, next) => {
   // the workspace (app.<domain> and company addresses on the same domain) shows Meet inside its own page; nobody else may frame it
-  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': `frame-ancestors 'self'${FRAMERS}`,
+  let extra = '';
+  try { const h = new URL(req.get('referer') || '').hostname.toLowerCase(); if (h && !FRAMERS.includes(h) && !h.endsWith(`.${BASE_HOST}`) && await companyHost(h)) extra = ` https://${h}`; } catch { /* no referer */ }
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': `frame-ancestors 'self'${FRAMERS}${extra}`,
     'Permissions-Policy': 'camera=(self), microphone=(self), display-capture=(self)' });
+  if (extra) res.vary('Referer');
   next();
 });
 app.use(express.static('public', staticOptions));   // pages go through the preview-card handler below
