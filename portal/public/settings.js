@@ -59,6 +59,14 @@
   const card = (icon, title, ...kids) => el('section', 'panel setc', el('h2', null, ico(icon), title), ...kids);
   const copyRow = (v) => el('div', 'code2', el('span', null, v), btn('iconbtn', 'copy', null, () => navigator.clipboard?.writeText(v).then(() => toast('Copied'), () => toast('Select and copy')), 'Copy'));
   // look
+  // language: English or العربية, saved for this person on every device (the page reloads in the new direction)
+  function langSeg() {
+    const now = window.GH_LANG === 'ar' ? 'ar' : 'en'; const box = el('div', 'seg'); box.setAttribute('data-notr', '');
+    for (const [k, l] of [['en', 'English'], ['ar', 'العربية']]) { const b = el('button', k === now ? 'on' : '', l); b.type = 'button';
+      b.onclick = async () => { if (k === now) return; try { await api('/api/w/lang', { method: 'POST', body: { lang: k } }); } catch { /* still switch here */ }
+        try { localStorage.setItem('gh-lang', k); } catch { /* ignore */ } location.reload(); }; box.append(b); }
+    return el('div', null, el('div', 'small', el('b', null, 'Language')), box);
+  }
   const seg = el('div', 'seg'); const cur = (() => { try { return localStorage.getItem('gh-theme') || 'system'; } catch { return 'system'; } })();
   for (const [k, l] of [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match device']]) {
     const b = btn(k === cur ? 'on' : '', null, l, () => { seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
@@ -118,7 +126,7 @@
   box.append(el('div', 'setg',
     card('user', 'Profile', el('div', 'from', GH.av(me.user.name, me.user.email, 48), el('div', null, el('b', null, me.user.name), el('div', 'small dim', me.user.email), el('div', 'small dim', me.brand?.name ? `${me.brand.name} · ${me.user.role === 'user' ? 'Member' : me.user.role === 'admin' ? 'Company admin' : 'GlobalHostia staff'}` : '')))),
     photoCard(),
-    card('moon', 'Appearance', seg, el('div', 'small dim', 'Dark mode is true black. Your company sets the logo and colour.')),
+    card('moon', 'Appearance', seg, el('div', 'small dim', 'Dark mode is true black. Your company sets the logo and colour.'), langSeg()),
     secCard = card('lock', 'Sign-in and security', el('div', 'small dim', 'One password for mail, meetings, calendar and files.'), secState, el('div', 'top__r', acc, pk)),
     card('mail', 'Mail on your phone or Outlook', el('div', 'small dim', 'Use these settings in iPhone Mail, Android, Outlook or Thunderbird. Sign in with your work email and password.'),
       el('div', 'small', el('b', null, 'Incoming (IMAP)')), copyRow(`mx.${base} · port 993 · SSL`), el('div', 'small', el('b', null, 'Outgoing (SMTP)')), copyRow(`mx.${base} · port 587 · STARTTLS (or 465 · SSL)`), copyRow(me.user.email)),

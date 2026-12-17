@@ -145,6 +145,8 @@
   function mix(hex, to, t) { const n = (h) => parseInt(h, 16); const c = [1, 3, 5].map((i) => n(hex.slice(i, i + 2))), d = [1, 3, 5].map((i) => n(to.slice(i, i + 2)));
     return '#' + c.map((v, i) => Math.round(v + (d[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
   const ready = api('/api/me').then((me) => {
+    // the language saved on another device wins over this browser's guess (reload once into it)
+    try { if (me.lang && me.lang !== window.GH_LANG && localStorage.getItem('gh-lang') !== me.lang) { localStorage.setItem('gh-lang', me.lang); location.reload(); } } catch { /* ignore */ }
     const b = me.brand;
     look(b); bname.style.visibility = '';
     rail.querySelectorAll('a[data-key]').forEach((a) => { const k = a.dataset.key; if (!k.startsWith('/') && me.links[k]) a.href = me.links[k]; });
