@@ -417,11 +417,19 @@ app.use(['/api/w/meet/ticket', '/api/w/meet/home'], (req, res, next) => { const 
 const bookHits = new Map(); setInterval(() => bookHits.clear(), 3600e3).unref();
 const bookLimit = (n) => (req, res, next) => { const k = `${req.ip}:${n}`; const c = (bookHits.get(k) || 0) + 1; bookHits.set(k, c); return c > n ? res.status(429).json({ error: 'Too many tries. Wait a while and try again.' }) : next(); };
 const bookErr = (res, e) => { if (!e.status) console.warn('booking', e.message); res.status(e.status || 502).json({ error: e.status ? e.message : 'Something went wrong. Try again in a minute.' }); };
-app.get('/book/:slug', (req, res) => { res.set('X-Frame-Options', 'SAMEORIGIN'); sendPage(res, 'book.html'); });
+// the page itself; ?embed=1 may be framed by the owner's own website (no cookies are used on it)
+app.get('/book/:slug', (req, res) => {
+  if (req.query.embed === '1') { res.removeHeader('X-Frame-Options'); res.set('Content-Security-Policy', String(res.get('Content-Security-Policy') || '').replace("frame-ancestors 'none'", 'frame-ancestors *')); }
+  else res.set('X-Frame-Options', 'SAMEORIGIN');
+  sendPage(res, 'book.html');
+});
+app.get('/book-api', (_req, res) => sendPage(res, 'book-api.html'));
+// open API: other websites and chat bots may call it from the browser or a server
+app.use('/api/book', (req, res, next) => { res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' }); if (req.method === 'OPTIONS') return res.sendStatus(204); next(); });
 app.get('/api/book/:slug', bookLimit(300), async (req, res) => { try { res.set('Cache-Control', 'no-store').json(await Booking.info(req.params.slug)); } catch (e) { bookErr(res, e); } });
 app.get('/api/book/:slug/slots', bookLimit(600), async (req, res) => { try { res.set('Cache-Control', 'no-store').json(await Booking.slots(req.params.slug, req.query.day, req.query.minutes)); } catch (e) { bookErr(res, e); } });
-app.post('/api/book/:slug', express.json({ limit: '8kb' }), bookLimit(8), async (req, res) => {
-  if (req.get('x-gh') !== '1') return res.status(403).json({ error: 'Bad request' });
+app.post('/api/book/:slug', express.json({ limit: '8kb' }), bookLimit(20), async (req, res) => {
+  if (!req.is('application/json')) return res.status(415).json({ error: 'Send JSON (Content-Type: application/json)' });
   if (req.body?.website) return res.json({ ok: true });       // honeypot for bots
   try {
     const r = await Booking.book(req.params.slug, req.body || {}, LINKS.meet);
@@ -429,6 +437,8 @@ app.post('/api/book/:slug', express.json({ limit: '8kb' }), bookLimit(8), async 
     const guestTz = /^[A-Za-z_]+\/[A-Za-z_+\-/0-9]+$/.test(req.body?.tz || '') ? req.body.tz : r.tz;
     sendMail(r.email, `Confirmed: ${r.title} with ${r.owner}`, `Hi ${r.name},\n\nYour meeting with ${r.owner} is booked for ${when(guestTz)}.\n\nJoin online: ${r.meet}\n\nA calendar invitation is on its way.\n\nGlobalHostia Workspace`).catch((e) => console.warn('booking mail', e.message));
     sendMail(r.ownerEmail, `New booking: ${r.name} — ${when(r.tz)}`, `${r.name} <${r.email}> booked "${r.title}" for ${when(r.tz)}.${r.note ? `\n\nNote: ${r.note}` : ''}\n\nJoin online: ${r.meet}\n\nIt is in your calendar.`).catch((e) => console.warn('booking mail', e.message));
+    Booking.notify(r.ownerEmail, { event: 'booking.created', booking: { title: r.title, start: new Date(r.start).toISOString(), end: new Date(r.end).toISOString(), minutes: r.minutes, timezone: r.tz,
+      meet: r.meet, guest: { name: r.name, email: r.email, note: r.note || '' }, owner: { name: r.owner, email: r.ownerEmail }, page: `${APP_URL}/book/${r.slug}`, source: String(req.body?.source || 'page').slice(0, 40) } }).catch(() => {});
     res.json({ ok: true, start: r.start, end: r.end, meet: r.meet, owner: r.owner, title: r.title });
   } catch (e) { bookErr(res, e); }
 });

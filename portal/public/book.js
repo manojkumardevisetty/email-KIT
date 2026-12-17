@@ -98,16 +98,25 @@
     go.disabled = true; go.textContent = 'Booking…'; $('err').textContent = '';
     try {
       const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-gh': '1' },
-        body: JSON.stringify({ name, email, note: f.get('note'), start: S.slot, minutes: S.minutes, tz: guestTz, website: f.get('website') }) });
+        body: JSON.stringify({ name, email, note: f.get('note'), start: S.slot, minutes: S.minutes, tz: guestTz, website: f.get('website'), source: new URLSearchParams(location.search).get('embed') === '1' ? 'embed' : 'page' }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { $('err').textContent = j.error || 'Could not book. Try again.'; if (r.status === 409) { S.cache.clear(); drawWeek(); } return; }
       $('formv').hidden = true; $('donev').hidden = false; $('x').onclick = () => { shut(); S.cache.clear(); drawWeek(); };
       $('donew').textContent = `${S.info.title} with ${S.info.name} — ${longDay(S.slot)} at ${time(S.slot)}.`;
+      dispatchEvent(new CustomEvent('gh-booked', { detail: { start: new Date(S.slot).toISOString(), minutes: S.minutes, meet: j.meet || '' } }));
       if (j.meet) { $('meet').textContent = j.meet.replace(/^https?:\/\//, ''); $('join').href = j.meet;
         $('copy').onclick = async () => { try { await navigator.clipboard.writeText(j.meet); $('copy').textContent = 'Copied'; } catch { /* the link is on screen */ } }; }
       else { $('join').hidden = true; $('meet').parentElement.hidden = true; }
     } catch { $('err').textContent = 'No connection. Try again.'; }
     finally { go.disabled = false; go.textContent = 'Book meeting'; }
   });
+  // embedded on another website (<script src=".../book-embed.js">): fit the frame's height and tell the page about bookings
+  const EMBED = new URLSearchParams(location.search).get('embed') === '1';
+  if (EMBED && window.parent !== window) {
+    document.body.classList.add('embed'); if (new URLSearchParams(location.search).get('popup') === '1') document.body.classList.add('pop');
+    const send = (m) => { try { window.parent.postMessage({ ghBook: 1, slug, ...m }, '*'); } catch { /* nothing */ } };
+    new ResizeObserver(() => send({ type: 'height', height: Math.ceil(document.documentElement.scrollHeight) })).observe(document.body);
+    addEventListener('gh-booked', (e) => send({ type: 'booked', ...e.detail }));
+  }
   start();
 })();

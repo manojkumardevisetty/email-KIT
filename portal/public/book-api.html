@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Booking API · GlobalHostia Workspace</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/book-api.css">
+</head>
+<body>
+<main class="doc">
+  <p class="eyebrow">GlobalHostia Workspace</p>
+  <h1>Booking on your website, app or chat</h1>
+  <p class="lead">Put your booking calendar on your own website, build your own booking form, or let a chat assistant book meetings for you. Visitors only ever see when you are free, never what is in your calendar.</p>
+  <nav class="toc"><a href="#embed">1. Embed</a><a href="#api">2. API</a><a href="#chat">3. Chat assistants</a><a href="#hooks">4. Booking alerts</a></nav>
+
+  <h2 id="embed">1. Embed on your website</h2>
+  <p>Find your link in <b>Settings → Booking page</b> (for example <code>https://app.globalhostia.com/book/your-name</code>). Paste one of these into your site:</p>
+  <h3>Calendar inside your page</h3>
+  <pre><code>&lt;div data-gh-book="https://app.globalhostia.com/book/your-name"&gt;&lt;/div&gt;
+&lt;script src="https://app.globalhostia.com/book-embed.js" async&gt;&lt;/script&gt;</code></pre>
+  <h3>Button that opens the calendar</h3>
+  <pre><code>&lt;button data-gh-book-button="https://app.globalhostia.com/book/your-name"&gt;Book a meeting&lt;/button&gt;
+&lt;script src="https://app.globalhostia.com/book-embed.js" async&gt;&lt;/script&gt;</code></pre>
+  <p>Know when someone books (for example to show a thank-you message or count a conversion):</p>
+  <pre><code>window.addEventListener('gh:booked', (e) =&gt; {
+  console.log(e.detail); // { slug, start, minutes, meet }
+});</code></pre>
+  <p class="muted">Open it from your own code with <code>GHBook.open('https://app.globalhostia.com/book/your-name')</code>.</p>
+
+  <h2 id="api">2. API</h2>
+  <p>Three calls. No key is needed: they show the same free times as your public page. They work from a browser on any website (CORS is open) or from a server. Replace <code>your-name</code> with your link name. Times are in milliseconds since 1970 (UTC).</p>
+
+  <div class="ep"><span class="m get">GET</span><code>/api/book/your-name</code></div>
+  <p>The page details.</p>
+  <pre><code>{ "name": "Manoj Kumar", "company": "GlobalHostia", "title": "Intro call",
+  "durations": [30, 60], "tz": "Asia/Dubai", "days": [1,2,3,4,5],
+  "from": "09:00", "to": "17:00", "ahead": 30, "note": "" }</code></pre>
+
+  <div class="ep"><span class="m get">GET</span><code>/api/book/your-name/slots?day=2026-12-21&amp;minutes=30</code></div>
+  <p>Free start times on one day. <code>day</code> is a date in the page owner's time zone (<code>tz</code> above). <code>minutes</code> must be one of <code>durations</code>.</p>
+  <pre><code>{ "day": "2026-12-21", "minutes": 30, "tz": "Asia/Dubai",
+  "slots": [1797487200000, 1797489000000, 1797492600000] }</code></pre>
+
+  <div class="ep"><span class="m post">POST</span><code>/api/book/your-name</code></div>
+  <p>Book a time. Send JSON with <code>Content-Type: application/json</code>.</p>
+  <pre><code>curl -X POST https://app.globalhostia.com/api/book/your-name \
+  -H 'Content-Type: application/json' \
+  -d '{ "start": 1797487200000, "minutes": 30,
+        "name": "Sara Ali", "email": "sara@example.com",
+        "note": "About the new office", "tz": "Europe/London", "source": "website" }'</code></pre>
+  <pre><code>{ "ok": true, "start": 1797487200000, "end": 1797489000000,
+  "meet": "https://meet.globalhostia.com/abc-defg-hij", "owner": "Manoj Kumar", "title": "Intro call" }</code></pre>
+  <p>The meeting goes into the owner's calendar with a video link. The guest gets an invitation and a confirmation email; <code>tz</code> sets the guest's time zone in that email. <code>source</code> is a short label of your choice that appears in booking alerts.</p>
+  <table>
+    <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>400</td><td>Missing name, bad email or bad day. The message says which.</td></tr>
+      <tr><td>404</td><td>The page does not exist or is switched off.</td></tr>
+      <tr><td>409</td><td>That time was just taken. Ask for the slots again.</td></tr>
+      <tr><td>415</td><td>The body is not JSON.</td></tr>
+      <tr><td>429</td><td>Too many requests: 20 bookings and 600 slot lookups per hour from one address.</td></tr>
+      <tr><td>503</td><td>The calendar could not be read right now. Try again in a minute.</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="chat">3. Chat assistants</h2>
+  <p>Give your website chat bot or AI assistant two tools that call the API above. It can then answer "When is Manoj free on Tuesday?" and "Book 10:30 for Sara".</p>
+  <pre><code>[
+  { "name": "free_times", "description": "Free meeting times on a day (YYYY-MM-DD, owner's time zone)",
+    "input_schema": { "type": "object", "properties": { "day": { "type": "string" }, "minutes": { "type": "integer" } }, "required": ["day"] } },
+  { "name": "book_meeting", "description": "Book a free time for a guest",
+    "input_schema": { "type": "object", "properties": { "start": { "type": "integer" }, "minutes": { "type": "integer" },
+      "name": { "type": "string" }, "email": { "type": "string" }, "note": { "type": "string" } }, "required": ["start", "name", "email"] } }
+]</code></pre>
+  <p class="muted">Always confirm the time, name and email with the visitor before calling <code>book_meeting</code>.</p>
+
+  <h2 id="hooks">4. Booking alerts to your systems</h2>
+  <p>In <b>Settings → Booking page → Booking alerts</b>, add a web address (https). Every new booking is sent there as JSON, so your CRM, Zapier or Make can record the lead.</p>
+  <pre><code>POST https://your-crm.example.com/hooks/booking
+X-GH-Event: booking.created
+X-GH-Timestamp: 1797480000
+X-GH-Signature: sha256=…
+
+{ "event": "booking.created",
+  "booking": { "title": "Intro call", "start": "2026-12-21T06:00:00.000Z", "end": "2026-12-21T06:30:00.000Z",
+    "minutes": 30, "timezone": "Asia/Dubai", "meet": "https://meet.globalhostia.com/abc-defg-hij",
+    "guest": { "name": "Sara Ali", "email": "sara@example.com", "note": "" },
+    "owner": { "name": "Manoj Kumar", "email": "manoj@company.com" },
+    "page": "https://app.globalhostia.com/book/your-name", "source": "website" } }</code></pre>
+  <h3>Check the signature</h3>
+  <p>The signature is HMAC-SHA256 of <code>timestamp + "." + body</code> with your signing secret (shown in Settings). Reject alerts older than 5 minutes.</p>
+  <pre><code>const crypto = require('crypto');
+function valid(req, rawBody, secret) {
+  const ts = req.headers['x-gh-timestamp'];
+  const want = 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + rawBody).digest('hex');
+  const got = req.headers['x-gh-signature'] || '';
+  return Math.abs(Date.now() / 1000 - Number(ts)) &lt; 300 &amp;&amp; got.length === want.length
+    &amp;&amp; crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
+}</code></pre>
+  <p class="muted">We wait up to 8 seconds for your reply and do not follow redirects. The last result shows in Settings.</p>
+</main>
+</body>
+</html>

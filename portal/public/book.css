@@ -99,3 +99,10 @@ input:focus,textarea:focus{border-color:var(--fg);box-shadow:0 0 0 3px var(--hov
   @keyframes up{from{transform:translateY(100%)}}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* embedded on another site: no outer padding, no footer gap; the confirm panel stays inside the frame */
+body.embed{padding:12px}
+body.embed .ft{margin-top:12px}
+body.embed .sheet{position:absolute;min-height:100%}
+body.embed .scrim{position:absolute}
+body.pop .who{padding-right:44px}
