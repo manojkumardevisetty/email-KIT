@@ -94,6 +94,12 @@
   async function muteAll() { if (await host('muteAll')) { send('tool', { k: 'muted' }); toast('Everyone else is muted. They can unmute themselves.', 3000); } }
   async function makeHostP(p) { if (!confirmBox(`Make ${p.name || 'this person'} a host? They can admit people, record and end the meeting.`)) return; if (await host('makeHost', { identity: p.identity })) toast(`${p.name || 'They'} is now a host. You can leave and the call carries on.`, 4000); }
   async function removeP(p) { if (!confirmBox(`Remove ${p.name || 'this person'} from the call?`)) return; if (await host('remove', { identity: p.identity })) toast(`${p.name || 'They'} left the call`, 2500); }
+  // one person: turn off their mic, camera or screen share (they can turn it back on themselves)
+  const OFF = { mic: ['muted', 'Muted'], cam: ['camera turned off', 'Camera off for'], share: ['screen share stopped', 'Stopped sharing for'] };
+  async function offP(p, what) {
+    send('tool', { k: 'off', to: p.identity, what });          // their app turns it off and tells them why
+    if (await host('muteOne', { identity: p.identity, what })) toast(`${OFF[what][1]} ${p.name || 'them'}`, 2500);
+  }
   const confirmBox = (q) => window.confirm(q);   // the browser's own confirm: clear and keyboard friendly
   function paintLock() { $('lockChip').hidden = !T.locked; paintTools(); }
 
@@ -110,6 +116,13 @@
     else if (m.k === 'up' && item(m.id)) { const a = item(m.id); if (m.on) a.up[from] = 1; else delete a.up[from]; }
     else if (m.k === 'done' && item(m.id) && fromHost) item(m.id).done = !!m.on;
     else if (m.k === 'lock' && fromHost) { T.locked = !!m.on; paintLock(); }
+    else if (m.k === 'off' && fromHost && m.to === S.room?.localParticipant?.identity) {
+      const lp = S.room.localParticipant;
+      if (m.what === 'mic') { lp.setMicrophoneEnabled(false).catch(() => {}); S.micOn = false; setPressed('mic', false); }
+      else if (m.what === 'cam') { lp.setCameraEnabled(false).catch(() => {}); S.camOn = false; setPressed('cam', false); }
+      else if (m.what === 'share') { lp.setScreenShareEnabled(false).catch(() => {}); setPressed('share', false); }
+      render(); toast(`The host ${m.what === 'mic' ? 'muted you' : m.what === 'cam' ? 'turned off your camera' : 'stopped your screen share'}. You can turn it back on.`, 4500);
+    }
     else if (m.k === 'muted' && fromHost) { setPressed('mic', false); render(); toast('The host muted everyone. Unmute yourself to speak.', 4000); }
     else if (m.k === 'state' && fromHost) {   // someone who just joined gets the host's copy
       T.timerEnd = Number(m.timerEnd) || 0; T.locked = !!m.locked; T.polls = Array.isArray(m.polls) ? m.polls : []; T.qa = Array.isArray(m.qa) ? m.qa : [];
@@ -232,7 +245,17 @@
     let more = g.querySelector('.tile-more'); const extra = tiles.length - shown;
     if (extra > 0 && mode !== 'spot' && mode !== 'spot-strip') { if (!more) { more = el('div', 'tile tile-more'); more.onclick = () => openTab?.('people'); g.appendChild(more); } more.textContent = `+${extra} more`; more.style.setProperty('--k', String(k)); } else more?.remove();
     // people list: host can remove someone
-    if (S.isHost) [...$('people').children].forEach((r, i) => { const p = all[i]; if (!p || p === S.room.localParticipant || r.querySelector('.rm')) return; const x = btn('iconbtn rm', '', () => removeP(p), 'i-x'); x.setAttribute('aria-label', `Remove ${p.name || 'guest'}`); if (!hostOf(p)) { const h = btn('iconbtn mh', '', () => makeHostP(p), 'i-shield'); h.setAttribute('aria-label', `Make ${p.name || 'guest'} a host`); h.title = 'Make host'; r.appendChild(h); } r.appendChild(x); });
+    // people list (host): mute, camera off, stop sharing, make host, remove — each shown only when it applies
+    if (S.isHost) [...$('people').children].forEach((r, i) => {
+      const p = all[i]; if (!p || p === S.room.localParticipant) return;
+      if (!r.querySelector('.rm')) {
+        const mk = (cls, icon, label, fn) => { const b = btn(`iconbtn hc ${cls}`, '', fn, icon); b.setAttribute('aria-label', `${label} ${p.name || 'guest'}`); b.title = label; return b; };
+        r.append(mk('hc-mic', 'i-mic', 'Mute', () => offP(p, 'mic')), mk('hc-cam', 'i-cam', 'Turn off camera', () => offP(p, 'cam')), mk('hc-share', 'i-share', 'Stop screen share', () => offP(p, 'share')));
+        if (!hostOf(p)) r.append(mk('mh', 'i-shield', 'Make host', () => makeHostP(p)));
+        r.append(mk('rm', 'i-x', 'Remove', () => removeP(p)));
+      }
+      r.querySelector('.hc-mic').hidden = !p.isMicrophoneEnabled; r.querySelector('.hc-cam').hidden = !p.isCameraEnabled; r.querySelector('.hc-share').hidden = !p.isScreenShareEnabled;
+    });
     $('codeT').textContent = S.code;
     glide(g);
   }

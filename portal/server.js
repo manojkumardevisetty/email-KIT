@@ -28,6 +28,7 @@ import * as MeetLink from './meetlink.js';
 import * as Importer from './importer.js';
 import * as Booking from './booking.js';
 import { sendMail } from './mailops.js';
+import * as Attendance from './attendance.js';
 import { createReadStream, statSync, readFileSync } from 'node:fs';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { Readable } from 'node:stream';
@@ -419,6 +420,21 @@ app.get('/brand/for', async (req, res) => {             // ?domain=acme.ae or ?h
   const meet = env.MEET_SECRET && req.get('x-meet-secret') && safeEq(req.get('x-meet-secret'), env.MEET_SECRET);
   if (meet && b) return res.set('Cache-Control', 'no-store').json({ ...pub, tier, features: Brands.tierOf(b).features });
   res.set('Cache-Control', 'public, max-age=300').json(pub);
+});
+
+// Meet (shared MEET_SECRET) reports who attended a finished meeting: kept for Recordings and emailed to the host(s)
+app.post('/internal/attendance', express.json({ limit: '256kb' }), async (req, res) => {
+  if (!(env.MEET_SECRET && req.get('x-meet-secret') && safeEq(req.get('x-meet-secret'), env.MEET_SECRET))) return res.status(403).json({ error: 'forbidden' });
+  try {
+    const rec = await Attendance.save(req.body || {});
+    for (const h of rec.hosts) {
+      const brand = await Brands.byEmail(h).catch(() => null), pr = await Prefs.get(h).catch(() => ({}));
+      const tz = W.validTz(pr.timezone) || W.validTz(brand?.timezone) || W.validTz(env.WORKSPACE_TIMEZONE) || 'Asia/Dubai';
+      const m = Attendance.email(rec, { tz, company: brand?.name || '', link: `${await companyBase(h).catch(() => APP_URL)}/recordings` });
+      await sendMail(h, m.subject, m.text, m.html, { fromName: brand?.name ? `${brand.name} Meet` : 'Workspace Meet' }).catch((e) => console.warn('attendance mail', e.message));
+    }
+    res.json({ ok: true, people: rec.people.length });
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 // Meet asks for a host ticket with credentials: answer with CORS even when not signed in (401), so the browser stays quiet
@@ -1070,6 +1086,8 @@ const videoOk = async (r) => (await planOf(r)).features.includes('recordings');
 // without call recording (Business) the list holds AI notes only: video-only recordings are left out
 app.get('/api/w/rec', W_(async (_t, r) => { const list = await W.recordings(r.s.user.email); return (await videoOk(r)) ? list : list.filter((x) => x.kind !== 'video'); }));
 app.get('/api/w/rec/:file', W_((_t, r) => W.recording(r.s.user.email, r.params.file)));
+// who attended a meeting (shown with its recording): only for people who were in it or hosted it
+app.get('/api/w/attendance', async (req, res) => res.set('Cache-Control', 'no-store').json(await Attendance.find(req.query.room, Number(req.query.at) || 0, req.s.user.email).catch(() => null)));
 app.post('/api/w/rec/:file/ask', jsonBody, W_(async (_t, r) => { const x = await W.recording(r.s.user.email, r.params.file);
   return { answer: await AI.askMeeting({ title: x.title, transcript: x.transcript, question: String(r.body?.q || '').slice(0, 500) }) }; }));
 // meeting notes as a Word document: download, or save a copy to the person's Files (Meeting notes folder)

@@ -51,7 +51,20 @@ const AI_EMPTY = { none: 'No AI notes for this recording. Turn on AI notes in th
     const cues = [];
     for (const m of String(r.vtt).matchAll(/(\d{2}):(\d{2}):(\d{2})\.(\d{3}) --> [^\n]+\n([\s\S]*?)(?=\n\n|$)/g)) cues.push({ t: (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / 1000, text: m[5].trim() });
     const tr = el('div', 'tr'); const seg = el('div', 'seg'); const pane = el('div', 'scroll');
-    const tabs = [['quick', 'Quick notes'], ['summary', 'Summary notes'], ['transcript', 'Transcript'], ['ask', 'Ask']];
+    const tabs = [['quick', 'Quick notes'], ['summary', 'Summary notes'], ['transcript', 'Transcript'], ['who', 'Attendance'], ['ask', 'Ask']];
+    // attendance: who joined, when and for how long (from Meet, kept 90 days; only people in the meeting can see it)
+    let att; const attOf = async () => { if (att !== undefined) return att; if (!r.room) return (att = null);
+      try { att = await api(`/api/w/attendance?room=${encodeURIComponent(r.room)}&at=${r.at}`); } catch { att = null; } return att; };
+    const hm = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const attView = () => { const box = el('div', 'att'); box.append(el('div', 'skel'));
+      attOf().then((a) => { if (!a) { box.replaceChildren(el('div', 'empty', 'No attendance report for this meeting. Reports are kept for meetings held after attendance tracking started, for 90 days.')); return; }
+        const mins = Math.max(1, Math.round((a.end - a.start) / 60e3));
+        box.replaceChildren(el('div', 'small dim', `${hm(a.start)} to ${hm(a.end)} · ${mins} min · ${a.people.length} ${a.people.length === 1 ? 'person' : 'people'}`),
+          el('div', 'attlist', ...a.people.map((p) => el('div', 'attrow',
+            el('span', 'av', (p.name || p.email || '?').trim().charAt(0).toUpperCase()),
+            el('div', 'ell', el('b', null, p.name || p.email || 'Guest', p.host ? el('span', 'pill', 'Host') : ''), el('div', 'small dim', p.email || 'Guest without email')),
+            el('div', 'attt', el('b', null, `${p.minutes} min`), el('div', 'small dim', `${hm(p.first)} – ${hm(p.last)}${p.joins > 1 ? ` · joined ${p.joins}×` : ''}`)))))); });
+      return box; };
     const show = (k) => { seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === k)); pane.replaceChildren(...content[k]()); };
     for (const [k, l] of tabs) { const b = btn('', null, l, () => show(k)); b.dataset.k = k; seg.append(b); }
     const md = (s) => { const box = el('div', 'md'); let ul = null;
@@ -68,6 +81,7 @@ const AI_EMPTY = { none: 'No AI notes for this recording. Turn on AI notes in th
       try { answer.textContent = (await api(`/api/w/rec/${encodeURIComponent(file)}/ask`, { method: 'POST', body: { q: ask.value } })).answer; } catch (e) { answer.textContent = e.message; } go.disabled = false; });
     ask.onkeydown = (e) => { if (e.key === 'Enter') go.click(); };
     const content = {
+      who: () => [attView()],
       quick: () => { const n = r.notes || {}; const box = el('div', 'md');
         if (n.quick?.length) { box.append(el('h3', null, 'Quick notes')); const ul = el('ul'); n.quick.forEach((x) => ul.append(el('li', null, x))); box.append(ul); }
         if (n.next_steps?.length) { box.append(el('h3', null, 'Next steps')); const ul = el('ul'); n.next_steps.forEach((x) => ul.append(el('li', null, [x.owner && `${x.owner}: `, x.task, x.due && ` (by ${x.due})`].filter(Boolean).join('')))); box.append(ul); }

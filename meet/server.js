@@ -101,12 +101,45 @@ const isHost = (r, k) => {
   const p = personalKey(r.name || ''); if (p && same(k, p)) { r.hostKey = p; return true; }
   return false;
 };
-async function tokenFor(room, name, host) {
+async function tokenFor(room, name, host, email = '') {
   const at = new AccessToken(KEY, SECRET, { identity: `${name}#${randomBytes(3).toString('hex')}`, name, ttl: '6h',
-    metadata: JSON.stringify({ host: !!host }) });
+    metadata: JSON.stringify({ host: !!host, ...(email ? { email } : {}) }) });
   at.addGrant({ room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true, roomAdmin: !!host });
   return at.toJwt();
 }
+// Attendance: every 30 s, who is in each live call (joined / last seen). When the call is over the report goes to the
+// Home app, which emails the host(s) and shows it with the recording.
+const isBot = (p) => p.kind === 2 || p.kind === 4 || /^(EG_|egress|recorder|notes)/i.test(p.identity || '');
+async function attendanceTick() {
+  const live = await roomSvc.listRooms().catch(() => null); if (!live) return;
+  const now = Date.now(), open = new Set();
+  for (const lr of live) {
+    const name = String(lr.name || ''); if (!ROOM.test(name)) continue;
+    const ppl = (await roomSvc.listParticipants(name).catch(() => [])).filter((p) => !isBot(p)); if (!ppl.length) continue;
+    open.add(name); const r = roomOf(name); r.att ||= { start: now, people: new Map() };
+    for (const p of ppl) {
+      let meta = {}; try { meta = JSON.parse(p.metadata || '{}'); } catch {}
+      const joined = Number(p.joinedAt) ? Number(p.joinedAt) * 1000 : now;
+      const a = r.att.people.get(p.identity) || { name: p.name || String(p.identity).split('#')[0], email: String(meta.email || ''), host: !!meta.host, first: joined, last: now };
+      a.last = now; if (meta.host) a.host = true; r.att.people.set(p.identity, a);
+      if (joined < r.att.start) r.att.start = joined;
+    }
+  }
+  for (const [name, r] of rooms) if (r.att && !open.has(name) && now - Math.max(...[...r.att.people.values()].map((a) => a.last)) > 60e3) await finishAttendance(name, r).catch(() => {});
+}
+async function finishAttendance(name, r) {
+  const att = r.att; r.att = null; if (!att || !att.people.size) return;
+  const people = [...att.people.values()];
+  const end = Math.max(...people.map((a) => a.last));
+  if (people.length < 2 && end - att.start < 5 * 60e3) return;       // a quick test call alone: no report
+  const hosts = [...new Set([...(r.hostEmails || []), ...people.filter((a) => a.host && a.email).map((a) => a.email)])];
+  if (!hosts.length || !MEET_SECRET) return;
+  await fetch(`${PORTAL}/internal/attendance`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-meet-secret': MEET_SECRET },
+    body: JSON.stringify({ room: name, start: att.start, end, hosts, people }), signal: AbortSignal.timeout(10_000) })
+    .then((x) => { if (!x.ok) console.warn('attendance', name, x.status); }).catch((e) => console.warn('attendance', name, e.message));
+}
+setInterval(() => attendanceTick().catch((e) => console.warn('attendance tick', e.message)), 30_000).unref();
+
 // Recordings are kept for RECORDING_KEEP_DAYS (default 7) after the meeting, then deleted with their transcript,
 // captions, summary and notes. Deleted recordings cannot be restored. Runs at start and every hour.
 const KEEP_DAYS = Math.max(1, Number(process.env.RECORDING_KEEP_DAYS) || 7);
@@ -197,7 +230,8 @@ app.post('/api/token', async (req, res) => {
   if (host && email && !r.brand) r.brand = await brandFor({ domain: email.split('@')[1] });
   if (!host && r.locked) return res.status(423).json({ error: 'The host has locked this meeting. Ask them to unlock it to join.', locked: true });
   if (host || r.open) {
-    return res.json({ token: await tokenFor(room, name, host), url: LIVEKIT_URL, recording: !!r.egressId, notes: !!r.nrec?.egressId, host, hostKey: host ? hostKey : undefined });
+    if (host && email) { r.hostEmails ||= new Set(); r.hostEmails.add(email); if (acct) r.hostEmails.add(acct); }
+    return res.json({ token: await tokenFor(room, name, host, acct || email), url: LIVEKIT_URL, recording: !!r.egressId, notes: !!r.nrec?.egressId, host, hostKey: host ? hostKey : undefined });
   }
   if (r.waiting.size >= 50) return res.status(429).json({ error: 'The waiting room is full. Try again shortly.' });
   const id = key();
@@ -223,10 +257,10 @@ app.post('/api/host/:room', async (req, res) => {
   if (action === 'admit' || action === 'deny') {
     const w = r.waiting.get(String(id));
     if (w && w.status === 'waiting') {
-      if (action === 'admit') { w.token = await tokenFor(room, w.name, false); w.status = 'admitted'; } else w.status = 'denied';
+      if (action === 'admit') { w.token = await tokenFor(room, w.name, false, w.email); w.status = 'admitted'; } else w.status = 'denied';
     }
   } else if (action === 'admitAll') {
-    for (const w of r.waiting.values()) if (w.status === 'waiting') { w.token = await tokenFor(room, w.name, false); w.status = 'admitted'; }
+    for (const w of r.waiting.values()) if (w.status === 'waiting') { w.token = await tokenFor(room, w.name, false, w.email); w.status = 'admitted'; }
   } else if (action === 'open') r.open = !!req.body?.open;
   else if (action === 'lock') {                      // locked: nobody new can join or knock; people waiting are turned away
     r.locked = !!req.body?.locked; if (r.locked) for (const w of r.waiting.values()) if (w.status === 'waiting') w.status = 'denied';
@@ -249,6 +283,14 @@ app.post('/api/host/:room', async (req, res) => {
       if (action === 'muteAll') for (const t of p.tracks || []) if (t.type === 0 /* audio */ && !t.muted) await roomSvc.mutePublishedTrack(room, p.identity, t.sid, true).catch(() => {});
     }
   }
+  else if (action === 'muteOne') {                 // host turns off one person's mic, camera or screen share (they can turn it back on)
+    const who = String(req.body?.identity || ''), what = String(req.body?.what || '');
+    const SRC = { mic: [2], cam: [1], share: [3, 4] }[what];
+    if (!SRC) return res.status(400).json({ error: 'Choose mic, camera or screen share.' });
+    const p = (await roomSvc.listParticipants(room).catch(() => [])).find((x) => x.identity === who);
+    if (!p) return res.status(404).json({ error: 'That person is no longer in the call.' });
+    for (const t of p.tracks || []) if (SRC.includes(Number(t.source)) && !t.muted) await roomSvc.mutePublishedTrack(room, who, t.sid, true).catch(() => {});
+  }
   else if (action === 'end') {                       // host ends the meeting: everyone is disconnected, waiting people are sent away
     for (const h of holders(r)) if (h.egressId) {    // save each recorder exactly as "stop" does, so the notes are still emailed
       await egress.stopEgress(h.egressId).catch((e) => console.error('record stop', e?.message || e));
@@ -256,6 +298,7 @@ app.post('/api/host/:room', async (req, res) => {
     }
     for (const w of r.waiting.values()) w.status = 'denied';
     r.ended = Date.now();
+    finishAttendance(room, r).catch(() => {});
     await roomSvc.deleteRoom(room).catch((e) => console.warn('end meeting', room, e.message));
     return res.json({ ok: true, ended: true });
   }
