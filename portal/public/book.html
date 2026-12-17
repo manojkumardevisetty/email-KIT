@@ -7,60 +7,62 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="/logo.svg">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="/book.css">
 </head>
 <body>
-<main class="bk" id="bk" aria-busy="true">
-  <section class="bk__who">
-    <div class="bk__av" id="av" aria-hidden="true"></div>
-    <div class="bk__co" id="co"></div>
-    <h1 id="name">Loading…</h1>
-    <div class="bk__title" id="title"></div>
-    <ul class="bk__facts">
-      <li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="len"></span></li>
-      <li><svg viewBox="0 0 24 24"><path d="M2.5 8.5A2.5 2.5 0 0 1 5 6h9a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 14 18H5a2.5 2.5 0 0 1-2.5-2.5zM16.5 10.5l5-3v9l-5-3"/></svg><span>Video meeting · link sent on booking</span></li>
-      <li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span id="tzl"></span></li>
-    </ul>
-    <p class="bk__note" id="note" hidden></p>
-    <div class="bk__lens" id="lens" role="radiogroup" aria-label="Length"></div>
-  </section>
-
-  <section class="bk__pick" id="pick">
-    <div class="bk__cal">
-      <div class="bk__mh"><button type="button" id="prev" aria-label="Previous month">‹</button><h2 id="month"></h2><button type="button" id="next" aria-label="Next month">›</button></div>
-      <div class="bk__wd"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-      <div class="bk__days" id="days" role="grid"></div>
+<div class="wrap">
+  <header class="who" id="who" aria-busy="true">
+    <div class="av" id="av" aria-hidden="true"></div>
+    <div class="who__t">
+      <div class="co" id="co"></div>
+      <h1 id="name">Loading…</h1>
+      <p class="sub"><span id="title"></span><span class="dot">·</span><span id="len"></span><span class="dot">·</span><span>Video call</span></p>
     </div>
-    <div class="bk__times">
-      <h3 id="dayl">Pick a day</h3>
-      <div class="bk__slots" id="slots"><p class="dim">Free times appear here.</p></div>
-    </div>
-  </section>
+    <div class="lens" id="lens" role="radiogroup" aria-label="Meeting length"></div>
+  </header>
+  <p class="note" id="note" hidden></p>
 
-  <section class="bk__form" id="form" hidden>
-    <button type="button" class="bk__back" id="back">‹ Back</button>
+  <section class="cal" id="cal" aria-label="Pick a time">
+    <div class="bar">
+      <h2 id="range"></h2>
+      <div class="bar__r">
+        <span class="tz" id="tz"></span>
+        <button type="button" class="btn" id="today">Today</button>
+        <div class="nav"><button type="button" id="prev" aria-label="Previous week">‹</button><button type="button" id="next" aria-label="Next week">›</button></div>
+      </div>
+    </div>
+    <div class="week" id="week"></div>
+    <div class="slots" id="slots" aria-live="polite"></div>
+  </section>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="when" hidden>
+  <button type="button" class="x" id="x" aria-label="Close">✕</button>
+  <div id="formv">
+    <div class="eyebrow">Confirm your time</div>
     <h2 id="when"></h2>
+    <p class="muted" id="with"></p>
     <form id="f" novalidate>
-      <label>Your name<input name="name" autocomplete="name" required maxlength="80"></label>
+      <label>Name<input name="name" autocomplete="name" required maxlength="80"></label>
       <label>Email<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
-      <label>Anything to share before the meeting? <span class="dim">(optional)</span><textarea name="note" rows="3" maxlength="1000"></textarea></label>
-      <input name="website" class="bk__hp" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <p class="bk__err" id="err" role="alert"></p>
-      <button class="bk__go" type="submit" id="go">Confirm booking</button>
+      <label><span>Note <span class="muted">(optional)</span></span><textarea name="note" rows="3" maxlength="1000" placeholder="Anything to share before the call"></textarea></label>
+      <input name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p class="err" id="err" role="alert"></p>
+      <button class="go" type="submit" id="go">Book meeting</button>
     </form>
-  </section>
-
-  <section class="bk__done" id="done" hidden>
-    <div class="bk__tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
-    <h2>You're booked</h2>
+  </div>
+  <div id="donev" hidden>
+    <div class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <h2>Booked</h2>
     <p id="donew"></p>
-    <p class="dim">A calendar invitation and a confirmation email are on their way.</p>
-    <a class="bk__go" id="join" href="#" target="_blank" rel="noopener">Open the meeting link</a>
-    <button type="button" class="bk__copy" id="copy">Copy link</button>
-  </section>
-</main>
-<footer class="bk__ft">Scheduling by <b>GlobalHostia Workspace</b></footer>
+    <p class="muted">A calendar invitation and a confirmation email are on their way.</p>
+    <div class="link"><span id="meet"></span><button type="button" class="btn" id="copy">Copy</button></div>
+    <a class="go" id="join" href="#" target="_blank" rel="noopener">Open meeting link</a>
+  </div>
+</aside>
+<footer class="ft">Scheduling by GlobalHostia Workspace</footer>
 <script src="/book.js"></script>
 </body>
 </html>

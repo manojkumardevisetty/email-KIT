@@ -1,88 +1,95 @@
-// Public booking page: pick a length, a day and a time, then name and email. Times show in the guest's own zone.
+// Public booking page: a week calendar of free times (the guest's own time zone). Pick a time, then name and email.
 (() => {
   const $ = (id) => document.getElementById(id);
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const slug = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
   const API = `/api/book/${encodeURIComponent(slug)}`;
   const guestTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  const S = { info: null, minutes: 30, month: null, day: null, slot: null, cache: new Map(), h12: /a|p/i.test(new Date(2020, 0, 1, 15).toLocaleTimeString([], { hour: 'numeric' })) };
+  const phone = () => matchMedia('(max-width:760px)').matches;
+  const S = { info: null, minutes: 30, week: null, day: null, slot: null, cache: new Map(), h12: /a|p/i.test(new Date(2020, 0, 1, 15).toLocaleTimeString([], { hour: 'numeric' })) };
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const monday = (d) => addDays(d, -((d.getDay() + 6) % 7));
   const time = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: S.h12 });
   const longDay = (t) => new Date(t).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
   const get = async (u) => { const r = await fetch(u); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong'); return j; };
+  const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 
   async function start() {
-    try { S.info = await get(API); } catch (e) { $('bk').setAttribute('aria-busy', 'false'); $('name').textContent = 'Not available'; $('title').textContent = e.message; $('pick').hidden = true; return; }
-    const i = S.info; $('bk').setAttribute('aria-busy', 'false');
+    try { S.info = await get(API); } catch (e) { $('who').setAttribute('aria-busy', 'false'); $('name').textContent = 'Not available'; $('title').textContent = e.message; $('cal').hidden = true; return; }
+    const i = S.info; $('who').setAttribute('aria-busy', 'false');
     document.title = `Book ${i.title} with ${i.name}`;
     $('av').textContent = i.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
     $('co').textContent = i.company; $('name').textContent = i.name; $('title').textContent = i.title;
-    $('tzl').textContent = `Times in your zone: ${guestTz.replace(/_/g, ' ')}`;
+    $('tz').textContent = guestTz.replace(/_/g, ' ');
     if (i.note) { $('note').textContent = i.note; $('note').hidden = false; }
     S.minutes = i.durations[0];
-    const lens = $('lens');
-    if (i.durations.length > 1) for (const m of i.durations) {
+    const lens = $('lens'); lens.hidden = i.durations.length < 2;
+    for (const m of i.durations) {
       const b = el('button', null, m >= 60 ? `${m / 60} h` : `${m} min`); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(m === S.minutes));
-      b.onclick = () => { S.minutes = m; [...lens.children].forEach((x) => x.setAttribute('aria-checked', String(x === b))); setLen(); S.cache.clear(); if (S.day) pickDay(S.day); };
+      b.onclick = () => { S.minutes = m; [...lens.children].forEach((x) => x.setAttribute('aria-checked', String(x === b))); setLen(); drawWeek(); };
       lens.appendChild(b);
     }
     setLen();
-    const now = new Date(); S.month = new Date(now.getFullYear(), now.getMonth(), 1);
-    drawMonth();
-    // jump to the first open day so the guest sees times at once
-    for (let k = 0; k < Math.min(i.ahead, 21); k++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k); if (i.days.includes(d.getDay())) { pickDay(ymd(d)); break; } }
+    // start on the week (and day) of the first open day
+    let first = today0(); for (let k = 0; k < Math.min(i.ahead, 21); k++) { const d = addDays(today0(), k); if (i.days.includes(d.getDay())) { first = d; break; } }
+    S.week = monday(first); S.day = ymd(first); drawWeek();
   }
-  const setLen = () => { $('len').textContent = S.minutes >= 60 ? `${S.minutes / 60} hour${S.minutes > 60 ? 's' : ''}` : `${S.minutes} minutes`; };
+  const setLen = () => { $('len').textContent = S.minutes >= 60 ? `${S.minutes / 60} hour${S.minutes > 60 ? 's' : ''}` : `${S.minutes} min`; };
+  const lastDay = () => addDays(today0(), S.info.ahead);
+  const open = (d) => d >= today0() && d <= lastDay() && S.info.days.includes(d.getDay());
 
-  function drawMonth() {
-    const i = S.info, m = S.month, today = new Date(); today.setHours(0, 0, 0, 0);
-    const last = new Date(today.getTime() + i.ahead * 864e5);
-    $('month').textContent = m.toLocaleDateString([], { month: 'long', year: 'numeric' });
-    $('prev').disabled = m <= new Date(today.getFullYear(), today.getMonth(), 1);
-    $('next').disabled = new Date(m.getFullYear(), m.getMonth() + 1, 1) > last;
-    const box = $('days'); box.replaceChildren();
-    const lead = (m.getDay() + 6) % 7; for (let k = 0; k < lead; k++) box.appendChild(el('span'));
-    const n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
-    for (let d = 1; d <= n; d++) {
-      const day = new Date(m.getFullYear(), m.getMonth(), d), key = ymd(day);
-      const ok = day >= today && day <= last && i.days.includes(day.getDay());
-      const b = el('button', `${ok ? 'ok' : ''}${day.getTime() === today.getTime() ? ' today' : ''}${S.day === key ? ' on' : ''}`, String(d));
-      b.type = 'button'; b.disabled = !ok; b.setAttribute('aria-label', day.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) + (ok ? '' : ', not available'));
-      if (ok) b.onclick = () => pickDay(key);
-      box.appendChild(b);
+  async function daySlots(key) {
+    // the owner's days are in their zone: ask for the day and its neighbours, keep the guest's local day
+    const [y, mo, d] = key.split('-').map(Number);
+    const want = [ymd(new Date(y, mo - 1, d - 1)), key, ymd(new Date(y, mo - 1, d + 1))];
+    const all = await Promise.all(want.map((k) => { const c = `${k}:${S.minutes}`; if (!S.cache.has(c)) S.cache.set(c, get(`${API}/slots?day=${k}&minutes=${S.minutes}`).then((r) => r.slots || []).catch(() => [])); return S.cache.get(c); }));
+    return [...new Set(all.flat())].filter((t) => ymd(new Date(t)) === key && t > Date.now()).sort((a, b) => a - b);
+  }
+
+  function drawWeek() {
+    const w = S.week, days = Array.from({ length: 7 }, (_, k) => addDays(w, k));
+    const a = days[0], b = days[6];
+    $('range').textContent = a.getMonth() === b.getMonth() ? `${a.toLocaleDateString([], { month: 'long' })} ${a.getDate()}–${b.getDate()}, ${b.getFullYear()}`
+      : `${a.toLocaleDateString([], { month: 'short', day: 'numeric' })} – ${b.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${b.getFullYear()}`;
+    $('prev').disabled = w <= monday(today0()); $('next').disabled = addDays(w, 7) > lastDay();
+    if (phone() && !days.some((d) => ymd(d) === S.day)) { const f = days.find(open); S.day = f ? ymd(f) : ymd(days[0]); }
+    const head = $('week'), body = $('slots'); head.replaceChildren(); body.replaceChildren();
+    const t0 = today0().getTime();
+    for (const d of days) {
+      const key = ymd(d), ok = open(d);
+      const h = el('button', `day${ok ? '' : ' off'}${d.getTime() === t0 ? ' today' : ''}${key === S.day ? ' on' : ''}`); h.type = 'button';
+      h.append(el('span', 'dn', d.toLocaleDateString([], { weekday: 'short' })), el('span', 'dd', String(d.getDate())), el('span', 'cnt', ''));
+      h.setAttribute('aria-label', d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }));
+      h.onclick = () => { if (!phone()) return; S.day = key; [...head.children].forEach((x) => x.classList.toggle('on', x === h)); [...body.children].forEach((c) => c.classList.toggle('on', c.dataset.k === key)); };
+      head.appendChild(h);
+      const col = el('div', `col${ok ? '' : ' off'}${key === S.day ? ' on' : ''}`); col.dataset.k = key; body.appendChild(col);
+      if (!ok) { col.appendChild(el('div', 'none', d < today0() ? '' : 'Unavailable')); h.querySelector('.cnt').textContent = ''; continue; }
+      col.append(...Array.from({ length: 4 }, () => el('div', 'sk')));
+      const myWeek = S.week, myLen = S.minutes;
+      daySlots(key).then((list) => {
+        if (S.week !== myWeek || S.minutes !== myLen) return;
+        col.replaceChildren(); h.querySelector('.cnt').textContent = list.length ? `${list.length} free` : '';
+        if (!list.length) { col.appendChild(el('div', 'none', 'Fully booked')); h.classList.add('full'); return; }
+        list.forEach((t, k) => { const x = el('button', 't', time(t)); x.type = 'button'; x.style.animationDelay = `${Math.min(k, 10) * 20}ms`; x.onclick = () => pick(t, x); col.appendChild(x); });
+      });
     }
   }
-  $('prev').onclick = () => { S.month = new Date(S.month.getFullYear(), S.month.getMonth() - 1, 1); drawMonth(); };
-  $('next').onclick = () => { S.month = new Date(S.month.getFullYear(), S.month.getMonth() + 1, 1); drawMonth(); };
+  $('prev').onclick = () => { S.week = addDays(S.week, -7); drawWeek(); };
+  $('next').onclick = () => { S.week = addDays(S.week, 7); drawWeek(); };
+  $('today').onclick = () => { S.week = monday(today0()); S.day = ymd(today0()); drawWeek(); };
+  let wide = !phone(); addEventListener('resize', () => { if (wide !== !phone()) { wide = !phone(); drawWeek(); } });
 
-  async function pickDay(key) {
-    S.day = key; S.slot = null; drawMonth();
-    const [y, mo, d] = key.split('-').map(Number);
-    $('dayl').textContent = new Date(y, mo - 1, d).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-    const box = $('slots'); box.replaceChildren(...Array.from({ length: 5 }, () => el('div', 'sk')));
-    // the page owner's days are in their zone: ask for the day itself and the next one, and keep the guest's local day
-    try {
-      const want = [key, ymd(new Date(y, mo - 1, d + 1)), ymd(new Date(y, mo - 1, d - 1))];
-      const all = (await Promise.all(want.map((k) => S.cache.get(`${k}:${S.minutes}`) || get(`${API}/slots?day=${k}&minutes=${S.minutes}`).then((r) => (S.cache.set(`${k}:${S.minutes}`, r), r)).catch(() => ({ slots: [] })))))
-        .flatMap((r) => r.slots || []);
-      if (S.day !== key) return;
-      const mine = [...new Set(all)].filter((t) => ymd(new Date(t)) === key).sort((a, b) => a - b);
-      box.replaceChildren();
-      if (!mine.length) { box.appendChild(el('p', 'dim', 'No free times on this day. Try another one.')); return; }
-      mine.forEach((t, k) => {
-        const b = el('button', null, time(t)); b.type = 'button'; b.style.animationDelay = `${Math.min(k, 12) * 25}ms`;
-        b.onclick = () => { if (b.classList.contains('sel')) return toForm(t); [...box.children].forEach((x) => { x.classList.remove('sel'); x.textContent = x.dataset.t; }); b.classList.add('sel'); b.textContent = 'Next →'; };
-        b.dataset.t = time(t); box.appendChild(b);
-      });
-    } catch (e) { box.replaceChildren(el('p', 'dim', e.message)); }
+  function pick(t, btn) {
+    document.querySelectorAll('.t.sel').forEach((x) => x.classList.remove('sel')); btn.classList.add('sel');
+    S.slot = t; $('when').textContent = `${longDay(t)}, ${time(t)} – ${time(t + S.minutes * 60e3)}`;
+    $('with').textContent = `${S.info.title} with ${S.info.name} · ${guestTz.replace(/_/g, ' ')}`;
+    $('formv').hidden = false; $('donev').hidden = true; $('err').textContent = '';
+    $('scrim').hidden = false; $('sheet').hidden = false; setTimeout(() => document.querySelector('#f input[name=name]').focus(), 250);
   }
+  const shut = () => { $('scrim').hidden = true; $('sheet').hidden = true; document.querySelectorAll('.t.sel').forEach((x) => x.classList.remove('sel')); };
+  $('x').onclick = shut; $('scrim').onclick = shut; addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('sheet').hidden) shut(); });
 
-  function toForm(t) {
-    S.slot = t; $('pick').hidden = true; $('form').hidden = false;
-    $('when').textContent = `${longDay(t)} · ${time(t)} – ${time(t + S.minutes * 60e3)}`;
-    $('err').textContent = ''; document.querySelector('#f input[name=name]').focus();
-  }
-  $('back').onclick = () => { $('form').hidden = true; $('pick').hidden = false; };
   $('f').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = new FormData(e.target), go = $('go');
     const name = String(f.get('name') || '').trim(), email = String(f.get('email') || '').trim();
@@ -93,13 +100,14 @@
       const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-gh': '1' },
         body: JSON.stringify({ name, email, note: f.get('note'), start: S.slot, minutes: S.minutes, tz: guestTz, website: f.get('website') }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) { $('err').textContent = j.error || 'Could not book. Try again.'; if (r.status === 409) { S.cache.clear(); } return; }
-      $('form').hidden = true; $('done').hidden = false;
-      $('donew').textContent = `${S.info.title} with ${S.info.name}, ${longDay(S.slot)} at ${time(S.slot)}.`;
-      if (j.meet) { $('join').href = j.meet; $('copy').onclick = async () => { try { await navigator.clipboard.writeText(j.meet); $('copy').textContent = 'Copied'; } catch { prompt('Meeting link', j.meet); } }; }
-      else { $('join').hidden = true; $('copy').hidden = true; }
+      if (!r.ok) { $('err').textContent = j.error || 'Could not book. Try again.'; if (r.status === 409) { S.cache.clear(); drawWeek(); } return; }
+      $('formv').hidden = true; $('donev').hidden = false; $('x').onclick = () => { shut(); S.cache.clear(); drawWeek(); };
+      $('donew').textContent = `${S.info.title} with ${S.info.name} — ${longDay(S.slot)} at ${time(S.slot)}.`;
+      if (j.meet) { $('meet').textContent = j.meet.replace(/^https?:\/\//, ''); $('join').href = j.meet;
+        $('copy').onclick = async () => { try { await navigator.clipboard.writeText(j.meet); $('copy').textContent = 'Copied'; } catch { /* the link is on screen */ } }; }
+      else { $('join').hidden = true; $('meet').parentElement.hidden = true; }
     } catch { $('err').textContent = 'No connection. Try again.'; }
-    finally { go.disabled = false; go.textContent = 'Confirm booking'; }
+    finally { go.disabled = false; go.textContent = 'Book meeting'; }
   });
   start();
 })();
