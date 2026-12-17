@@ -16,7 +16,7 @@
   const clock = () => { $('clockT').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
   setInterval(clock, 15_000); clock();
   $('infoBtn').onclick = () => dialog('Meeting details', (b) => {
-    const url = `${location.origin}/${S.code}`;
+    const url = (window.GHMeetShare || ((c) => `${location.origin}/${c}`))(S.code);
     b.append(el('p', 'dlg__sub', 'Share this link with people you want in the meeting.'));
     const row = el('div', 'linkrow'); row.append(el('span', null, url.replace(/^https?:\/\//, '')), btn('iconbtn', '', () => M.copyLink(), 'i-copy')); b.appendChild(row);
     b.append(el('p', 'dlg__note', T.locked ? 'This meeting is locked: nobody new can join.' : 'Guests wait until the host lets them in.'));
