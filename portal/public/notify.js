@@ -41,6 +41,7 @@
   // new mail: poll the inbox lightly, also while the tab is in the background
   let seen = null, timer = 0;
   async function pulse() {
+    if (wsUp) { clearTimeout(timer); timer = setTimeout(pulse, 60e3); return; }
     try {
       const r = await fetch('/api/w/mail/pulse', { credentials: 'same-origin', headers: { 'x-gh': '1' } }); if (!r.ok) return;
       const d = await r.json(); const ids = (d.latest || []).map((m) => m.id); window.GH?.setMailBadge?.(d.unread || 0);
@@ -60,6 +61,33 @@
   try { new BroadcastChannel('gh-mail').onmessage = () => dispatchEvent(new Event('gh:mailchanged')); } catch { /* old browser */ }
   addEventListener('gh:mailchanged', () => { clearTimeout(timer); timer = setTimeout(pulse, 400); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { clearTimeout(timer); timer = setTimeout(pulse, 200); } });
-  const start = () => { setTimeout(askBar, 4000); pulse(); };
+  // live connection: the server pushes new mail, counts and changes the moment they happen; the slow check above
+  // only runs while it is down
+  let ws = null, wsUp = false, wsTry = 0; window.GHLive = () => wsUp;
+  function onNew(latest) {
+    const ids = latest.map((m) => m.id);
+    if (seen) {
+      const fresh = latest.filter((m) => m.unread && !seen.has(m.id) && m.id > Math.max(0, ...seen));
+      if (fresh.length) {
+        GHSound('mail');
+        const m = fresh[0], more = fresh.length > 1 ? ` (+${fresh.length - 1} more)` : '';
+        if (document.hidden || !location.pathname.startsWith('/mail')) GHNotify(m.from || 'New email', `${m.subject}${more}`, '/mail', 'gh-mail');
+        dispatchEvent(new CustomEvent('gh:newmail', { detail: fresh }));
+      }
+    }
+    seen = new Set([...(seen || []), ...ids]);
+  }
+  function live() {
+    if (!('WebSocket' in window)) return;
+    try { ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`); } catch { return; }
+    ws.onopen = () => { wsUp = true; wsTry = 0; };
+    ws.onmessage = (e) => { let d; try { d = JSON.parse(e.data); } catch { return; }
+      if (d.t === 'mail') { window.GH?.setMailBadge?.(d.unread || 0); onNew(d.latest || []); dispatchEvent(new CustomEvent('gh:mailstate', { detail: d })); }
+      else if (d.t === 'chat') dispatchEvent(new CustomEvent('gh:chat', { detail: d }));
+      else if (d.t === 'changed') dispatchEvent(new Event(d.what === 'chat' ? 'gh:chatchanged' : 'gh:mailchanged'));
+    };
+    ws.onclose = () => { wsUp = false; ws = null; setTimeout(live, Math.min(30_000, 1000 * 2 ** wsTry++)); };
+  }
+  const start = () => { setTimeout(askBar, 4000); pulse(); live(); };
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 })();

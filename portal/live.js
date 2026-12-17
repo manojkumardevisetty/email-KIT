@@ -1,0 +1,84 @@
+// Live updates: one WebSocket per open page or app (/api/live). Instead of every tab and phone asking "anything new?"
+// every few seconds, the server keeps one small watcher per signed-in person while they have something open, and
+// pushes what changed: new mail, unread counts, chat unread, and "mail changed" the moment any of their devices reads,
+// moves, deletes or sends. Each page/app then refreshes only what it shows.
+import { WebSocketServer } from 'ws';
+
+const PING = 25_000, MAIL_EVERY = 5_000, CHAT_EVERY = 10_000;
+const people = new Map();   // email -> { conns:Set<{ws,tok}>, timer, sig, chatSig, chatAt, busy }
+
+/** @param {{ server: import('http').Server, auth: (req) => Promise<null|{ email: string, tok: () => Promise<string|null> }>, W: any }} o */
+export function start({ server, auth, W }) {
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  server.on('upgrade', async (req, socket, head) => {
+    if (!String(req.url || '').startsWith('/api/live')) return;   // only this path; leave other upgrades alone
+    let who = null; try { who = await auth(req); } catch { who = null; }
+    if (!who) { socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); socket.destroy(); return; }
+    wss.handleUpgrade(req, socket, head, (ws) => join(who, ws, W));
+  });
+  // keep connections open through proxies, drop dead ones
+  setInterval(() => { for (const p of people.values()) for (const c of p.conns) {
+    if (c.alive === false) { try { c.ws.terminate(); } catch { /* gone */ } continue; }
+    c.alive = false; try { c.ws.ping(); } catch { /* gone */ } } }, PING).unref();
+}
+
+function send(c, msg) { try { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(msg)); } catch { /* gone */ } }
+function all(email, msg) { const p = people.get(email); if (p) for (const c of p.conns) send(c, msg); }
+
+function join(who, ws, W) {
+  const email = who.email.toLowerCase();
+  let p = people.get(email); if (!p) { p = { conns: new Set(), timer: 0, sig: '', chatSig: '', chatAt: 0, busy: false }; people.set(email, p); }
+  const c = { ws, tok: who.tok, alive: true }; p.conns.add(c);
+  ws.on('pong', () => { c.alive = true; });
+  ws.on('message', () => { c.alive = true; });   // clients may send "ping" text
+  ws.on('close', () => { p.conns.delete(c); if (!p.conns.size) { clearTimeout(p.timer); people.delete(email); } });
+  ws.on('error', () => {});
+  send(c, { t: 'hello' });
+  // the newcomer gets the current state at once; the watcher starts if it is the first
+  if (p.sig) send(c, JSON.parse(p.last || 'null') || { t: 'noop' });
+  if (!p.timer) loop(email, W, 0);
+}
+
+function loop(email, W, wait) {
+  const p = people.get(email); if (!p) return;
+  clearTimeout(p.timer);
+  p.timer = setTimeout(() => check(email, W).finally(() => { if (people.get(email) === p) loop(email, W, MAIL_EVERY); }), wait);
+}
+
+async function check(email, W) {
+  const p = people.get(email); if (!p || p.busy) return; p.busy = true;
+  try {
+    // any open connection's sign-in will do (they are all this person)
+    let t = null; for (const c of p.conns) { t = await c.tok().catch(() => null); if (t) break; }
+    if (!t) return;
+    const b = await W.boxes(t).catch(() => null);
+    const inbox = b?.connected && b.boxes.find((x) => x.role === 'inbox');
+    if (inbox) {
+      const m = await W.messages(t, inbox.id, { limit: 6 }).catch(() => null);
+      const latest = (m?.messages || []).map((x) => ({ id: x.id, from: x.from?.name || x.from?.email || '', subject: x.subject, unread: x.unread, date: x.date }));
+      const sig = `${inbox.unread}|${latest.map((x) => `${x.id}${x.unread ? 'u' : ''}`).join(',')}|${b.boxes.map((x) => `${x.id}:${x.unread}`).join(',')}`;
+      if (sig !== p.sig) {
+        const msg = { t: 'mail', unread: inbox.unread, latest, boxes: b.boxes.map((x) => ({ id: x.id, unread: x.unread })) };
+        p.sig = sig; p.last = JSON.stringify(msg); all(email, msg);
+      }
+    }
+    if (Date.now() - p.chatAt >= CHAT_EVERY) {
+      p.chatAt = Date.now();
+      const rooms = await W.rooms(t).catch(() => null);
+      if (rooms) {
+        const unread = rooms.reduce((n, r) => n + (r.unread || 0), 0);
+        const sig = rooms.filter((r) => r.unread || r.call).map((r) => `${r.token}:${r.unread}:${r.call ? 1 : 0}`).join(',');
+        if (sig !== p.chatSig) { p.chatSig = sig; all(email, { t: 'chat', unread, rooms: rooms.filter((r) => r.unread).slice(0, 10).map((r) => ({ token: r.token, name: r.name, unread: r.unread, last: r.last })) }); }
+      }
+    }
+  } finally { p.busy = false; }
+}
+
+/** Something changed for this person (read, moved, deleted, sent, chat sent): tell all their open pages and apps now,
+ *  then check again shortly for the new counts. */
+export function changed(email, what = 'mail', W) {
+  email = String(email || '').toLowerCase(); const p = people.get(email); if (!p) return;
+  all(email, { t: 'changed', what });
+  if (W) { p.sig = ''; p.chatAt = 0; loop(email, W, 600); }
+}
+export const stats = () => ({ people: people.size, conns: [...people.values()].reduce((n, p) => n + p.conns.size, 0) });
