@@ -241,7 +241,7 @@ li.skel{list-style:none;margin:0}
 
 /* Home briefing, assistant style: streamed summary, to-dos, source chips and a follow-up chat */
 .bai{display:flex;flex-direction:column;gap:10px;min-height:0;flex:1;padding:4px 16px 14px}
-.bai__scroll{display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:0;flex:1;max-height:520px}
+.bai__scroll{display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:0;flex:1;max-height:none}
 .bai__text{margin:0;font-size:15px;line-height:1.6;color:var(--ink)}
 .bai__todo{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;line-height:1.5}
 .bai__todo li::marker{color:var(--soft-ink,#8b6cff);font-weight:700}
@@ -277,3 +277,7 @@ li.skel{list-style:none;margin:0}
 .menu .menu__n{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--violet,#6d4cff);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
 .menu .menu__add{color:var(--violet,#6d4cff);font-weight:600}.menu .menu__add svg{width:18px;height:18px}
 .menu .menu__av{position:relative;overflow:hidden}.menu .menu__av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.menu .menu__add svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+/* briefing: the ask box sits at the bottom of the panel however tall it is; on narrow screens the answer area stays short */
+.bai__chips{margin-top:auto}
+.bai__chips[hidden]+.bai__ask{margin-top:auto}
+@media (max-width:900px){.bai__scroll{max-height:420px}}
