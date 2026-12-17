@@ -58,7 +58,7 @@ export async function tick(oidc) {
 }
 // the inbox, plus the newest mail of the tabs this person also wants alerts for (Settings → Mail → Inbox tabs)
 async function mailFor(t, email) {
-  const inbox = await NC.mail(t, 10, { sync: true });
+  const inbox = await NC.mail(t, 10, { sync: true }); if (inbox) inbox.inboxIds = (inbox.messages || []).map((m) => m.id);
   const tabs = ((await Prefs.get(email).catch(() => ({}))).alertTabs || []).filter((x) => /^(transactions|updates|promotions|social)$/.test(x));
   if (!tabs.length || !inbox?.connected) return inbox;
   const all = await W.allMessages(t).catch(() => null); if (!all) return inbox;
@@ -71,7 +71,17 @@ async function one(d, oidc) {
         const [mail, rooms] = await Promise.all([
           d.push.mail ? mailFor(t, d.user.email).catch(() => null) : null,
           d.push.chat ? W.rooms(t).catch(() => null) : null]);
-        const { next, notes } = diff(d.push.seen || {}, { mail, rooms }, d.push);
+        const { next, notes: all } = diff(d.push.seen || {}, { mail, rooms }, d.push);
+        // new Inbox mail may be moved to a tab by the sorter a moment later: let it sort first, then notify only for
+        // what stays in Primary (mail moved to a tab notifies as that tab, if the person switched it on)
+        let notes = all;
+        const inboxIds = new Set((mail?.inboxIds || []).map(Number)), held = notes.filter((n) => n.kind === 'mail' && inboxIds.has(Number(n.id)));
+        if (held.length && await W.sortOn(d.user.email).catch(() => false)) {
+          const askAt = Date.now(); await W.sortAsk(d.user.email).catch(() => {});
+          for (let i = 0; i < 12 && (await W.sortRanAt(d.user.email).catch(() => 0)) < askAt; i++) await new Promise((ok) => setTimeout(ok, 1000));
+          const now = await NC.mail(t, 10, { sync: true }).catch(() => null);
+          if (now?.connected) { const still = new Set(now.messages.map((m) => Number(m.id))); notes = notes.filter((n) => !held.includes(n) || still.has(Number(n.id))); }
+        }
         if (notes.length) {
           const res = await send(notes.map((n) => ({ to: d.push.token, title: n.title, body: n.body, sound: 'default', priority: 'high',
             channelId: n.kind === 'mail' ? 'mail' : n.kind === 'call' ? 'reminders' : 'chat', ...(n.kind === 'call' ? { interruptionLevel: 'time-sensitive' } : {}), ...(n.badge != null ? { badge: n.badge } : {}),

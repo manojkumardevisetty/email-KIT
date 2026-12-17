@@ -82,7 +82,11 @@
     try { ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`); } catch { return; }
     ws.onopen = () => { wsUp = true; wsTry = 0; };
     ws.onmessage = (e) => { let d; try { d = JSON.parse(e.data); } catch { return; }
-      if (d.t === 'mail') { window.GH?.setMailBadge?.(d.unread || 0); onNew(d.latest || []); dispatchEvent(new CustomEvent('gh:mailstate', { detail: d })); }
+      if (d.t === 'mail') { window.GH?.setMailBadge?.(d.unread || 0); seen = new Set([...(seen || []), ...(d.latest || []).map((m) => m.id)]); dispatchEvent(new CustomEvent('gh:mailstate', { detail: d })); }
+      else if (d.t === 'alertmail' && d.items?.length) {   // the server alerts once, after the sorter has decided the tab
+        GHSound('mail'); const m = d.items[0], more = d.items.length > 1 ? ` (+${d.items.length - 1} more)` : '';
+        if (document.hidden || !location.pathname.startsWith('/mail')) GHNotify(m.from || 'New email', `${m.subject}${more}`, '/mail', 'gh-mail');
+        dispatchEvent(new CustomEvent('gh:newmail', { detail: d.items })); }
       else if (d.t === 'chat') dispatchEvent(new CustomEvent('gh:chat', { detail: d }));
       else if (d.t === 'tabmail' && d.items?.length) {   // new mail in a tab this person chose to be alerted for
         GHSound('mail'); const m = d.items[0], more = d.items.length > 1 ? ` (+${d.items.length - 1} more)` : '';

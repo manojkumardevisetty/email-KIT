@@ -47,7 +47,8 @@ function join(who, ws, W) {
 function loop(email, W, wait) {
   const p = people.get(email); if (!p) return;
   clearTimeout(p.timer);
-  p.timer = setTimeout(() => check(email, W).finally(() => { if (people.get(email) === p) loop(email, W, MAIL_EVERY); }), wait);
+  // while new mail waits for the sorter, look every 1.5 s so the alert comes right after it is sorted
+  p.timer = setTimeout(() => check(email, W).finally(() => { if (people.get(email) === p) loop(email, W, p.pending?.length ? 1500 : MAIL_EVERY); }), wait);
 }
 
 async function check(email, W) {
@@ -60,16 +61,29 @@ async function check(email, W) {
     let inbox = b?.connected && b.boxes.find((x) => x.role === 'inbox');
     if (inbox) {
       // list first (it syncs the folder), then the counts, so the new email and its unread number arrive together
-      const m = await W.messages(t, inbox.id, { limit: 6 }).catch(() => null);
+      // the sorter's last run is read before the list, so a list read after it shows where pending mail ended up
+      const ranAt = p.pending?.length ? await W.sortRanAt(email).catch(() => 0) : 0;
+      const sorted = p.pending?.some((q) => ranAt >= q.at);
+      const m = await W.messages(t, inbox.id, { limit: 6, fresh: sorted }).catch(() => null);
       const b2 = await W.boxes(t).catch(() => null); if (b2?.connected) { b = b2; inbox = b.boxes.find((x) => x.role === 'inbox') || inbox; }
       const latest = (m?.messages || []).map((x) => ({ id: x.id, from: x.from?.name || x.from?.email || '', subject: x.subject, unread: x.unread, date: x.date }));
       const sig = `${inbox.unread}|${latest.map((x) => `${x.id}${x.unread ? 'u' : ''}`).join(',')}|${b.boxes.map((x) => `${x.id}:${x.unread}`).join(',')}`;
       if (sig !== p.sig) {
         const msg = { t: 'mail', unread: inbox.unread, latest, boxes: b.boxes.map((x) => ({ id: x.id, unread: x.unread })) };
         const before = new Set((p.lastIds || [])); p.lastIds = latest.map((x) => x.id);
-        const fresh = latest.filter((x) => x.unread && !before.has(x.id)).map((x) => x.id);
-        if (before.size && fresh.length && onNew) Promise.resolve(onNew(email, t, fresh.slice(0, 3))).catch(() => {});
+        const fresh = latest.filter((x) => x.unread && !before.has(x.id));
         p.sig = sig; p.last = JSON.stringify(msg); all(email, msg);
+        // new mail lands in the Inbox first and the sorter may move it to a tab: ask it to sort now, and alert only once
+        // we know where it stays (Primary: alert here; moved to a tab: that tab's own alert, if switched on)
+        if (before.size && fresh.length) {
+          if (await W.sortOn(email).catch(() => false)) { p.pending = [...(p.pending || []), ...fresh.map((x) => ({ x, at: Date.now() }))].slice(-20); W.sortAsk(email).catch(() => {}); }
+          else confirm(email, t, fresh);
+        }
+      }
+      if (p.pending?.length) {
+        const now = Date.now(), here = new Set(latest.map((x) => x.id));
+        const done = p.pending.filter((q) => ranAt >= q.at || now - q.at > 25_000);
+        if (done.length) { p.pending = p.pending.filter((q) => !done.includes(q)); const stay = done.filter((q) => here.has(q.x.id)).map((q) => q.x); if (stay.length) confirm(email, t, stay); }
       }
       await tabs(email, p, t, b, W);
     }
@@ -103,6 +117,11 @@ async function tabs(email, p, t, b, W) {
     if (p.prefs.alert.includes(k)) all(email, { t: 'tabmail', tab: k, items: fresh.map((x) => ({ id: x.id, from: x.from?.name || x.from?.email || '', subject: x.subject, unread: true, date: x.date })) });
     if (p.prefs.summary.includes(k) && onNew) Promise.resolve(onNew(email, t, fresh.slice(0, 3).map((x) => x.id))).catch(() => {});
   }
+}
+// one alert per new email (sound + notification on every open page/app) and its summary written ahead
+function confirm(email, t, items) {
+  all(email, { t: 'alertmail', items });
+  if (onNew) Promise.resolve(onNew(email, t, items.slice(0, 3).map((x) => x.id))).catch(() => {});
 }
 /** The person changed which tabs alert: read it again on the next check. */
 export function prefsChanged(email) { const p = people.get(String(email || '').toLowerCase()); if (p) p.prefsAt = 0; }

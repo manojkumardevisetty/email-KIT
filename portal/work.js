@@ -61,7 +61,7 @@ const slim = (m) => ({ tags: tagsOf(m), id: m.databaseId ?? m.id, subject: m.sub
   to: who(m.to), date: (m.dateInt || 0) * 1000, unread: !m.flags?.seen, flagged: !!m.flags?.flagged, important: !!m.flags?.important,
   answered: !!m.flags?.answered, attachments: !!m.flags?.hasAttachments, preview: String(m.previewText || m.summary || '').slice(0, 180), thread: m.threadRootId || '' });
 const boxSyncAt = new Map(), boxSyncWait = new Map();
-export async function messages(t, box, { cursor, q, limit = 40 } = {}) {
+export async function messages(t, box, { cursor, q, limit = 40, fresh = false } = {}) {
   if (!/^\d+$/.test(String(box))) throw bad('Pick a folder');
   const p = new URLSearchParams({ mailboxId: box, limit: String(Math.min(60, limit)) });
   if (/^\d+$/.test(String(cursor || ''))) p.set('cursor', cursor);
@@ -71,7 +71,7 @@ export async function messages(t, box, { cursor, q, limit = 40 } = {}) {
   // several screens and devices ask at once (list, badge check, phone): one sync per folder every few seconds is enough
   const sk = `${tokenEmail(t)}|${box}|${q || ''}`;
   if (!cursor) {
-    if (Date.now() - (boxSyncAt.get(sk) || 0) < 4000) await boxSyncWait.get(sk)?.catch(() => {});
+    if (!fresh && Date.now() - (boxSyncAt.get(sk) || 0) < 4000) await boxSyncWait.get(sk)?.catch(() => {});
     else {
       boxSyncAt.set(sk, Date.now()); if (boxSyncAt.size > 20000) { boxSyncAt.clear(); boxSyncWait.clear(); }
       const sync = (init) => nc(t, `/apps/mail/api/mailboxes/${box}/sync`, json('POST', { ids: [], init, sortOrder: 'newest', query: q ? clean(q, 120) : null }));
@@ -722,6 +722,13 @@ async function sortSave(email, p) { const { mkdir, writeFile, rename } = await i
   const f = sortFile(email); await writeFile(`${f}.tmp`, JSON.stringify(p)); await rename(`${f}.tmp`, f); }
 export async function sortGet(t) { const p = await sortLoad(tokenEmail(t)); return { on: !p.off, rules: Object.keys(p.senders || {}).length }; }
 export async function sortSet(t, body) { const me = tokenEmail(t), p = await sortLoad(me); p.off = !body.on; await sortSave(me, p); return { on: !p.off }; }
+/** New mail arrived: ask the sorter for a quick pass for this person (it checks every second). */
+export async function sortAsk(email) { const { mkdir, writeFile } = await import('node:fs/promises'); await mkdir(`${SORT_DIR}/now`, { recursive: true });
+  await writeFile(`${SORT_DIR}/now/${createHash('sha1').update(String(email).toLowerCase()).digest('hex')}`, '1').catch(() => {}); }
+/** When the sorter last finished this person's mailbox (ms), or 0. */
+export async function sortRanAt(email) { try { return Number(await readFile(`${SORT_DIR}/ran/${createHash('sha1').update(String(email).toLowerCase()).digest('hex')}`, 'utf8')) || 0; } catch { return 0; } }
+/** Is sorting into tabs on for this person (it is unless they turned it off)? */
+export async function sortOn(email) { const p = await sortLoad(String(email).toLowerCase()); return !p.off; }
 /** The person moved mail from `sender` to a tab (primary | promotions | social | updates): new mail from them goes there too. */
 export async function sortLearn(t, body) {
   const me = tokenEmail(t), sender = String(body.sender || '').toLowerCase().trim(), cat = String(body.tab || '');
