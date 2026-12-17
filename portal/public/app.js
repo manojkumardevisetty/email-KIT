@@ -99,6 +99,7 @@
       const b = el('a', 'btn btn--pri', 'Open Mail'); b.href = L.mail; e.appendChild(el('br')); e.appendChild(b); box.appendChild(e); return;
     }
     $('sMail').textContent = String(m.unread); if ($('mailBig')) $('mailBig').textContent = String(m.unread ?? 0); $('sMailN').textContent = m.email || '';
+    $('railMail').hidden = !m.unread; $('mailTag').hidden = !m.unread;
     if (m.unread) { $('railMail').hidden = false; $('railMail').textContent = m.unread > 99 ? '99+' : String(m.unread); $('mailTag').hidden = false; $('mailTag').textContent = `${m.unread} unread`; }
     if (!m.messages.length) { box.appendChild(el('div', 'empty', 'Your inbox is empty.')); return; }
     for (const x of m.messages) {
@@ -273,6 +274,9 @@
 
   load();
   setInterval(() => { if (!document.hidden) load(); }, 120000);
+  // new mail, or mail read/moved in another tab: refresh Home soon (at most every 8 s)
+  let lastLoad = 0, soon = 0; const again = () => { clearTimeout(soon); soon = setTimeout(() => { lastLoad = Date.now(); load(); }, Math.max(300, 8000 - (Date.now() - lastLoad))); };
+  addEventListener('gh:newmail', again); addEventListener('gh:mailchanged', again);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 })();
 // 2.0 top bar: today's date beside the title, and the clock

@@ -43,7 +43,7 @@
   async function pulse() {
     try {
       const r = await fetch('/api/w/mail/pulse', { credentials: 'same-origin', headers: { 'x-gh': '1' } }); if (!r.ok) return;
-      const d = await r.json(); const ids = (d.latest || []).map((m) => m.id);
+      const d = await r.json(); const ids = (d.latest || []).map((m) => m.id); window.GH?.setMailBadge?.(d.unread || 0);
       if (seen) {
         const fresh = (d.latest || []).filter((m) => m.unread && !seen.has(m.id) && m.id > Math.max(0, ...seen));
         if (fresh.length) {
@@ -54,8 +54,12 @@
         }
       }
       seen = new Set([...(seen || []), ...ids]);
-    } catch {} finally { clearTimeout(timer); timer = setTimeout(pulse, document.hidden ? 60e3 : 30e3); }
+    } catch {} finally { clearTimeout(timer); timer = setTimeout(pulse, document.hidden ? 60e3 : 15e3); }
   }
+  // read/unread/moved here or in another tab: check again now
+  try { new BroadcastChannel('gh-mail').onmessage = () => dispatchEvent(new Event('gh:mailchanged')); } catch { /* old browser */ }
+  addEventListener('gh:mailchanged', () => { clearTimeout(timer); timer = setTimeout(pulse, 400); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { clearTimeout(timer); timer = setTimeout(pulse, 200); } });
   const start = () => { setTimeout(askBar, 4000); pulse(); };
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
 })();

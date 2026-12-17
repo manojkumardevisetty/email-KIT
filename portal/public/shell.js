@@ -67,6 +67,7 @@
     if (r.status === 401) { location.href = `/auth/login?back=${encodeURIComponent(location.pathname + location.search)}`; throw new Error('Signing in again'); }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Something went wrong');
+    if (method !== 'GET' && path.startsWith('/api/w/mail/')) setTimeout(() => mailChanged(), 0);   // read, moved, sent…: live everywhere
     return j;
   }
   // modal: GH.modal(title, bodyNode, [buttons]) -> close()
@@ -199,5 +200,12 @@
   };
   /** epoch ms -> { date: "2026-12-08", time: "09:00" } in zone tz */
   const zlocal = (ms, tz) => { const p = zparts(ms, tz); return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` }; };
-  window.GH = { avPic, $, el, ico, btn, api, toast, modal, field, input, av, colorFor, initials, hm, when, size, ready, q, search, railLinks, zoned, zlocal };
+  // the Mail badge on the rail: one place sets it, every page keeps it live (0 removes it)
+  const setMailBadge = (n) => { n = Math.max(0, Number(n) || 0); const h = document.getElementById('railMail'); if (h) { h.hidden = !n; h.textContent = n > 99 ? '99+' : String(n); }
+    const a = railLinks.mail; if (!a) return; let b = a.querySelector('.badge');
+    if (!n) { b?.remove(); return; } if (!b) { b = el('span', 'badge'); a.append(b); } b.textContent = n > 99 ? '99+' : String(n); };
+  // something changed mail here: tell this page and the other open tabs to look again now
+  let mc = null; try { mc = new BroadcastChannel('gh-mail'); } catch { /* old browser */ }   // notify.js listens on every page
+  const mailChanged = () => { dispatchEvent(new Event('gh:mailchanged')); try { mc?.postMessage(1); } catch { /* ignore */ } };
+  window.GH = { setMailBadge, mailChanged, avPic, $, el, ico, btn, api, toast, modal, field, input, av, colorFor, initials, hm, when, size, ready, q, search, railLinks, zoned, zlocal };
 })();

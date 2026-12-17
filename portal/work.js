@@ -60,6 +60,7 @@ const tagsOf = (m) => Object.values(m.tags || {}).filter((x) => x && x.imapLabel
 const slim = (m) => ({ tags: tagsOf(m), id: m.databaseId ?? m.id, subject: m.subject || '(no subject)', from: who(m.from)[0] || { name: 'Unknown', email: '' },
   to: who(m.to), date: (m.dateInt || 0) * 1000, unread: !m.flags?.seen, flagged: !!m.flags?.flagged, important: !!m.flags?.important,
   answered: !!m.flags?.answered, attachments: !!m.flags?.hasAttachments, preview: String(m.previewText || m.summary || '').slice(0, 180), thread: m.threadRootId || '' });
+const boxSyncAt = new Map(), boxSyncWait = new Map();
 export async function messages(t, box, { cursor, q, limit = 40 } = {}) {
   if (!/^\d+$/.test(String(box))) throw bad('Pick a folder');
   const p = new URLSearchParams({ mailboxId: box, limit: String(Math.min(60, limit)) });
@@ -67,10 +68,16 @@ export async function messages(t, box, { cursor, q, limit = 40 } = {}) {
   if (q) p.set('filter', clean(q, 120));
   // bring the workspace's cache up to date first. A normal (partial) sync also drops mail that was deleted or moved on the
   // server (sorter, phone, other apps); init:true only adds new mail, so it is used just for a folder never synced (409).
+  // several screens and devices ask at once (list, badge check, phone): one sync per folder every few seconds is enough
+  const sk = `${tokenEmail(t)}|${box}|${q || ''}`;
   if (!cursor) {
-    const sync = (init) => nc(t, `/apps/mail/api/mailboxes/${box}/sync`, json('POST', { ids: [], init, sortOrder: 'newest', query: q ? clean(q, 120) : null }));
-    const r = await sync(false).catch(() => null);
-    if (!r || !r.ok) await sync(true).catch(() => {});
+    if (Date.now() - (boxSyncAt.get(sk) || 0) < 4000) await boxSyncWait.get(sk)?.catch(() => {});
+    else {
+      boxSyncAt.set(sk, Date.now()); if (boxSyncAt.size > 20000) { boxSyncAt.clear(); boxSyncWait.clear(); }
+      const sync = (init) => nc(t, `/apps/mail/api/mailboxes/${box}/sync`, json('POST', { ids: [], init, sortOrder: 'newest', query: q ? clean(q, 120) : null }));
+      const run = (async () => { const r = await sync(false).catch(() => null); if (!r || !r.ok) await sync(true).catch(() => {}); })();
+      boxSyncWait.set(sk, run); await run;
+    }
   }
   const d = await j(await nc(t, `/apps/mail/api/messages?${p}`));
   const arr = Array.isArray(d) ? d : (d?.messages || []);
