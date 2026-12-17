@@ -25,7 +25,9 @@
     nav.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a.dataset.k === group));
     // masonry (CSS columns) keeps DOM order: the lead card first, then the short cards, then full-width ones
     const g2 = box.firstChild; if (g2) {
-      const all = [...g2.children], want = [...all.filter((x) => x.classList.contains('lead')), ...all.filter((x) => !x.classList.contains('lead') && !x.classList.contains('wide')), ...all.filter((x) => x.classList.contains('wide') && !x.classList.contains('lead'))];
+      // within a group: the order its card list gives (booking cards stay together, right after "Your booking page"), wide ones last
+      const rank = (x) => { const t = x.querySelector('h2')?.textContent || ''; const g = GROUPS.find((q) => q.cards.includes(t)); const i = g ? g.cards.indexOf(t) : 99; return (x.classList.contains('lead') ? 0 : x.classList.contains('wide') ? 2000 : 1000) + i; };
+      const all = [...g2.children], want = [...all].sort((p, q) => rank(p) - rank(q));
       if (want.some((x, i) => x !== all[i])) want.forEach((x) => g2.append(x));
     }
   };

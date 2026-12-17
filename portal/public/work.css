@@ -509,3 +509,8 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .setlay select:focus,.setlay input:focus,.setlay textarea:focus{border-color:var(--violet);box-shadow:0 0 0 3px color-mix(in srgb,var(--violet) 22%,transparent)}
 .setlay input::placeholder,.setlay textarea::placeholder{color:var(--dim)}
 [data-theme=dark] .setlay input[type=time]{color-scheme:dark}
+/* chips in settings (booking lengths and days): selected = filled, unselected = outline */
+.setlay .chips{display:flex;flex-wrap:wrap;gap:6px}
+.setlay .chip{height:32px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:0 13px;font:600 13px var(--body);cursor:pointer}
+.setlay .chip:hover{border-color:var(--dim)}
+.setlay .chip.on{background:var(--violet,#6d4cff);border-color:var(--violet,#6d4cff);color:#fff}
