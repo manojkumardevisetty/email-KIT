@@ -81,10 +81,12 @@
     const picked = new Set(); const name = el('input'); name.placeholder = 'Only for groups, e.g. Sales team';
     const find = el('input'); find.placeholder = 'Search people';
     const box = el('div', 'pick');
-    const draw = () => box.replaceChildren(...ppl.filter((p) => !find.value || p.name.toLowerCase().includes(find.value.toLowerCase())).map((p) => {
+    const draw = () => box.replaceChildren(...ppl.filter((p) => { const q = find.value.trim().toLowerCase(); return !q || [p.name, p.title, ...(p.emails || [])].some((x) => String(x || '').toLowerCase().includes(q)); }).map((p) => {
       const cb = el('input'); cb.type = 'checkbox'; cb.checked = picked.has(p.uid); cb.onchange = () => (cb.checked ? picked.add(p.uid) : picked.delete(p.uid));
       return el('label', 'prow', cb, el('span', 'from', av(p.name, p.emails[0], 28), el('span', null, el('b', null, p.name), el('div', 'small dim', p.title || p.emails[0] || '')))); }));
     find.oninput = draw; draw();
+    // Enter picks the only match, so typing a colleague's email and pressing Enter starts the chat
+    find.onkeydown = (e) => { if (e.key !== 'Enter') return; e.preventDefault(); const cbs = box.querySelectorAll('input[type=checkbox]'); if (cbs.length === 1 && !cbs[0].checked) { cbs[0].click(); } if (picked.size) go.click(); };
     if (!ppl.length) box.append(el('div', 'empty', 'Colleagues show here once they have signed in once.'));
     let close;
     const go = btn('btn btn--pri', 'chat', 'Start chat', async () => {
