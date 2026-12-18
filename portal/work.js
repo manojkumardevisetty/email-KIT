@@ -61,19 +61,39 @@ const slim = (m) => ({ tags: tagsOf(m), id: m.databaseId ?? m.id, subject: m.sub
   to: who(m.to), date: (m.dateInt || 0) * 1000, unread: !m.flags?.seen, flagged: !!m.flags?.flagged, important: !!m.flags?.important,
   answered: !!m.flags?.answered, attachments: !!m.flags?.hasAttachments, preview: String(m.previewText || m.summary || '').slice(0, 180), thread: m.threadRootId || '' });
 const boxSyncAt = new Map(), boxSyncWait = new Map();
-/** Conversations: emails of one thread (same threadRootId) become one row: the newest email, plus how many emails the
- * conversation has on this page (count), how many are unread (unreadCount), who is in it (people, oldest first, you as "me")
- * and every email id in it (ids: actions on the row act on the whole conversation). */
-export function groupThreads(list, me) {
-  const by = new Map(), out = [];
-  for (const m of list) {
-    const k = m.thread ? `t:${m.thread}` : `m:${m.id}`; let g = by.get(k);
-    if (!g) { g = { ...m, count: 0, unreadCount: 0, ids: [], people: [], flagged: false, attachments: false, unread: false }; by.set(k, g); out.push(g); }
-    g.count++; g.ids.push(m.id); if (m.unread) g.unreadCount++;
-    g.unread = g.unreadCount > 0; g.flagged = g.flagged || m.flagged; g.attachments = g.attachments || m.attachments;
-    const who = (m.from?.email || '').toLowerCase() === me ? 'me' : (m.from?.name || m.from?.email || '');
-    // the list is newest first: moving each sender to the front leaves everyone in order of their FIRST email (oldest first)
-    if (who) { const i = g.people.indexOf(who); if (i >= 0) g.people.splice(i, 1); g.people.unshift(who); }
+/** Conversations, the way Gmail groups them: emails in one reply chain (same threadRootId), or with the same subject
+ * (Re:/Fwd: left out) and the same other person, are one conversation. Returns the groups (each oldest first). */
+const subj = (x) => String(x || '').replace(/^\s*((re|fw|fwd|aw|sv|wg|antw)\s*(\[\d+\])?\s*:\s*)+/i, '').trim().toLowerCase();
+export function conversations(all, me) {
+  const up = new Map(), first = new Map();
+  const find = (x) => { while (up.get(x) !== x) { up.set(x, up.get(up.get(x))); x = up.get(x); } return x; };
+  const join = (a, b) => { a = find(a); b = find(b); if (a !== b) up.set(a, b); };
+  for (const m of all) {
+    up.set(m.id, up.get(m.id) ?? m.id);
+    const mine = (m.from?.email || '').toLowerCase() === me;
+    const other = (mine ? m.to?.[0]?.email : m.from?.email || '').toLowerCase();
+    const keys = [m.thread ? `t:${m.thread}` : null, subj(m.subject) && other ? `s:${subj(m.subject)}|${other}` : null].filter(Boolean);
+    for (const k of keys) { if (first.has(k)) join(m.id, first.get(k)); else first.set(k, m.id); }
+  }
+  const groups = new Map();
+  for (const m of all) { const r = find(m.id); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(m); }
+  return [...groups.values()].map((g) => g.sort((a, b) => a.date - b.date));
+}
+/** One row per conversation: the newest email of this folder, with how many emails the conversation has (count, your
+ * replies in Sent included via `extra`), how many are unread (unreadCount), who is in it (people, in order of their first
+ * email, you as "me") and the email ids in this folder (ids: actions on the row act on all of them). */
+export function groupThreads(list, me, extra = []) {
+  const inList = new Set(list.map((m) => m.id));
+  const all = [...list, ...extra.filter((m) => !inList.has(m.id))];
+  const groupOf = new Map(); for (const g of conversations(all, me)) for (const m of g) groupOf.set(m.id, g);
+  const out = [], done = new Set();
+  for (const m of list) {   // newest first: the first email met is the row
+    const g = groupOf.get(m.id); if (done.has(g)) continue; done.add(g);
+    const here = g.filter((x) => inList.has(x.id));
+    const people = []; for (const x of g) { const w = (x.from?.email || '').toLowerCase() === me ? 'me' : (x.from?.name || x.from?.email || ''); if (w && !people.includes(w)) people.push(w); }
+    const unreadCount = here.filter((x) => x.unread).length;
+    out.push({ ...m, count: g.length, unreadCount, unread: unreadCount > 0, ids: here.map((x) => x.id).reverse(), people,
+      flagged: here.some((x) => x.flagged), attachments: here.some((x) => x.attachments) });
   }
   return out;
 }
@@ -98,7 +118,14 @@ export async function messages(t, box, { cursor, q, limit = 40, fresh = false, t
   const d = await j(await nc(t, `/apps/mail/api/messages?${p}`));
   const arr = Array.isArray(d) ? d : (d?.messages || []);
   const out = arr.map(slim); remember(t, out);
-  return { messages: threads ? groupThreads(out, tokenEmail(t)) : out, next: arr.length ? arr[arr.length - 1].dateInt : null };
+  if (!threads) return { messages: out, next: arr.length ? arr[arr.length - 1].dateInt : null };
+  return { messages: groupThreads(out, tokenEmail(t), await sentFor(t, box)), next: arr.length ? arr[arr.length - 1].dateInt : null };
+}
+/** Your recent sent emails (kept in step with the server), to count your replies in each conversation. Not for the Sent folder itself. */
+async function sentFor(t, box) {
+  try { const b = await boxes(t); const sent = b.connected ? b.boxes.find((x) => x.role === 'sent') : null;
+    if (!sent || String(sent.id) === String(box)) return [];
+    return (await messages(t, sent.id, { limit: 60 })).messages; } catch { return []; }
 }
 /** "All mail": the Inbox and the sorter's tab folders as one list, newest first (each email says which tab it is in). */
 const TAB_FOLDERS = ['transactions', 'updates', 'promotions', 'social'];
@@ -112,15 +139,19 @@ export async function allMessages(t, { cursor, threads = false } = {}) {
   const got = await Promise.all(parts.map(([bx, tab]) => messages(t, bx.id, { cursor, limit: 40 })
     .then((r) => r.messages.map((m) => ({ ...m, tab, box: bx.id }))).catch(() => [])));
   const all = got.flat().sort((x, y) => y.date - x.date).slice(0, 40);
-  return { messages: threads ? groupThreads(all, tokenEmail(t)) : all, next: all.length >= 40 ? Math.floor(all[all.length - 1].date / 1000) : null };
+  return { messages: threads ? groupThreads(all, tokenEmail(t), await sentFor(t, inbox?.id)) : all, next: all.length >= 40 ? Math.floor(all[all.length - 1].date / 1000) : null };
 }
-/** Every email of the conversation an email belongs to (all folders: your replies in Sent too), oldest first. */
+/** Every email of the conversation an email belongs to (Inbox, its tabs and your Sent), oldest first, grouped the same
+ * way as the list, plus any older replies the mail server links to it. */
 export async function thread(t, id) {
   if (!/^\d+$/.test(String(id))) throw bad('Bad message');
-  let arr = [];
-  try { const d = await j(await nc(t, `/apps/mail/api/messages/${id}/thread`)); arr = Array.isArray(d) ? d : (d?.messages || []); } catch { arr = []; }
-  const list = arr.map((m) => ({ ...slim(m), box: m.mailboxId ?? null })).sort((a, b) => a.date - b.date);
-  return { messages: list.length ? list : [] };
+  const me = tokenEmail(t);
+  const [inbox, sent] = await Promise.all([allMessages(t).then((r) => r.messages).catch(() => []), sentFor(t, -1).catch(() => [])]);
+  let linked = [];
+  try { const d = await j(await nc(t, `/apps/mail/api/messages/${id}/thread`)); linked = (Array.isArray(d) ? d : (d?.messages || [])).map((m) => ({ ...slim(m), box: m.mailboxId ?? null })); } catch { linked = []; }
+  const byId = new Map(); for (const m of [...inbox, ...sent, ...linked]) if (!byId.has(m.id)) byId.set(m.id, m);
+  const g = conversations([...byId.values()], me).find((x) => x.some((m) => String(m.id) === String(id))) || linked;
+  return { messages: [...g].sort((x, y) => x.date - y.date) };
 }
 const strip = (html) => String(html || '').replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n')
   .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
