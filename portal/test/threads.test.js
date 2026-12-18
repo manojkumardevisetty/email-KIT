@@ -1,29 +1,31 @@
-// Conversations: emails of one thread become one row with the right counts and people
+// Conversations, grouped the way Gmail does: reply chain or same subject with the same person; your Sent replies counted
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { groupThreads } from '../work.js';
 
-test('groups a thread into one row: newest email, count, unread count, people oldest first, all ids', () => {
-  const list = [
-    { id: 5, thread: 'a', from: { name: 'Aravind', email: 'a@x.com' }, unread: true, date: 5 },
-    { id: 4, thread: 'a', from: { name: 'Me', email: 'me@x.com' }, unread: false, date: 4 },
-    { id: 3, thread: 'b', from: { name: 'Resystem', email: 'r@x.com' }, unread: false, date: 3 },
-    { id: 2, thread: 'a', from: { name: 'Manoj D', email: 'm@x.com' }, unread: true, date: 2 },
-    { id: 1, thread: '', from: { name: 'Solo', email: 's@x.com' }, unread: false, date: 1 },
-  ];
-  const g = groupThreads(list, 'me@x.com');
-  assert.equal(g.length, 3);
-  assert.deepEqual([g[0].id, g[0].count, g[0].unreadCount, g[0].unread], [5, 3, 2, true]);
-  assert.deepEqual(g[0].people, ['Manoj D', 'me', 'Aravind']);
-  assert.deepEqual(g[0].ids, [5, 4, 2]);
-  assert.deepEqual([g[1].count, g[2].count, g[2].ids], [1, 1, [1]]);
+const M = (id, subject, from, to, date, extra = {}) => ({ id, subject, from: { name: from.split('@')[0], email: from }, to: [{ name: to, email: to }], date, unread: false, thread: '', ...extra });
+
+test('same subject and same person, plus your replies in Sent: one row, like Gmail ("me, devops 5")', () => {
+  const me = 'devops@resystem.org', them = 'manoj@gmail.com';
+  const inbox = [M(41, 'Re: Test', them, me, 8, { unread: true }), M(40, 'Test', them, me, 4), M(39, 'Test', them, me, 1)];
+  const sent = [M(90, 'Re: Test', me, them, 6), M(91, 'Re: Test', me, them, 3)];
+  const g = groupThreads(inbox, me, sent);
+  assert.equal(g.length, 1);
+  assert.deepEqual([g[0].id, g[0].count, g[0].unreadCount], [41, 5, 1]);
+  assert.deepEqual(g[0].people, ['manoj', 'me']);
+  assert.deepEqual(g[0].ids.sort(), [39, 40, 41]);   // actions only touch this folder's emails
+});
+
+test('reply chain by thread id groups even with a changed subject; different subjects stay apart', () => {
+  const me = 'me@x.com';
+  const list = [M(3, 'Re: invoice (updated)', 'b@x.com', me, 3, { thread: 'T1' }), M(2, 'Hello', 'c@x.com', me, 2), M(1, 'Invoice', 'b@x.com', me, 1, { thread: 'T1' })];
+  const g = groupThreads(list, me);
+  assert.equal(g.length, 2);
+  assert.deepEqual([g[0].id, g[0].count, g[1].count], [3, 2, 1]);
 });
 
 test('people are ordered by their first email: Bob, me, Bob gives "Bob, me"', () => {
-  const list = [
-    { id: 3, thread: 't', from: { name: 'Bob', email: 'b@x.com' }, unread: false, date: 3 },
-    { id: 2, thread: 't', from: { name: 'Me', email: 'me@x.com' }, unread: false, date: 2 },
-    { id: 1, thread: 't', from: { name: 'Bob', email: 'b@x.com' }, unread: false, date: 1 },
-  ];
-  assert.deepEqual(groupThreads(list, 'me@x.com')[0].people, ['Bob', 'me']);
+  const me = 'me@x.com';
+  const list = [M(3, 'Hi', 'bob@x.com', me, 3), M(1, 'Hi', 'bob@x.com', me, 1)];
+  assert.deepEqual(groupThreads(list, me, [M(2, 'Re: Hi', me, 'bob@x.com', 2)])[0].people, ['bob', 'me']);
 });
