@@ -338,8 +338,11 @@
         const open = el('div', 'cmsg open', el('div', 'from', av(x.from.name, x.from.email), el('div', 'grow', el('b', null, x.from.name, ' ', el('small', null, `<${x.from.email}>`))), el('small', 'dim', new Date(x.date).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))), f);
         r.replaceWith(open); };
       return r; };
-    api(`/api/w/mail/thread/${id}?box=${S.box.id}`).then((d) => {
-      if (S.cur !== m) return; const all = (d.messages || []).filter((x) => x.id !== id); if (!all.length) return;
+    const loadConv = (full) => api(`/api/w/mail/thread/${id}?box=${S.box.id}${full ? '&full=1' : ''}`).then((d) => {
+      if (S.cur !== m) return; before.replaceChildren(); after.replaceChildren(); head.querySelector('h1 .tcount')?.remove();
+      // the mail server links more, older emails to this conversation: offer them on request (long conversations)
+      if (d.olderAvailable) { const o = el('button', 'cmore', `Show ${d.olderAvailable} older ${d.olderAvailable === 1 ? 'email' : 'emails'}`); o.type = 'button'; o.onclick = () => { o.disabled = true; o.textContent = 'Loading…'; loadConv(true); }; before.append(o); }
+      const all = (d.messages || []).filter((x) => x.id !== id); if (!all.length) return;
       const older = all.filter((x) => x.date <= m.date), newer = all.filter((x) => x.date > m.date);
       head.querySelector('h1')?.append(el('span', 'tcount', `${all.length + 1} emails`));
       // more than three older ones: first and last shown, the middle behind "Show N more emails"
@@ -348,6 +351,7 @@
       else before.append(...older.map(fold));
       after.append(...newer.map(fold));
     }).catch(() => {});
+    loadConv(false);
     head.insertBefore(before, head.querySelector('.from'));
     const body = el('div', 'read__b');
     const ai = el('div', 'ai', el('div', 'ai__h', ico('spark'), 'Assistant'), el('div', 'skel'));
