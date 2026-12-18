@@ -37,6 +37,10 @@
   document.addEventListener('click', () => { selDrop.hidden = true; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') selDrop.hidden = true; });
   listHead.append(el('span', 'selwrap', allBox, allMenu, selDrop), listTitle, viewSeg, chips, btn('iconbtn', 'check', null, () => readAll(), 'Mark all as read'), btn('iconbtn', 'refresh', null, () => loadList(), 'Refresh'));
+  // conversations: a row stands for every email of its thread in this folder (actions act on all of them)
+  const rowIds = (id) => { const r = S.msgs.find((x) => x.id === id); return r?.ids?.length ? r.ids : [id]; };
+  const tcount = (m) => (m.count > 1 ? el('span', 'tcount' + (m.unreadCount ? ' new' : ''), String(m.count)) : null);
+  const whoOf = (m) => (m.people?.length > 1 ? (m.people.length > 3 ? [m.people[0], '…', ...m.people.slice(-2)] : m.people).join(', ') : m.from.name);
   // several emails at once: tick the avatar (or Ctrl/Cmd-click a row), then act on all of them
   const bulkBar = el('div', 'toolbar bulkbar'); bulkBar.hidden = true;
   function renderBulk() {
@@ -56,10 +60,10 @@
     allBox.classList.toggle('on', all); allBox.classList.toggle('some', !all && n > 0); allBox.setAttribute('aria-checked', all ? 'true' : n ? 'mixed' : 'false');
   }
   async function bulk(action, dest, destName) {
-    const ids = [...S.picked]; if (!ids.length) return; const gone = ['delete', 'move', 'spam', 'notspam'].includes(action);
+    const ids = [...S.picked].flatMap(rowIds); if (!ids.length) return; const gone = ['delete', 'move', 'spam', 'notspam'].includes(action);
     const before = S.msgs.map((m) => ({ ...m })), senders = [...new Set(S.msgs.filter((m) => S.picked.has(m.id)).map((m) => m.from?.email).filter(Boolean))].slice(0, 20);
     if (gone) S.msgs = S.msgs.filter((m) => !S.picked.has(m.id));
-    else S.msgs.forEach((m) => { if (!S.picked.has(m.id)) return; if (action === 'read' || action === 'unread') m.unread = action === 'unread'; else m.flagged = action === 'star'; });
+    else S.msgs.forEach((m) => { if (!S.picked.has(m.id)) return; if (action === 'read' || action === 'unread') { m.unread = action === 'unread'; m.unreadCount = m.unread ? (m.count || 1) : 0; } else m.flagged = action === 'star'; });
     S.picked.clear(); renderList(); if (gone && S.sel && ids.includes(S.sel)) { S.sel = null; emptyRead(); }
     try {
       const r = await api('/api/w/mail/bulk', { method: 'POST', body: { ids, action: action === 'spam' || action === 'notspam' ? 'move' : action, box: S.box.id, dest } });
@@ -191,14 +195,14 @@
   }
   async function loadList() {
     list.replaceChildren(...[1, 2, 3, 4, 5, 6].map(() => el('div', 'skel')));
-    try { const d = await api(`/api/w/mail/messages?box=${S.box.id}${S.q ? '&q=' + encodeURIComponent(S.q) : ''}`); S.msgs = d.messages; S.next = d.messages.length >= 40 ? d.next : null; }
+    try { const d = await api(`/api/w/mail/messages?threads=1&box=${S.box.id}${S.q ? '&q=' + encodeURIComponent(S.q) : ''}`); S.msgs = d.messages; S.next = d.messages.length >= 40 ? d.next : null; }
     catch (e) { list.replaceChildren(el('div', 'empty', e.message)); return; }
     renderList();
   }
   async function loadMore() {
     if (!S.next || S.loading) return; S.loading = true;
-    try { const d = await api(`/api/w/mail/messages?box=${S.box.id}&cursor=${S.next}${S.q ? '&q=' + encodeURIComponent(S.q) : ''}`);
-      S.msgs.push(...d.messages.filter((m) => !S.msgs.some((x) => x.id === m.id))); S.next = d.messages.length >= 40 ? d.next : null; renderList(); } catch {}
+    try { const d = await api(`/api/w/mail/messages?threads=1&box=${S.box.id}&cursor=${S.next}${S.q ? '&q=' + encodeURIComponent(S.q) : ''}`);
+      S.msgs.push(...d.messages.filter((m) => !S.msgs.some((x) => x.id === m.id || (m.thread && x.thread === m.thread)))); S.next = d.messages.length >= 40 ? d.next : null; renderList(); } catch {}
     S.loading = false;
   }
   const dayLabel = (t) => { const d = new Date(t), n = new Date(), y = new Date(Date.now() - 864e5);
@@ -211,7 +215,7 @@
       const pk = el('span', 'pick' + (on ? ' on' : ''), on ? ico('check') : av(m.from.name, m.from.email)); pk.setAttribute('role', 'checkbox'); pk.setAttribute('aria-checked', String(on)); pk.title = on ? 'Unselect' : 'Select';
       pk.onclick = (e) => { e.stopPropagation(); if (on) S.picked.delete(m.id); else S.picked.add(m.id); renderList(); };
       const r = el('div', 'bitem' + (m.unread ? ' unread' : '') + (big ? ' big' : '') + (on ? ' picked' : ''), pk,
-        el('div', 'bt', el('div', 'bh', el('b', null, m.from.name), when(m.date)), el('div', 'bs', m.subject), big ? el('div', 'bp', m.preview || '') : null));
+        el('div', 'bt', el('div', 'bh', el('b', null, whoOf(m), tcount(m)), when(m.date)), el('div', 'bs', m.subject), big ? el('div', 'bp', m.preview || '') : null));
       r.tabIndex = 0; r.onclick = (e) => { if (e.ctrlKey || e.metaKey || S.picked.size) { pk.onclick(e); return; } openMsg(m.id); }; r.onkeydown = (e) => { if (e.key === 'Enter') openMsg(m.id); }; return r; };
     const card = (cls, icon, title, n, body) => el('section', 'bcard ' + cls, el('div', 'bch', ico(icon), el('b', null, title), n != null ? el('span', 'bn', String(n)) : null), body);
     const unread = ms.filter((m) => m.unread), att = ms.filter((m) => m.attachments), starred = ms.filter((m) => m.flagged);
@@ -237,7 +241,7 @@
     const sent = S.box.role === 'sent' || S.box.role === 'drafts';
     for (const m of ms) {
       const lab = dayLabel(m.date); if (lab !== last) { out.push(el('div', 'daysep', lab)); last = lab; }
-      const who = sent ? (m.to[0] ? `To: ${m.to.map((t) => t.name).join(', ')}` : '(no recipient)') : m.from.name;
+      const who = sent ? (m.to[0] ? `To: ${m.to.map((t) => t.name).join(', ')}` : '(no recipient)') : whoOf(m);
       const st = btn('starbtn' + (m.flagged ? ' on' : ''), 'star', null, (e) => { e.stopPropagation(); star(m); }, m.flagged ? 'Remove star' : 'Star');
       const meta = el('span', 'meta'); if (m.attachments) meta.append(ico('clip')); meta.append(when(m.date), st);
       const sub = el('span', 'sub'); if (m.tags?.length) sub.append(tagChips(m.tags)); sub.append(m.subject);
@@ -245,7 +249,7 @@
       const pick = el('span', 'pick' + (picked ? ' on' : ''), picked ? ico('check') : av(m.from.name, m.from.email));
       pick.title = picked ? 'Unselect' : 'Select'; pick.setAttribute('role', 'checkbox'); pick.setAttribute('aria-checked', String(picked));
       pick.onclick = (e) => { e.stopPropagation(); if (e.shiftKey && lastPick && pickRange(m.id)) { lastPick = m.id; renderList(); return; } if (picked) S.picked.delete(m.id); else S.picked.add(m.id); lastPick = m.id; renderList(); };
-      const r = el('div', 'mrow' + (m.unread ? ' unread' : '') + (S.sel === m.id ? ' on' : '') + (picked ? ' picked' : '') + (m.flagged ? ' starred' : ''), pick, el('span', 'who', who), meta, sub, el('span', 'pre', m.preview));
+      const r = el('div', 'mrow' + (m.unread ? ' unread' : '') + (S.sel === m.id ? ' on' : '') + (picked ? ' picked' : '') + (m.flagged ? ' starred' : ''), pick, el('span', 'who', who, tcount(m)), meta, sub, el('span', 'pre', m.preview));
       r.tabIndex = 0; r.onclick = (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || S.picked.size) { pick.onclick(e); return; } openFull(m.id); }; r.onkeydown = (e) => { if (e.key === 'Enter') openFull(m.id); if (e.key === 's') star(m); }; r.dataset.id = m.id;
       r.draggable = true; r.ondragstart = (e) => { e.dataTransfer.setData('text/x-gh-mail', String(m.id)); e.dataTransfer.effectAllowed = 'move'; r.classList.add('dragging'); }; r.ondragend = () => r.classList.remove('dragging');
       out.push(r);
@@ -302,9 +306,10 @@
     if (m.movedFrom) { const old = S.msgs.find((x) => x.id === id); if (old) { old.id = m.id; old.tab = undefined; } id = m.id; S.sel = id; history.replaceState(null, '', `/mail?box=${S.box.id}&m=${id}`); }
     S.cur = m;
     const li = S.msgs.find((x) => x.id === id);
-    if (li?.unread) { li.unread = false; renderList(); if (S.box.unread) { S.box.unread--; renderSide(); }
-      // marked read on the server; if that fails it shows as unread again (and says so)
-      api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: true } }).catch((e) => { li.unread = true; S.box.unread++; renderList(); renderSide(); toast(`Could not mark it as read: ${e.message}`); }); }
+    if (li?.unread) { const n = li.unreadCount || 1; li.unread = false; li.unreadCount = 0; renderList(); if (S.box.unread) { S.box.unread = Math.max(0, S.box.unread - n); renderSide(); }
+      // marked read on the server (the whole conversation); if that fails it shows as unread again (and says so)
+      const undo = (e) => { li.unread = true; li.unreadCount = n; S.box.unread += n; renderList(); renderSide(); toast(`Could not mark it as read: ${e.message}`); };
+      (li.ids?.length > 1 ? api('/api/w/mail/bulk', { method: 'POST', body: { ids: li.ids, action: 'read', box: S.box.id } }) : api(`/api/w/mail/message/${id}/flags`, { method: 'POST', body: { seen: true } })).catch(undo); }
     const box = (role) => S.acc.boxes.find((b) => b.role === role);
     const tb = el('div', 'toolbar');
     tb.append(btn('iconbtn back-m', 'back', null, () => { wrap.classList.remove('reading'); S.sel = null; renderList(); }, 'Back'),
@@ -326,6 +331,24 @@
     head.append(el('div', 'from', av(m.from.name, m.from.email), el('div', 'grow', el('b', null, m.from.name, ' ', el('small', null, `<${m.from.email}>`)), el('small', null, to ? `To ${to}` : '')),
       el('small', 'dim', new Date(m.date).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))));
     const warn = senderWarning(m); if (warn) head.append(warn);
+    const before = el('div', 'conv'), after = el('div', 'conv');
+    const fold = (x) => { const r = el('button', 'cmsg', av(x.from.name, x.from.email), el('b', null, x.from.email === S.acc.email ? 'me' : x.from.name), el('span', 'ell grow dim', x.preview || x.subject), el('small', 'dim', when(x.date)));
+      r.type = 'button'; r.title = 'Show this email';
+      r.onclick = () => { const f = el('iframe'); f.title = 'Email'; f.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); f.referrerPolicy = 'no-referrer'; f.src = `/api/w/mail/message/${x.id}/view`;
+        const open = el('div', 'cmsg open', el('div', 'from', av(x.from.name, x.from.email), el('div', 'grow', el('b', null, x.from.name, ' ', el('small', null, `<${x.from.email}>`))), el('small', 'dim', new Date(x.date).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))), f);
+        r.replaceWith(open); };
+      return r; };
+    api(`/api/w/mail/thread/${id}`).then((d) => {
+      if (S.cur !== m) return; const all = (d.messages || []).filter((x) => x.id !== id); if (!all.length) return;
+      const older = all.filter((x) => x.date <= m.date), newer = all.filter((x) => x.date > m.date);
+      head.querySelector('h1')?.append(el('span', 'tcount', `${all.length + 1} emails`));
+      // more than three older ones: first and last shown, the middle behind "Show N more emails"
+      if (older.length > 3) { const mid = older.slice(1, -1); const more = el('button', 'cmore', `Show ${mid.length} more ${mid.length === 1 ? 'email' : 'emails'}`); more.type = 'button';
+        more.onclick = () => more.replaceWith(...mid.map(fold)); before.append(fold(older[0]), more, fold(older[older.length - 1])); }
+      else before.append(...older.map(fold));
+      after.append(...newer.map(fold));
+    }).catch(() => {});
+    head.insertBefore(before, head.querySelector('.from'));
     const body = el('div', 'read__b');
     const ai = el('div', 'ai', el('div', 'ai__h', ico('spark'), 'Assistant'), el('div', 'skel'));
     body.append(ai);
@@ -339,7 +362,7 @@
     frame.src = `/api/w/mail/message/${id}/view`;
     body.append(frame);
     const quick = el('div', 'quick');
-    read.replaceChildren(tb, head, body, quick);
+    read.replaceChildren(tb, head, body, after, quick);
     try {
       const s = await api(`/api/w/mail/message/${id}/assist`);
       if (S.cur !== m) return;
@@ -394,13 +417,18 @@
     renderList(); if (nx && innerWidth > 900) openMsg(nx.id); else { S.sel = null; emptyRead(); } }
   async function moveTo(m, b) {
     const from = tabOf(S.box), to = tabOf(b);
-    try { await api(`/api/w/mail/message/${m.id}/move`, { method: 'POST', body: { box: b.id } }); afterRemove(m);
+    const ids = rowIds(m.id);
+    try { if (ids.length > 1) await api('/api/w/mail/bulk', { method: 'POST', body: { ids, action: 'move', box: S.box.id, dest: b.id } });
+      else await api(`/api/w/mail/message/${m.id}/move`, { method: 'POST', body: { box: b.id } }); afterRemove(m);
       if (from && to && m.from?.email) { // moved between Primary and a tab: new mail from this sender goes there too
         api('/api/w/mail/sort/learn', { method: 'POST', body: { sender: m.from.email, tab: to } }).catch(() => {});
         toast(`Moved to ${TABS.find((x) => x[0] === to)[1]}. Future emails from ${m.from.email} go there too.`);
       } else toast(`Moved to ${ROLE_NAME[b.role] || b.name}`);
     } catch (e) { toast(e.message); } }
-  async function del(m) { try { await api(`/api/w/mail/message/${m.id}`, { method: 'DELETE' }); toast('Deleted'); afterRemove(m); } catch (e) { toast(e.message); } }
+  async function del(m) { const ids = rowIds(m.id);
+    try { if (ids.length > 1) { const r = await api('/api/w/mail/bulk', { method: 'POST', body: { ids, action: 'delete', box: S.box.id } }); toast(`Conversation deleted (${r.done} emails)`); }
+      else { await api(`/api/w/mail/message/${m.id}`, { method: 'DELETE' }); toast('Deleted'); }
+      afterRemove(m); } catch (e) { toast(e.message); } }
   function moveDialog(m) {
     const listEl = el('div', 'form');
     let close;
@@ -565,7 +593,7 @@
   async function sync() {
     if (S.q || !S.box) return;
     try {
-      const [d, a] = await Promise.all([api(`/api/w/mail/messages?box=${S.box.id}`), api('/api/w/mail/boxes')]);
+      const [d, a] = await Promise.all([api(`/api/w/mail/messages?threads=1&box=${S.box.id}`), api('/api/w/mail/boxes')]);
       let changed = false;
       const fresh = d.messages.filter((m) => !S.msgs.some((x) => x.id === m.id)); if (fresh.length) { S.msgs.unshift(...fresh); changed = true; }
       for (const m of d.messages) { const x = S.msgs.find((y) => y.id === m.id); if (x && (x.unread !== m.unread || x.flagged !== m.flagged)) { x.unread = m.unread; x.flagged = m.flagged; changed = true; } }
