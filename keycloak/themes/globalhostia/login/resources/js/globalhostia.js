@@ -13,9 +13,9 @@ document.addEventListener('DOMContentLoaded', function () {
   mark.appendChild(img); brand.appendChild(mark); brand.appendChild(document.createTextNode('GlobalHostia ')); brand.appendChild(el('span', 'dim', 'Workspace'));
   var story = el('div');
   story.appendChild(el('h2', null, 'Mail, meetings, calendar and files for your whole company.'));
-  story.appendChild(el('p', null, 'Hosted in the UAE. An assistant writes your meeting notes and summarises long emails.'));
+  story.appendChild(el('p', null, 'Your company\'s own private workspace. An assistant writes your meeting notes and summarises long emails.'));
   var chips = el('div', 'gh-chips');
-  [['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', 'Encrypted'], ['M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z', 'Data stays in the UAE'], ['M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2', 'Phone and desktop']]
+  [['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', 'Encrypted'], ['M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z', 'Private by design'], ['M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2', 'Phone and desktop']]
     .forEach(function (c) { var ch = el('span', 'gh-chip'); ch.appendChild(svg(c[0])); ch.appendChild(document.createTextNode(c[1])); chips.appendChild(ch); });
   story.appendChild(chips);
 

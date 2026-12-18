@@ -18,3 +18,12 @@ test('groups a thread into one row: newest email, count, unread count, people ol
   assert.deepEqual(g[0].ids, [5, 4, 2]);
   assert.deepEqual([g[1].count, g[2].count, g[2].ids], [1, 1, [1]]);
 });
+
+test('people are ordered by their first email: Bob, me, Bob gives "Bob, me"', () => {
+  const list = [
+    { id: 3, thread: 't', from: { name: 'Bob', email: 'b@x.com' }, unread: false, date: 3 },
+    { id: 2, thread: 't', from: { name: 'Me', email: 'me@x.com' }, unread: false, date: 2 },
+    { id: 1, thread: 't', from: { name: 'Bob', email: 'b@x.com' }, unread: false, date: 1 },
+  ];
+  assert.deepEqual(groupThreads(list, 'me@x.com')[0].people, ['Bob', 'me']);
+});
