@@ -68,12 +68,14 @@ export function conversations(all, me) {
   const up = new Map(), first = new Map();
   const find = (x) => { while (up.get(x) !== x) { up.set(x, up.get(up.get(x))); x = up.get(x); } return x; };
   const join = (a, b) => { a = find(a); b = find(b); if (a !== b) up.set(a, b); };
-  for (const m of all) {
+  const GAP = 14 * 864e5;   // same subject + same person only joins emails at most 2 weeks apart (monthly "Invoice" stays separate)
+  for (const m of [...all].sort((a, b) => a.date - b.date)) {
     up.set(m.id, up.get(m.id) ?? m.id);
     const mine = (m.from?.email || '').toLowerCase() === me;
     const other = (mine ? m.to?.[0]?.email : m.from?.email || '').toLowerCase();
-    const keys = [m.thread ? `t:${m.thread}` : null, subj(m.subject) && other ? `s:${subj(m.subject)}|${other}` : null].filter(Boolean);
-    for (const k of keys) { if (first.has(k)) join(m.id, first.get(k)); else first.set(k, m.id); }
+    if (m.thread) { const k = `t:${m.thread}`; if (first.has(k)) join(m.id, first.get(k).id); else first.set(k, { id: m.id }); }
+    if (subj(m.subject) && other) { const k = `s:${subj(m.subject)}|${other}`, prev = first.get(k);
+      if (prev && m.date - prev.date <= GAP) join(m.id, prev.id); first.set(k, { id: m.id, date: m.date }); }
   }
   const groups = new Map();
   for (const m of all) { const r = find(m.id); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(m); }
@@ -122,10 +124,14 @@ export async function messages(t, box, { cursor, q, limit = 40, fresh = false, t
   return { messages: groupThreads(out, tokenEmail(t), await sentFor(t, box)), next: arr.length ? arr[arr.length - 1].dateInt : null };
 }
 /** Your recent sent emails (kept in step with the server), to count your replies in each conversation. Not for the Sent folder itself. */
+const sentCache = new Map();   // person → { at, list }
+export const sentChanged = (t) => sentCache.delete(tokenEmail(t));   // after sending: the next list counts the new reply
 async function sentFor(t, box) {
   try { const b = await boxes(t); const sent = b.connected ? b.boxes.find((x) => x.role === 'sent') : null;
     if (!sent || String(sent.id) === String(box)) return [];
-    return (await messages(t, sent.id, { limit: 60 })).messages; } catch { return []; }
+    const k = tokenEmail(t), c = sentCache.get(k); if (c && Date.now() - c.at < 60_000) return c.list;
+    const list = (await messages(t, sent.id, { limit: 60 })).messages; sentCache.set(k, { at: Date.now(), list }); if (sentCache.size > 5000) sentCache.clear();
+    return list; } catch { return []; }
 }
 /** "All mail": the Inbox and the sorter's tab folders as one list, newest first (each email says which tab it is in). */
 const TAB_FOLDERS = ['transactions', 'updates', 'promotions', 'social'];
