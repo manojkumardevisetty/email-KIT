@@ -575,3 +575,16 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .wa__note svg{width:14px;height:14px;flex:none}.wa__note time{opacity:.7;font-size:11px}
 .wa__bar{display:flex;align-items:center;gap:8px;padding:8px 12px 0;flex-wrap:wrap}.wa__win{flex:1;min-width:160px}
 @media (max-width:900px){.wa__assign{max-width:120px}}
+/* conversations: email count on a row (solid = unread replies, light = all read), folded emails in the reading pane */
+.tcount{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:999px;font-size:11px;font-weight:600;line-height:18px;text-align:center;vertical-align:1px;background:color-mix(in srgb,var(--violet) 14%,transparent);color:var(--violet)}
+.tcount.new{background:var(--violet);color:#fff}
+.read__h h1 .tcount{font-size:12px;vertical-align:4px;margin-left:10px}
+.conv{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.conv:empty{display:none}
+.cmsg{display:flex;align-items:center;gap:10px;width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.cmsg:hover{border-color:var(--line2)}
+.cmsg .ell{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cmsg.open{flex-direction:column;align-items:stretch;cursor:default}
+.cmsg.open iframe{width:100%;min-height:220px;border:0;border-radius:8px;background:#fff}
+.cmore{align-self:center;padding:5px 14px;border:1px solid var(--line2);border-radius:999px;background:transparent;color:var(--violet);font:600 12px inherit;cursor:pointer}
+.read__b + .conv{padding:0 20px 12px}

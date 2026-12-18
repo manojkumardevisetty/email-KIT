@@ -61,7 +61,22 @@ const slim = (m) => ({ tags: tagsOf(m), id: m.databaseId ?? m.id, subject: m.sub
   to: who(m.to), date: (m.dateInt || 0) * 1000, unread: !m.flags?.seen, flagged: !!m.flags?.flagged, important: !!m.flags?.important,
   answered: !!m.flags?.answered, attachments: !!m.flags?.hasAttachments, preview: String(m.previewText || m.summary || '').slice(0, 180), thread: m.threadRootId || '' });
 const boxSyncAt = new Map(), boxSyncWait = new Map();
-export async function messages(t, box, { cursor, q, limit = 40, fresh = false } = {}) {
+/** Conversations: emails of one thread (same threadRootId) become one row: the newest email, plus how many emails the
+ * conversation has on this page (count), how many are unread (unreadCount), who is in it (people, oldest first, you as "me")
+ * and every email id in it (ids: actions on the row act on the whole conversation). */
+export function groupThreads(list, me) {
+  const by = new Map(), out = [];
+  for (const m of list) {
+    const k = m.thread ? `t:${m.thread}` : `m:${m.id}`; let g = by.get(k);
+    if (!g) { g = { ...m, count: 0, unreadCount: 0, ids: [], people: [], flagged: false, attachments: false, unread: false }; by.set(k, g); out.push(g); }
+    g.count++; g.ids.push(m.id); if (m.unread) g.unreadCount++;
+    g.unread = g.unreadCount > 0; g.flagged = g.flagged || m.flagged; g.attachments = g.attachments || m.attachments;
+    const who = (m.from?.email || '').toLowerCase() === me ? 'me' : (m.from?.name || m.from?.email || '');
+    if (who && !g.people.includes(who)) g.people.unshift(who);   // list is newest first: unshift keeps the oldest first
+  }
+  return out;
+}
+export async function messages(t, box, { cursor, q, limit = 40, fresh = false, threads = false } = {}) {
   if (!/^\d+$/.test(String(box))) throw bad('Pick a folder');
   const p = new URLSearchParams({ mailboxId: box, limit: String(Math.min(60, limit)) });
   if (/^\d+$/.test(String(cursor || ''))) p.set('cursor', cursor);
@@ -82,11 +97,11 @@ export async function messages(t, box, { cursor, q, limit = 40, fresh = false } 
   const d = await j(await nc(t, `/apps/mail/api/messages?${p}`));
   const arr = Array.isArray(d) ? d : (d?.messages || []);
   const out = arr.map(slim); remember(t, out);
-  return { messages: out, next: arr.length ? arr[arr.length - 1].dateInt : null };
+  return { messages: threads ? groupThreads(out, tokenEmail(t)) : out, next: arr.length ? arr[arr.length - 1].dateInt : null };
 }
 /** "All mail": the Inbox and the sorter's tab folders as one list, newest first (each email says which tab it is in). */
 const TAB_FOLDERS = ['transactions', 'updates', 'promotions', 'social'];
-export async function allMessages(t, { cursor } = {}) {
+export async function allMessages(t, { cursor, threads = false } = {}) {
   let b = await boxes(t); if (!b.connected) throw bad('Add your mailbox in Mail first');
   const tabBox = (k) => b.boxes.find((x) => !x.role && !x.depth && x.path.toLowerCase() === k);
   // the sorter makes a tab folder on first use; Mail's folder list only refreshes every 10 min, so look again (at most once a minute)
@@ -96,7 +111,15 @@ export async function allMessages(t, { cursor } = {}) {
   const got = await Promise.all(parts.map(([bx, tab]) => messages(t, bx.id, { cursor, limit: 40 })
     .then((r) => r.messages.map((m) => ({ ...m, tab, box: bx.id }))).catch(() => [])));
   const all = got.flat().sort((x, y) => y.date - x.date).slice(0, 40);
-  return { messages: all, next: all.length >= 40 ? Math.floor(all[all.length - 1].date / 1000) : null };
+  return { messages: threads ? groupThreads(all, tokenEmail(t)) : all, next: all.length >= 40 ? Math.floor(all[all.length - 1].date / 1000) : null };
+}
+/** Every email of the conversation an email belongs to (all folders: your replies in Sent too), oldest first. */
+export async function thread(t, id) {
+  if (!/^\d+$/.test(String(id))) throw bad('Bad message');
+  let arr = [];
+  try { const d = await j(await nc(t, `/apps/mail/api/messages/${id}/thread`)); arr = Array.isArray(d) ? d : (d?.messages || []); } catch { arr = []; }
+  const list = arr.map((m) => ({ ...slim(m), box: m.mailboxId ?? null })).sort((a, b) => a.date - b.date);
+  return { messages: list.length ? list : [] };
 }
 const strip = (html) => String(html || '').replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n')
   .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
