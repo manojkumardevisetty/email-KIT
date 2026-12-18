@@ -155,15 +155,25 @@ export async function allMessages(t, { cursor, threads = false } = {}) {
 }
 /** Every email of the conversation an email belongs to (Inbox, its tabs and your Sent), oldest first, grouped the same
  * way as the list, plus any older replies the mail server links to it. */
-export async function thread(t, id, box) {
+export async function thread(t, id, box, { full = false } = {}) {
   if (!/^\d+$/.test(String(id))) throw bad('Bad message');
   const me = tokenEmail(t);
-  const [base, page, self] = await Promise.all([pool(t),
+  const [base, page, self, linked] = await Promise.all([pool(t),
     /^\d+$/.test(String(box || '')) ? messages(t, box).then((r) => r.messages).catch(() => []) : [],
-    nc(t, `/apps/mail/api/messages/${id}`).then(j).then((m) => (m ? [slim(m)] : [])).catch(() => [])]);
-  const byId = new Map(); for (const m of [...page, ...base, ...self]) if (!byId.has(m.id)) byId.set(m.id, m);
+    nc(t, `/apps/mail/api/messages/${id}`).then(j).then((m) => (m ? [slim(m)] : [])).catch(() => []),
+    // the reply chain as the mail server links it (any folder, any age): used to offer, and on request show, the full history
+    nc(t, `/apps/mail/api/messages/${id}/thread`).then(j).then((d) => (Array.isArray(d) ? d : (d?.messages || [])).map(slim)).catch(() => [])]);
+  let older = [];
+  if (full) {   // older sent emails too (two more pages of Sent), for long conversations
+    try { const b = await boxes(t); const sent = b.connected ? b.boxes.find((x) => x.role === 'sent') : null;
+      let cur = sent ? base.filter((m) => m.from?.email?.toLowerCase() === me).reduce((x, m) => Math.min(x, Math.floor(m.date / 1000)), Infinity) : Infinity;
+      for (let i = 0; sent && i < 2 && Number.isFinite(cur); i++) { const r = await messages(t, sent.id, { cursor: cur, limit: 60 }); older.push(...r.messages); cur = r.next; if (!r.messages.length) break; }
+    } catch { /* what we have */ }
+  }
+  const byId = new Map(); for (const m of [...page, ...base, ...self, ...(full ? [...linked, ...older] : [])]) if (!byId.has(m.id)) byId.set(m.id, m);
   const g = conversations([...byId.values()], me).find((x) => x.some((m) => String(m.id) === String(id))) || self;
-  return { messages: [...g].sort((x, y) => x.date - y.date) };
+  const shown = new Set(g.map((m) => m.id));
+  return { messages: [...g].sort((x, y) => x.date - y.date), olderAvailable: full ? 0 : linked.filter((m) => !shown.has(m.id)).length };
 }
 const strip = (html) => String(html || '').replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n')
   .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
