@@ -121,17 +121,23 @@ export async function messages(t, box, { cursor, q, limit = 40, fresh = false, t
   const arr = Array.isArray(d) ? d : (d?.messages || []);
   const out = arr.map(slim); remember(t, out);
   if (!threads) return { messages: out, next: arr.length ? arr[arr.length - 1].dateInt : null };
-  return { messages: groupThreads(out, tokenEmail(t), await sentFor(t, box)), next: arr.length ? arr[arr.length - 1].dateInt : null };
+  return { messages: groupThreads(out, tokenEmail(t), await sentFor(t)), next: arr.length ? arr[arr.length - 1].dateInt : null };
 }
 /** Your recent sent emails (kept in step with the server), to count your replies in each conversation. Not for the Sent folder itself. */
-const sentCache = new Map();   // person → { at, list }
-export const sentChanged = (t) => sentCache.delete(tokenEmail(t));   // after sending: the next list counts the new reply
-async function sentFor(t, box) {
+// The emails conversations are counted from: Inbox + its tabs + Sent. Kept a minute per person, so the row count and the
+// opened conversation use exactly the same emails (and a list load costs no extra mail-server requests most of the time).
+const poolCache = new Map();   // person → { at, list }
+export const sentChanged = (t) => poolCache.delete(tokenEmail(t));   // after sending (or new mail): recount from fresh
+async function pool(t) {
+  const k = tokenEmail(t), c = poolCache.get(k); if (c && Date.now() - c.at < 60_000) return c.list;
+  let list = [];
   try { const b = await boxes(t); const sent = b.connected ? b.boxes.find((x) => x.role === 'sent') : null;
-    if (!sent || String(sent.id) === String(box)) return [];
-    const k = tokenEmail(t), c = sentCache.get(k); if (c && Date.now() - c.at < 60_000) return c.list;
-    const list = (await messages(t, sent.id, { limit: 60 })).messages; sentCache.set(k, { at: Date.now(), list }); if (sentCache.size > 5000) sentCache.clear();
-    return list; } catch { return []; }
+    const [inb, snt] = await Promise.all([allMessages(t).then((r) => r.messages).catch(() => []), sent ? messages(t, sent.id, { limit: 60 }).then((r) => r.messages).catch(() => []) : []]);
+    list = [...inb, ...snt]; } catch { list = []; }
+  poolCache.set(k, { at: Date.now(), list }); if (poolCache.size > 5000) poolCache.clear();
+  return list;
+}
+async function sentFor(t) { return pool(t);
 }
 /** "All mail": the Inbox and the sorter's tab folders as one list, newest first (each email says which tab it is in). */
 const TAB_FOLDERS = ['transactions', 'updates', 'promotions', 'social'];
@@ -145,18 +151,18 @@ export async function allMessages(t, { cursor, threads = false } = {}) {
   const got = await Promise.all(parts.map(([bx, tab]) => messages(t, bx.id, { cursor, limit: 40 })
     .then((r) => r.messages.map((m) => ({ ...m, tab, box: bx.id }))).catch(() => [])));
   const all = got.flat().sort((x, y) => y.date - x.date).slice(0, 40);
-  return { messages: threads ? groupThreads(all, tokenEmail(t), await sentFor(t, inbox?.id)) : all, next: all.length >= 40 ? Math.floor(all[all.length - 1].date / 1000) : null };
+  return { messages: threads ? groupThreads(all, tokenEmail(t), await sentFor(t)) : all, next: all.length >= 40 ? Math.floor(all[all.length - 1].date / 1000) : null };
 }
 /** Every email of the conversation an email belongs to (Inbox, its tabs and your Sent), oldest first, grouped the same
  * way as the list, plus any older replies the mail server links to it. */
-export async function thread(t, id) {
+export async function thread(t, id, box) {
   if (!/^\d+$/.test(String(id))) throw bad('Bad message');
   const me = tokenEmail(t);
-  const [inbox, sent] = await Promise.all([allMessages(t).then((r) => r.messages).catch(() => []), sentFor(t, -1).catch(() => [])]);
-  let linked = [];
-  try { const d = await j(await nc(t, `/apps/mail/api/messages/${id}/thread`)); linked = (Array.isArray(d) ? d : (d?.messages || [])).map((m) => ({ ...slim(m), box: m.mailboxId ?? null })); } catch { linked = []; }
-  const byId = new Map(); for (const m of [...inbox, ...sent, ...linked]) if (!byId.has(m.id)) byId.set(m.id, m);
-  const g = conversations([...byId.values()], me).find((x) => x.some((m) => String(m.id) === String(id))) || linked;
+  const [base, page, self] = await Promise.all([pool(t),
+    /^\d+$/.test(String(box || '')) ? messages(t, box).then((r) => r.messages).catch(() => []) : [],
+    nc(t, `/apps/mail/api/messages/${id}`).then(j).then((m) => (m ? [slim(m)] : [])).catch(() => [])]);
+  const byId = new Map(); for (const m of [...page, ...base, ...self]) if (!byId.has(m.id)) byId.set(m.id, m);
+  const g = conversations([...byId.values()], me).find((x) => x.some((m) => String(m.id) === String(id))) || self;
   return { messages: [...g].sort((x, y) => x.date - y.date) };
 }
 const strip = (html) => String(html || '').replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, '\n')

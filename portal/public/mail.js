@@ -338,7 +338,7 @@
         const open = el('div', 'cmsg open', el('div', 'from', av(x.from.name, x.from.email), el('div', 'grow', el('b', null, x.from.name, ' ', el('small', null, `<${x.from.email}>`))), el('small', 'dim', new Date(x.date).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))), f);
         r.replaceWith(open); };
       return r; };
-    api(`/api/w/mail/thread/${id}`).then((d) => {
+    api(`/api/w/mail/thread/${id}?box=${S.box.id}`).then((d) => {
       if (S.cur !== m) return; const all = (d.messages || []).filter((x) => x.id !== id); if (!all.length) return;
       const older = all.filter((x) => x.date <= m.date), newer = all.filter((x) => x.date > m.date);
       head.querySelector('h1')?.append(el('span', 'tcount', `${all.length + 1} emails`));
