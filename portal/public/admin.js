@@ -87,7 +87,7 @@
       const status = !u.enabled ? h('span', { class: 'pill pill--bad' }, 'Suspended') : u.signIn ? h('span', { class: 'pill pill--ok' }, 'Active') : h('span', { class: 'pill pill--warn' }, 'Mail only');
       const more = h('button', { class: 'iconbtn', type: 'button', 'aria-label': `Actions for ${u.email}`, onclick: (e) => menu(e.currentTarget, u, o) }, icon('dots'));
       return h('tr', null,
-        h('td', null, h('div', { class: 'who' }, av(u.name, u.email), h('div', { style: { minWidth: 0 } }, h('b', null, u.name, u.admin ? ' ' : '', u.admin ? h('span', { class: 'pill pill--you' }, 'Admin') : null), h('small', null, u.email)))),
+        h('td', null, h('div', { class: 'who' }, av(u.name, u.email), h('div', { style: { minWidth: 0 } }, h('b', null, u.name, u.admin ? ' ' : '', u.admin ? h('span', { class: 'pill pill--you' }, 'Admin') : null), h('small', null, u.email), u.aliases?.length ? h('small', { class: 'dim aliases', title: 'Also receives mail sent to these addresses' }, `Also: ${u.aliases.join(', ')}`) : null))),
         h('td', null, status),
         h('td', { class: 'hide-sm' }, h('div', { class: 'meter' }, h('span', { style: { width: `${pct}%` } })), h('small', { class: 'dim' }, `${gb(u.used)} of ${gb(u.quota)}`)),
         h('td', { style: { textAlign: 'right' } }, h('div', { class: 'menu-wrap' }, more)));
@@ -118,6 +118,28 @@
       h('div', { class: 'modal__f', style: { marginTop: 0 } }, h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), save));
     modal('Add a user', form);
   }
+  // Aliases: extra addresses (sales@, hello@…) that deliver into this person's mailbox. Company admins only.
+  function aliasEditor(u, o) {
+    const e = encodeURIComponent(u.email); let list = [...(u.aliases || [])];
+    const chips = h('div', { class: 'chips' });
+    const draw = () => chips.replaceChildren(...(list.length ? list.map((a) => h('span', { class: 'chip' }, a,
+      h('button', { type: 'button', class: 'chip__x', 'aria-label': `Remove ${a}`, onclick: () => { list = list.filter((x) => x !== a); draw(); } }, '×'))) : [h('small', { class: 'dim' }, 'No aliases yet.')]));
+    const local = h('input', { placeholder: 'sales', autocomplete: 'off', 'aria-label': 'Alias name' });
+    const domain = h('select', { 'aria-label': 'Domain' }, o.company.domains.map((d) => h('option', { value: d }, d)));
+    const add = () => { const v = local.value.trim().toLowerCase(); if (!v) return; if (!/^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/.test(v)) return toast('Use letters, numbers, dots or dashes');
+      const a = `${v}@${domain.value}`; if (a === u.email) return toast('That is already their own address'); if (!list.includes(a)) list.push(a); local.value = ''; draw(); local.focus(); };
+    local.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); add(); } };
+    const save = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(save, async () => {
+      const r = await api(`/users/${e}/aliases`, { method: 'POST', body: { aliases: list } }); close();
+      toast(r.aliases.length ? `Saved. Mail to ${r.aliases.length === 1 ? r.aliases[0] : `${r.aliases.length} addresses`} now lands in ${u.email}.` : 'Aliases removed'); render(); }) }, 'Save');
+    draw();
+    modal(`Aliases for ${u.name}`, h('div', { class: 'form' },
+      h('p', { style: { margin: 0 } }, `Mail sent to any of these addresses lands in ${u.email}. Only company admins can change them.`),
+      chips,
+      h('label', { class: 'field' }, h('span', null, 'Add an address'), h('div', { class: 'split' }, local, h('span', null, '@'), domain, h('button', { class: 'btn', type: 'button', onclick: add }, 'Add')))),
+      [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), save]);
+    setTimeout(() => local.focus(), 50);
+  }
   function menu(btn, u, o) {
     document.querySelectorAll('.dd').forEach((d) => d.remove());
     const act = (label, fn, cls) => h('button', { type: 'button', class: cls, onclick: async () => { dd.remove(); try { await fn(); } catch (e) { toast(e.message); } } }, label);
@@ -130,6 +152,7 @@
         const s = h('button', { class: 'btn btn--pri', type: 'button', onclick: () => busy(s, async () => { await api(`/users/${e}/quota`, { method: 'POST', body: { gb: inp.value } }); close(); toast('Mailbox size saved'); render(); }) }, 'Save');
         modal(`Mailbox size for ${u.email}`, h('label', { class: 'field' }, h('span', null, `GB (up to ${o.plan.perUserGb})`), inp), [h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), s]);
       }),
+      act(`Aliases (extra addresses)${u.aliases?.length ? ` · ${u.aliases.length}` : ''}`, () => aliasEditor(u, o)),
       act(u.admin ? 'Remove admin rights' : 'Make company admin', async () => { await api(`/users/${e}/admin`, { method: 'POST', body: { on: !u.admin } }); toast('Saved'); render(); }),
       act(u.enabled ? 'Suspend' : 'Restore', async () => { const r = await api(`/users/${e}/enabled`, { method: 'POST', body: { enabled: !u.enabled } }); toast(r.note); render(); }),
       act('Delete user and mailbox', () => {

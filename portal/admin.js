@@ -482,7 +482,7 @@ export async function users({ b }) {
   return boxes.map((p) => {
     const email = p.email, u = byEmail.get(email);
     return { email, name: p.description || [u?.firstName, u?.lastName].filter(Boolean).join(' ') || email.split('@')[0],
-      quota: p.quota, used: p.used, aliases: Object.values(p.aliases || {}).map((a) => `${a.name}@${email.split('@')[1]}`),
+      quota: p.quota, used: p.used, aliases: Object.values(p.aliases || {}).map((a) => aliasAddr(a, email.split('@')[1])),
       group: p['@type'] === 'Group', signIn: !!u, enabled: !p.suspended && (u ? u.enabled !== false : true), admin: b.admins.includes(email), created: u?.createdTimestamp || null };
   }).sort((x, y) => x.email.localeCompare(y.email));
 }
@@ -508,6 +508,41 @@ export async function createUser(ctx, body) {
   } catch (e) { if (newId) await jmap('x:Account/set', { destroy: [newId] }).catch(() => {}); throw e; }
   await audit(b, ctx.who, `created ${email}${body.service ? ' (service account: password does not expire on first sign-in)' : ''}`);
   return { email, password: pw };
+}
+// ---------- aliases: extra addresses that deliver into a person's mailbox (company admins only) ----------
+// e.g. sales@ and hello@ for Aisha: mail to either lands in Aisha's inbox. Only company admins can add or remove them
+// (these routes are admin-only); people can't create their own.
+const MAX_ALIASES = 30;
+const aliasAddr = (x, fallback) => `${x.name}@${[...domainIds].find(([, id]) => id === x.domainId)?.[0] || fallback}`.toLowerCase();
+export async function setAliases(ctx, email, list) {
+  const { b } = ctx; domainOf(b, email);
+  const want = [...new Set((Array.isArray(list) ? list : []).map((x) => clean(x, 254).toLowerCase()).filter(Boolean))];
+  if (want.length > MAX_ALIASES) throw bad(`Up to ${MAX_ALIASES} aliases per person`);
+  for (const a of want) {
+    const [local, domain] = a.split('@');
+    if (!local || !domain || !LOCAL.test(local)) throw bad(`${a} is not a valid address. Use letters, numbers, dots or dashes.`);
+    if (!b.domains.includes(domain)) throw forbid(`${domain} is not one of your company's domains`);
+    if (a === email) throw bad(`${a} is already this person's own address`);
+  }
+  // an alias may not be anyone else's address, alias, shared inbox or group
+  const all = (await Promise.all(b.domains.map((d) => accounts(d).catch(() => [])))).flat();
+  const lists = (await Promise.all(b.domains.map((d) => mailingLists(d).catch(() => [])))).flat();
+  for (const a of want) {
+    const owner = all.find((p) => p.email !== email && (p.email === a || Object.values(p.aliases || {}).some((x) => aliasAddr(x, p.email.split('@')[1]) === a)));
+    if (owner) throw bad(`${a} is already used by ${owner.email}`);
+    if (lists.some((l) => l.email === a)) throw bad(`${a} is already a group address`);
+  }
+  const me = all.find((p) => p.email === email); if (!me) throw new Http(404, 'That mailbox was not found on the mail server');
+  // keep each existing alias exactly as the mail server stores it; new ones as { name, domainId }
+  const old = Object.values(me.aliases || {}), kept = [], have = new Set();
+  for (const x of old) { const full = aliasAddr(x, email.split('@')[1]); if (want.includes(full)) { kept.push(x); have.add(full); } }
+  const added = [];
+  for (const a of want) if (!have.has(a)) { const [name, domain] = a.split('@'); added.push({ name, domainId: await domainId(domain) }); }
+  const aliases = {}; [...kept, ...added].forEach((x, i) => { aliases[String(i)] = x; });
+  await accUpdate(email, { aliases });
+  const removed = old.length - kept.length;
+  await audit(b, ctx.who, `aliases ${email}: ${want.join(', ') || 'none'}`);
+  return { ok: true, aliases: want, added: added.length, removed };
 }
 export async function resetPassword(ctx, email, opts = {}) {
   domainOf(ctx.b, email); const pw = password();

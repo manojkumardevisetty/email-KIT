@@ -90,3 +90,4 @@ Updated **16 December 2026**. Notes for developers and AI agents. No secrets her
 - `main` = 1.2.7 (native changes: Live Activities, widgets, deep links). Build with the Expo agent: iOS `eas build --platform ios --profile production --auto-submit`; Android (Cloverwright only) `eas build --platform android --profile cloverwright` then `eas submit --platform android --profile cloverwright --latest`.
 - `app-1.2.6` = over-the-air fixes for phones still on 1.2.6 (cherry-pick from main, typecheck, push; publishes automatically).
 - Never say where Workspace is hosted (no UAE, USA or Canada claims) on the sign-in page, website, store listings or emails. Say 'private servers we run ourselves' / 'support in Dubai' instead.
+- Aliases: company admins add/remove extra addresses for a person in Company admin → Users and mailboxes → ⋯ → Aliases (POST /api/admin/users/:email/aliases). People can't create their own. Checks: company domains only, not used by anyone else, max 30.
