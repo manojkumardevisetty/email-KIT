@@ -29,3 +29,10 @@ test('people are ordered by their first email: Bob, me, Bob gives "Bob, me"', ()
   const list = [M(3, 'Hi', 'bob@x.com', me, 3), M(1, 'Hi', 'bob@x.com', me, 1)];
   assert.deepEqual(groupThreads(list, me, [M(2, 'Re: Hi', me, 'bob@x.com', 2)])[0].people, ['bob', 'me']);
 });
+
+test('same subject and person more than 2 weeks apart stays separate (monthly invoices)', () => {
+  const me = 'me@x.com', day = 864e5;
+  const list = [M(3, 'Invoice', 'sup@x.com', me, 60 * day), M(2, 'Invoice', 'sup@x.com', me, 30 * day), M(1, 'Re: Invoice', 'sup@x.com', me, 25 * day)];
+  const g = groupThreads(list, me);
+  assert.deepEqual(g.map((x) => x.count), [1, 2]);
+});

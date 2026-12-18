@@ -925,7 +925,7 @@ app.post('/api/w/mail/labels', jsonBody, W_((t, r) => W.createLabel(t, r.body?.n
 app.post('/api/w/mail/message/:id/label', jsonBody, W_((t, r) => W.setLabel(t, r.params.id, r.body?.label, r.body?.on !== false)));
 app.delete('/api/w/mail/message/:id', W_((t, r) => W.remove(t, r.params.id)));
 app.post('/api/w/mail/send', jsonBody, W_(async (t, r) => {
-  const out = await W.send(t, r.body || {});
+  const out = await W.send(t, r.body || {}); W.sentChanged(t);   // the new reply counts in its conversation at once
   // "Remind me if no reply in N days" (optional): only after the email really went out
   if (r.body?.followUpDays) await Followup.add(r.s.user.email, { to: [].concat(r.body.to || []), subject: r.body.subject, days: r.body.followUpDays }).catch(() => {});
   return out;
