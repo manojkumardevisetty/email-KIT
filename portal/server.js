@@ -1197,6 +1197,7 @@ app.post('/api/admin/users', A((c, r) => Admin.createUser(c, r.body)));
 app.post('/api/admin/users/:email/password', A((c, r) => Admin.resetPassword(c, em(r), { service: r.body?.service === true })));
 app.post('/api/admin/users/:email/enabled', A((c, r) => Admin.setEnabled(c, em(r), !!r.body.enabled)));
 app.post('/api/admin/users/:email/quota', A((c, r) => Admin.setQuota(c, em(r), r.body.gb)));
+app.post('/api/admin/users/:email/aliases', A((c, r) => Admin.setAliases(c, em(r), r.body?.aliases)));
 app.post('/api/admin/users/:email/admin', A((c, r) => Admin.setAdmin(c, em(r), !!r.body.on)));
 app.delete('/api/admin/users/:email', A((c, r) => Admin.removeUser(c, em(r))));
 app.get('/api/admin/backups', A((c) => Admin.backups(c)));
