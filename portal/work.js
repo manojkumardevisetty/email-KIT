@@ -72,7 +72,8 @@ export function groupThreads(list, me) {
     g.count++; g.ids.push(m.id); if (m.unread) g.unreadCount++;
     g.unread = g.unreadCount > 0; g.flagged = g.flagged || m.flagged; g.attachments = g.attachments || m.attachments;
     const who = (m.from?.email || '').toLowerCase() === me ? 'me' : (m.from?.name || m.from?.email || '');
-    if (who && !g.people.includes(who)) g.people.unshift(who);   // list is newest first: unshift keeps the oldest first
+    // the list is newest first: moving each sender to the front leaves everyone in order of their FIRST email (oldest first)
+    if (who) { const i = g.people.indexOf(who); if (i >= 0) g.people.splice(i, 1); g.people.unshift(who); }
   }
   return out;
 }
