@@ -588,3 +588,26 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .cmsg.open iframe{width:100%;min-height:220px;border:0;border-radius:8px;background:#fff}
 .cmore{align-self:center;padding:5px 14px;border:1px solid var(--line2);border-radius:999px;background:transparent;color:var(--violet);font:600 12px inherit;cursor:pointer}
 .read__b + .conv{padding:0 20px 12px}
+/* Mac/iPad app (web layout in the app): mail list larger and easier to read */
+html.gh-app .mrow{font-size:15.5px;padding:12px 16px;gap:3px 12px;grid-template-columns:38px minmax(0,1fr) auto}
+html.gh-app .mrow .pre{font-size:14px}
+html.gh-app .mrow .meta{font-size:13.5px}
+html.gh-app .mrow .meta svg{width:15px;height:15px}
+html.gh-app .mrow .pick,html.gh-app .mrow .pick .av,html.gh-app .mrow .av{width:38px;height:38px;font-size:14px}
+html.gh-app .mail.rows .mrow{grid-template-columns:38px minmax(150px,230px) minmax(0,max-content) minmax(0,1fr) auto;padding:12px 18px;min-height:58px;gap:0 14px}
+html.gh-app .daysep{font-size:12.5px;padding:10px 16px 6px}
+html.gh-app .mtab{font-size:15px;padding-top:12px;padding-bottom:12px}
+html.gh-app .tcount{font-size:12.5px;line-height:20px;min-width:22px}
+/* Mac/iPad app: List view (the narrow list beside the email) and Bento larger too */
+html.gh-app .mail:not(.rows) .mrow .who{font-size:15.5px}
+html.gh-app .mail:not(.rows) .mrow .sub{font-size:15px}
+html.gh-app .bch b{font-size:15.5px}
+html.gh-app .bch svg{width:18px;height:18px}
+html.gh-app .bitem{padding:11px 12px;gap:12px}
+html.gh-app .bitem .av,html.gh-app .bitem .pick{width:36px;height:36px;font-size:13px}
+html.gh-app .bitem .bh b{font-size:15.5px}
+html.gh-app .bitem .bh time,html.gh-app .bitem .bh span{font-size:13px}
+html.gh-app .bitem .bs{font-size:14.5px}
+html.gh-app .bitem .bp{font-size:14px}
+html.gh-app .bbig{font-size:26px}
+html.gh-app .bento-grid{gap:14px}

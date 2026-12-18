@@ -1,3 +1,5 @@
+// the Mac/iPad app shows this web layout: mark the page so the app-only styles apply (larger mail list, work.css)
+if (window.GH_APP) document.documentElement.classList.add('gh-app');
 // Shared frame for Mail, Calendar, Files and Recordings: icons, top bar, app rail, company look, account menu, helpers.
 // Pages put their content in <main id="page"> and use window.GH once GH.ready resolves. Built with DOM calls only.
 (() => {
