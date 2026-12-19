@@ -327,11 +327,17 @@ if (window.GH_APP) document.documentElement.classList.add('gh-app');   // Mac/iP
         p.otp ? act('Reset 2-step', '/security/reset2fa', { email: p.email }, `${p.email} sets up 2-step sign-in again next time`) : '', ' ',
         act('Sign out everywhere', '/security/signout', { email: p.email }, `${p.email} is signed out of every device`, 'btn btn--danger'))));
     const flag = (c) => (c && /^[A-Z]{2}$/.test(c.code) ? String.fromCodePoint(...[...c.code].map((x) => 127397 + x.charCodeAt(0))) + ' ' : '');
-    const failed = d.failed.map((f) => h('tr', null, h('td', null, f.email || '-'), h('td', null, f.ip || '-', f.country ? h('small', { class: 'dim', style: { display: 'block' } }, `${flag(f.country)}${f.country.name}`) : ''), h('td', { class: 'hide-sm' }, f.error === 'invalid_user_credentials' ? 'Wrong password' : f.error === 'user_temporarily_disabled' ? 'Locked for a few minutes' : f.error || ''), h('td', null, when(f.time))));
+    const failed = d.failed.map((f) => h('tr', { class: f.suspicious ? 'sus' : null }, h('td', null, f.email || '-', f.suspicious ? h('div', null, h('span', { class: 'pill pill--bad' }, 'Suspicious')) : null), h('td', null, f.ip || '-', f.country ? h('small', { class: 'dim', style: { display: 'block' } }, `${flag(f.country)}${f.country.name}`) : ''), h('td', { class: 'hide-sm' }, f.reason || f.error || '', f.suspicious ? h('div', { class: 'risk' }, ...f.risks.map((r) => h('small', null, r))) : null), h('td', null, when(f.time))));
+    const sus = d.failed.filter((f) => f.suspicious), susIps = new Set(sus.map((f) => f.ip).filter(Boolean));
     const alerts = (d.alerts || []).map((a) => h('div', { class: 'frow' }, h('span', { class: 'pill pill--bad' }, a.kind === 'country' ? 'New country' : 'Failed sign-ins'),
       h('span', { class: 'grow' }, h('b', null, a.email), a.kind === 'country' ? ` signed in from ${a.country} (${a.ip}). Usually: ${a.usual}.` : ` had ${a.n} failed sign-ins within an hour.`),
       h('span', { class: 'time' }, when(a.time))));
     const countries = (d.byCountry || []).map((c) => h('tr', null, h('td', null, `${flag(c)}${c.name}`), h('td', null, String(c.n)), h('td', { class: 'hide-sm' }, `${c.people} ${c.people === 1 ? 'person' : 'people'}`)));
+    // sign-ins with the device: web or app, phone / tablet / computer, system and browser (from the portal's own sign-in log)
+    const devRows = (d.devices || []).slice(0, 30).map((x) => h('tr', null, h('td', null, x.email),
+      h('td', null, h('b', null, `${x.type}${x.web ? ' · web' : ''}`), h('small', { class: 'dim', style: { display: 'block' } }, `${x.os} · ${x.browser}`),
+        x.type === 'Script or bot' ? h('div', null, h('span', { class: 'pill pill--bad' }, 'Suspicious')) : null),
+      h('td', { class: 'hide-sm' }, x.ip || '-', h('small', { class: 'dim', style: { display: 'block' } }, `${flag(x.country)}${x.country.name}`)), h('td', null, when(x.t))));
     const recent = (d.signins || []).slice(0, 25).map((x) => h('tr', null, h('td', null, x.email), h('td', null, `${flag(x.country)}${x.country.name}`), h('td', { class: 'hide-sm' }, x.ip || '-'), h('td', null, when(x.time))));
     const sec = (title, body) => [h('div', { class: 'head', style: { marginTop: '18px' } }, h('h2', { style: { margin: 0, fontSize: '18px' } }, title)), body];
     return [
@@ -348,9 +354,13 @@ if (window.GH_APP) document.documentElement.classList.add('gh-app');   // Mac/iP
             h('p', { class: 'dim small', style: { margin: '4px 0 0' } }, `People confirm each sign-in with a code from an authenticator app on their phone, so a stolen password alone is not enough. ${on} of ${d.people.length} already use it.`)))),
       h('article', { class: 'panel' }, h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Person'), h('th', null, '2-step sign-in'), h('th', { class: 'hide-sm' }, 'Devices'), h('th', null, ''))), h('tbody', null, rows))),
       h('div', { class: 'head', style: { marginTop: '18px' } }, h('h2', { style: { margin: 0, fontSize: '18px' } }, 'Failed sign-ins')),
+      sus.length ? h('div', { class: 'frow', style: { marginBottom: '10px' } }, h('span', { class: 'pill pill--bad' }, 'Suspicious'),
+        h('span', { class: 'grow' }, `${sus.length} of these ${sus.length === 1 ? 'looks' : 'look'} suspicious, from ${susIps.size} IP ${susIps.size === 1 ? 'address' : 'addresses'}: ${[...susIps].slice(0, 4).join(', ')}${susIps.size > 4 ? '…' : ''}. Turn on 2-step sign-in for everyone (above) and ask GlobalHostia support to block an address that keeps trying.`)) : null,
       h('article', { class: 'panel' }, failed.length ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Account'), h('th', null, 'IP address'), h('th', { class: 'hide-sm' }, 'Reason'), h('th', null, 'When'))), h('tbody', null, failed))
         : h('div', { class: 'empty' }, 'No failed sign-ins recently.')),
       ...sec('Sign-ins by country', h('article', { class: 'panel' }, countries.length ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Country'), h('th', null, 'Sign-ins'), h('th', { class: 'hide-sm' }, 'People'))), h('tbody', null, countries)) : h('div', { class: 'empty' }, 'No sign-ins in the last 90 days.'))),
+      ...sec('Sign-ins by device', h('article', { class: 'panel' }, devRows.length ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Account'), h('th', null, 'Device'), h('th', { class: 'hide-sm' }, 'IP address'), h('th', null, 'When'))), h('tbody', null, devRows))
+        : h('div', { class: 'empty' }, 'Device details appear from the next sign-ins onwards.'))),
       ...sec('Recent sign-ins', h('article', { class: 'panel' }, recent.length ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Account'), h('th', null, 'Country'), h('th', { class: 'hide-sm' }, 'IP address'), h('th', null, 'When'))), h('tbody', null, recent)) : h('div', { class: 'empty' }, 'None yet.'))),
       h('p', { class: 'dim small' }, 'After 5 wrong passwords an account is locked for a few minutes, growing up to 15. People get an email when their account signs in from a new device. Company admins get an email when someone signs in from a new country or has 5 failed sign-ins within an hour. Countries come from the IP address and can be off for VPNs and mobile networks.')];
   };

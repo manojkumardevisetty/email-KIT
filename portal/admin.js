@@ -1,6 +1,7 @@
 // Company admin: each company's own admin manages its users, mailboxes, shared addresses, look, web address and DNS,
 // always inside its own domains and plan. GlobalHostia staff (PORTAL_SUPER_ADMINS) manage companies and plans.
 // Talks to: sign-in (Keycloak admin API, service account), mail server (Stalwart management API), DNS.
+import * as Signin from './signin.js';
 import * as OG from './og.js';
 import { randomBytes, createHmac, createPublicKey } from 'node:crypto';
 import * as Prefs from './prefs.js';
@@ -252,8 +253,34 @@ export async function security({ b }) {
     .map((e) => ({ email: ids.get(e.userId), ip: e.ipAddress, country: countryOf(e.ipAddress), time: e.time, app: e.clientId || '' })).filter((x) => x.country.code !== '--');
   const byCountry = Object.entries(ok.reduce((a, x) => ((a[x.country.code] = a[x.country.code] || { ...x.country, n: 0, people: new Set() }), a[x.country.code].n++, a[x.country.code].people.add(x.email), a), {}))
     .map(([, v]) => ({ code: v.code, name: v.name, n: v.n, people: v.people.size })).sort((x, y) => y.n - x.n);
-  return { require2fa: !!m.security?.require2fa, people: rows.sort((x, y) => x.email.localeCompare(y.email)), failed: failed.map((f) => ({ ...f, country: countryOf(f.ip) })),
-    signins: ok.slice(0, 60), byCountry, alerts: unusual(ok, ev.filter((e) => ids.has(e.userId)).map((e) => ({ email: ids.get(e.userId), time: e.time, ip: e.ipAddress }))) };
+  return { require2fa: !!m.security?.require2fa, people: rows.sort((x, y) => x.email.localeCompare(y.email)), failed: explainFailed(failed.map((f) => ({ ...f, country: countryOf(f.ip) })), ok),
+    signins: ok.slice(0, 60), byCountry,
+    devices: (await Signin.recent(users.map((u) => u.email)).catch(() => [])).map((x) => ({ ...x, country: countryOf(x.ip) })), alerts: unusual(ok, ev.filter((e) => ids.has(e.userId)).map((e) => ({ email: ids.get(e.userId), time: e.time, ip: e.ipAddress }))) };
+}
+// Failed sign-ins in plain words, and what looks suspicious about each one
+const REASONS = {
+  invalid_user_credentials: 'Wrong password',
+  user_not_found: 'No such account: this address does not exist in your company',
+  user_temporarily_disabled: 'Locked for a few minutes after too many wrong passwords',
+  user_disabled: 'Account is suspended',
+  invalid_totp: 'Wrong 2-step code', invalid_authentication_code: 'Wrong 2-step code',
+  expired_code: 'Sign-in page expired (left open too long)', invalid_code: 'Old or reused sign-in link',
+  cookie_not_found: 'Browser blocked the sign-in cookie', invalid_client_credentials: 'App sign-in rejected',
+  invalid_redirect_uri: 'Sign-in started from an unknown website', access_denied: 'Sign-in cancelled',
+};
+export function explainFailed(failed, ok = []) {
+  const usual = new Set(ok.map((x) => x.country.code).filter((c) => c && c !== '--' && c !== '??'));
+  const perIp = new Map(), accountsPerIp = new Map();
+  for (const f of failed) { if (!f.ip) continue; perIp.set(f.ip, (perIp.get(f.ip) || 0) + 1); if (!accountsPerIp.has(f.ip)) accountsPerIp.set(f.ip, new Set()); accountsPerIp.get(f.ip).add(String(f.email || '').toLowerCase()); }
+  return failed.map((f) => {
+    const risks = [];
+    if (f.error === 'user_not_found') risks.push('Someone tried an address that does not exist: a common sign of guessing');
+    const n = perIp.get(f.ip) || 0, acc = accountsPerIp.get(f.ip)?.size || 0;
+    if (acc >= 2) risks.push(`This IP tried ${acc} different accounts`);
+    else if (n >= 3) risks.push(`${n} failed tries from this IP`);
+    if (usual.size && f.country?.code && !['--', '??'].includes(f.country.code) && !usual.has(f.country.code)) risks.push(`Not from a country your people sign in from (${f.country.name})`);
+    return { ...f, reason: REASONS[f.error] || (f.error ? `Other (${String(f.error).replace(/_/g, ' ')})` : 'Unknown'), suspicious: risks.length > 0, risks };
+  });
 }
 // IP address -> country (offline database in the app; private addresses are "This network")
 function countryOf(ip) {

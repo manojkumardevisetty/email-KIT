@@ -301,6 +301,7 @@ app.post('/api/m/token', express.json({ limit: '4kb' }), (req, res) => {
   const ip = req.ip || ''; const n = (mobileTries.get(ip) || 0) + 1; mobileTries.set(ip, n);
   if (n > 20) return res.status(429).json({ error: 'Too many tries. Wait a minute.' });
   const r = Mobile.exchange(req.body?.code, req.body?.code_verifier);
+  if (r) Signin.logOnly(r.user?.email, req);   // phone app sign-in: shown with its device on the admin's security page
   return r ? res.set('Cache-Control', 'no-store').json(r) : res.status(400).json({ error: 'invalid_code' });
 });
 
@@ -319,6 +320,7 @@ app.get('/m/web', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!v || Date.now() - v.at > 60_000) return res.redirect('/auth/login');
   const m = await Mobile.session(v.bearer, oidc).catch(() => null); if (!m) return res.redirect('/auth/login');
+  Signin.logOnly(m.user?.email, req);   // iPad/Mac app opening the web workspace
   const sid = randomBytes(24).toString('base64url');
   sessions.set(sid, { tokens: { access_token: m.tokens.access_token, expires_at: Math.floor(Date.now() / 1000) + 240 }, mobileBearer: v.bearer, until: Date.now() + 12 * 3600_000,
     user: { ...m.user, first: m.user.first || String(m.user.name || '').split(' ')[0] || '' } });

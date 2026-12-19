@@ -17,6 +17,23 @@ export function device(ua = '') {
   const os = /iPhone|iPad/.test(u) ? 'iPhone / iPad' : /Android/.test(u) ? 'Android' : /Mac OS X/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : /Linux/.test(u) ? 'Linux' : 'a device';
   return `${app} on ${os}`;
 }
+/** Full detail for the admin's security page: kind of device, system and version, browser or app and version. */
+export function deviceInfo(ua = '') {
+  const u = String(ua), v = (re) => (re.exec(u)?.[1] || '').replace(/_/g, '.');
+  const ipad = /iPad/.test(u) || (/Macintosh/.test(u) && /Mobile\//.test(u));
+  const type = /GHWorkspace|okhttp|Expo/i.test(u) ? (ipad || /Tablet/i.test(u) ? 'Tablet app' : /iPhone|Android.*Mobile|okhttp/i.test(u) ? 'Phone app' : 'App')
+    : ipad || (/Android/.test(u) && !/Mobile/.test(u)) ? 'Tablet' : /iPhone|Android.*Mobile|Mobile/.test(u) ? 'Phone' : 'Computer';
+  const os = /iPhone/.test(u) ? `iOS ${v(/OS (\d+[_.]\d+)/)}`.trim() : ipad ? `iPadOS ${v(/OS (\d+[_.]\d+)/)}`.trim()
+    : /Android/.test(u) ? `Android ${v(/Android (\d+(?:\.\d+)?)/)}`.trim() : /CrOS/.test(u) ? 'ChromeOS'
+    : /Mac OS X/.test(u) ? 'macOS' : /Windows NT 10/.test(u) ? 'Windows 10 or 11' : /Windows/.test(u) ? 'Windows' : /Linux/.test(u) ? 'Linux' : 'Unknown system';
+  const browser = /GHWorkspace|Expo/i.test(u) ? `GH Workspace app${v(/GHWorkspace\/([\d.]+)/) ? ' ' + v(/GHWorkspace\/([\d.]+)/) : ''}` : /okhttp/i.test(u) ? 'GH Workspace app'
+    : /Edg\//.test(u) ? `Edge ${v(/Edg\/(\d+)/)}` : /OPR\//.test(u) ? `Opera ${v(/OPR\/(\d+)/)}` : /SamsungBrowser\//.test(u) ? `Samsung Internet ${v(/SamsungBrowser\/(\d+)/)}`
+    : /CriOS\//.test(u) ? `Chrome ${v(/CriOS\/(\d+)/)}` : /FxiOS\//.test(u) ? `Firefox ${v(/FxiOS\/(\d+)/)}` : /Chrome\//.test(u) ? `Chrome ${v(/Chrome\/(\d+)/)}`
+    : /Firefox\//.test(u) ? `Firefox ${v(/Firefox\/(\d+)/)}` : /Safari\//.test(u) ? `Safari ${v(/Version\/(\d+(?:\.\d+)?)/)}`.trim() : /curl|python|wget|Go-http|node-fetch|axios|bot|spider/i.test(u) ? 'Script or bot' : 'Unknown browser';
+  if (/CFNetwork|Darwin\//.test(u) && !/Mozilla/.test(u)) return { type: 'Phone app', os: 'iOS', browser: 'GH Workspace app', web: false };
+  if (browser === 'Script or bot') return { type: 'Script or bot', os, browser, web: false };
+  return { type, os, browser, web: !/GHWorkspace|okhttp|Expo/i.test(u) };
+}
 const net = (ip = '') => { const v = String(ip).replace(/^::ffff:/, ''); return v.includes(':') ? v.split(':').slice(0, 4).join(':') : v.split('.').slice(0, 2).join('.'); };
 
 async function send(to, subject, text) {
@@ -44,6 +61,8 @@ export async function seen(email, req, { accountUrl = '', base = '', company = '
     const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
     const dev = device(req.headers['user-agent']), key = `${dev}|${net(ip)}`;
     let rec; try { rec = JSON.parse(await readFile(file(email), 'utf8')); } catch { rec = { known: [] }; }
+    // every sign-in, with full device detail, for the company admin's security page (last 100)
+    rec.log = [{ t: Date.now(), ip, ...deviceInfo(req.headers['user-agent']) }, ...(rec.log || [])].slice(0, 100);
     const hit = rec.known.find((k) => k.key === key);
     if (hit) hit.last = Date.now();
     else {
@@ -66,4 +85,22 @@ export async function seen(email, req, { accountUrl = '', base = '', company = '
     }
     await mkdir(DIR, { recursive: true }); const f = file(email); await writeFile(`${f}.tmp`, JSON.stringify(rec)); await rename(`${f}.tmp`, f);
   } catch (e) { console.warn('signin seen', e?.message || e); }
+}
+
+/** Recent sign-ins with device detail for a list of people (newest first). */
+export async function recent(emails, limit = 60) {
+  const all = [];
+  for (const e of emails) { try { const r = JSON.parse(await readFile(file(String(e).toLowerCase()), 'utf8')); for (const x of r.log || []) all.push({ email: e, ...x }); } catch { /* none yet */ } }
+  return all.sort((a, b) => b.t - a.t).slice(0, limit);
+}
+
+/** Record a sign-in in the device log only (phone app, iPad/Mac app): no "new device" email from here. */
+export async function logOnly(email, req) {
+  try {
+    email = String(email || '').toLowerCase(); if (!email) return;
+    const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+    let rec; try { rec = JSON.parse(await readFile(file(email), 'utf8')); } catch { rec = { known: [] }; }
+    rec.log = [{ t: Date.now(), ip, ...deviceInfo(req.headers['user-agent']) }, ...(rec.log || [])].slice(0, 100);
+    await mkdir(DIR, { recursive: true }); const f = file(email); await writeFile(`${f}.tmp`, JSON.stringify(rec)); await rename(`${f}.tmp`, f);
+  } catch (e) { console.warn('signin log', e?.message || e); }
 }
