@@ -354,7 +354,7 @@ if (window.GH_APP) document.documentElement.classList.add('gh-app');   // Mac/iP
             h('p', { class: 'dim small', style: { margin: '4px 0 0' } }, `People confirm each sign-in with a code from an authenticator app on their phone, so a stolen password alone is not enough. ${on} of ${d.people.length} already use it.`)))),
       h('article', { class: 'panel' }, h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Person'), h('th', null, '2-step sign-in'), h('th', { class: 'hide-sm' }, 'Devices'), h('th', null, ''))), h('tbody', null, rows))),
       h('div', { class: 'head', style: { marginTop: '18px' } }, h('h2', { style: { margin: 0, fontSize: '18px' } }, 'Failed sign-ins')),
-      sus.length ? h('div', { class: 'frow', style: { marginBottom: '10px' } }, h('span', { class: 'pill pill--bad' }, 'Suspicious'),
+      sus.length ? h('article', { class: 'panel frow', style: { marginBottom: '10px', padding: '12px 16px', alignItems: 'flex-start' } }, h('span', { class: 'pill pill--bad' }, 'Suspicious'),
         h('span', { class: 'grow' }, `${sus.length} of these ${sus.length === 1 ? 'looks' : 'look'} suspicious, from ${susIps.size} IP ${susIps.size === 1 ? 'address' : 'addresses'}: ${[...susIps].slice(0, 4).join(', ')}${susIps.size > 4 ? '…' : ''}. Turn on 2-step sign-in for everyone (above) and ask GlobalHostia support to block an address that keeps trying.`)) : null,
       h('article', { class: 'panel' }, failed.length ? h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th', null, 'Account'), h('th', null, 'IP address'), h('th', { class: 'hide-sm' }, 'Reason'), h('th', null, 'When'))), h('tbody', null, failed))
         : h('div', { class: 'empty' }, 'No failed sign-ins recently.')),
