@@ -92,7 +92,7 @@
   .adminpg .side{position:sticky;top:88px;height:calc(100vh - 104px);border:1px solid rgba(255,255,255,.6);border-radius:22px;background:var(--panel);box-shadow:var(--shadow)}
   [data-theme=dark] .adminpg .side{border-color:#232325}
   .adminpg .main{padding:0;min-width:0}
-  .adminpg .main>.head h1,.adminpg .main>.head .dim{color:#fff}
+  .adminpg .main>.head h1,.adminpg .main>.head h2,.adminpg .main>.head .dim{color:#fff}
 }
 
 /* link preview card picker */
@@ -146,3 +146,11 @@ html.gh-app .sigedit{font-size:16px}
 html.gh-app .dns-table code{font-size:17px}
 html.gh-app .chips .chip{font-size:14.5px}
 html.gh-app .chips .chip__x{font-size:17px}
+
+/* failed sign-ins: suspicious rows and why */
+.table tr.sus td{background:color-mix(in srgb,#d93025 6%,transparent)}
+.table .risk{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+.table .risk small{color:#c5221f;line-height:1.35}
+@media (prefers-color-scheme:dark){.table .risk small{color:#ff8a80}}
+:root[data-theme=dark] .table .risk small{color:#ff8a80}
+.table td .pill--bad{margin-top:4px}

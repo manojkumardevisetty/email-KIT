@@ -11,3 +11,17 @@ test('security: new country and failed-sign-in bursts are flagged', () => {
   assert.ok(out.some((a) => a.kind === 'failures' && a.email === 'b@x.com'));
   assert.equal(unusual([{ email: 'c@x.com', time: 1, ip: '', country: ae }], []).length, 0);   // a first sign-in is not unusual
 });
+
+test('failed sign-ins get plain reasons and suspicious flags', async () => {
+  const { explainFailed } = await import('../admin.js');
+  const ok = [{ country: { code: 'AE', name: 'United Arab Emirates' } }];
+  const f = explainFailed([
+    { email: 'support@x.org', ip: '66.45.252.178', error: 'user_not_found', country: { code: 'US', name: 'United States' } },
+    { email: 'info@x.org', ip: '66.45.252.178', error: 'user_not_found', country: { code: 'US', name: 'United States' } },
+    { email: 'devops@x.org', ip: '5.195.84.75', error: 'invalid_user_credentials', country: { code: 'AE', name: 'United Arab Emirates' } },
+  ], ok);
+  assert.equal(f[2].reason, 'Wrong password'); assert.equal(f[2].suspicious, false);
+  assert.match(f[0].reason, /does not exist/); assert.equal(f[0].suspicious, true);
+  assert.ok(f[0].risks.some((r) => /2 different accounts/.test(r)));
+  assert.ok(f[0].risks.some((r) => /United States/.test(r)));
+});
