@@ -1,3 +1,4 @@
+if (window.GH_APP) document.documentElement.classList.add('gh-app');   // Mac/iPad app: larger text (admin.css)
 // Company admin page. Builds the DOM with createElement/textContent only (no HTML from data).
 (() => {
   const $ = (id) => document.getElementById(id);

@@ -588,6 +588,170 @@ a.chip{text-decoration:none;color:var(--ink)!important}a.chip:hover{border-color
 .cmsg.open iframe{width:100%;min-height:220px;border:0;border-radius:8px;background:#fff}
 .cmore{align-self:center;padding:5px 14px;border:1px solid var(--line2);border-radius:999px;background:transparent;color:var(--violet);font:600 12px inherit;cursor:pointer}
 .read__b + .conv{padding:0 20px 12px}
+
+/* ===== Mac/iPad app: every text size 15% larger (generated from the rules above; same design). Mail list sizes below win. ===== */
+html.gh-app body{font-size:16px}
+html.gh-app .small{font-size:14px}
+html.gh-app .brand{font-size:16px}
+html.gh-app .search input{font-size:15px}
+html.gh-app kbd{font-size:12.5px}
+html.gh-app .avatar{font-size:12px}
+html.gh-app .menu__h span{font-size:14px}
+html.gh-app .menu__f{font-size:12.5px}
+html.gh-app .rail a{font-size:12px}
+html.gh-app .badge{font-size:11px}
+html.gh-app .btn{font-size:14.5px}
+html.gh-app .stat__v{font-size:14px}
+html.gh-app .ph h2{font-size:15px}
+html.gh-app .lnk{font-size:14px}
+html.gh-app .tag{font-size:12.5px}
+html.gh-app .av{font-size:12px}
+html.gh-app .time{font-size:13px}
+html.gh-app .next__k{font-size:13px}
+html.gh-app .next__t{font-size:16px}
+html.gh-app .next__m{font-size:14px}
+html.gh-app .next a{font-size:14px}
+html.gh-app .ev__t{font-size:14px}
+html.gh-app .ev small{font-size:14px}
+html.gh-app .nbar{font-size:15.5px}
+html.gh-app .trialbar{font-size:15px}
+html.gh-app .hstore__t{font-size:14px}
+html.gh-app .rec__len{font-size:12.5px}
+html.gh-app .bai__text{font-size:17px}
+html.gh-app .bai__src a{font-size:14.5px}
+html.gh-app .bai__lbl{font-size:12.5px}
+html.gh-app .bai__me{font-size:16px}
+html.gh-app .bai__ai{font-size:16.5px}
+html.gh-app .bai__chips button{font-size:14.5px}
+html.gh-app .bai__ask input{font-size:16px}
+html.gh-app .bai__ask button{font-size:18.5px}
+html.gh-app .menu .menu__sec{font-size:12.5px}
+html.gh-app .menu .menu__av{font-size:14px}
+html.gh-app .menu .menu__who b{font-size:15.5px}
+html.gh-app .menu .menu__who span{font-size:14px}
+html.gh-app .menu .menu__n{font-size:12.5px}
+html.gh-app .netbar{font-size:15px}
+html.gh-app .side2 .btn--pri{font-size:15px}
+html.gh-app .nav-i{font-size:15px}
+html.gh-app .nav-i .n{font-size:13px}
+html.gh-app .sec{font-size:12px}
+html.gh-app .toolbar h2{font-size:16px}
+html.gh-app .chip{font-size:14px}
+html.gh-app .seg button{font-size:14px}
+html.gh-app .field>span{font-size:14px}
+html.gh-app .field input,html.gh-app .field select,html.gh-app .field textarea,html.gh-app .inp{font-size:15px}
+html.gh-app .modal__h h2{font-size:18.5px}
+html.gh-app .ai__h{font-size:14px}
+html.gh-app .pill{font-size:12.5px}
+html.gh-app .empty-big b{font-size:17px}
+html.gh-app .mrow .av{font-size:12px}
+html.gh-app .mrow .pre{font-size:14px}
+html.gh-app .mrow .meta{font-size:13px}
+html.gh-app .daysep{font-size:12.5px}
+html.gh-app .read__h h1{font-size:20.5px}
+html.gh-app .from .av{font-size:14px}
+html.gh-app .from small{font-size:14px}
+html.gh-app .att small{font-size:12.5px}
+html.gh-app .imgbar{font-size:14px}
+html.gh-app .cline label{font-size:14.5px}
+html.gh-app .cline input,html.gh-app .cline select{font-size:15px}
+html.gh-app .composer textarea{font-size:16px}
+html.gh-app .mini__g{font-size:13px}
+html.gh-app .mini__g b{font-size:12px}
+html.gh-app .mini__g button{font-size:13px}
+html.gh-app .wkhead div{font-size:13px}
+html.gh-app .wkhead div b{font-size:20.5px}
+html.gh-app .wkhead div.today b{font-size:17px}
+html.gh-app .allday>span{font-size:12px}
+html.gh-app .hours div{font-size:12px}
+html.gh-app .ev2{font-size:13px}
+html.gh-app .chipev{font-size:12.5px}
+html.gh-app .month>b{font-size:12.5px}
+html.gh-app .mcell .d{font-size:13px}
+html.gh-app .crumbs button{font-size:15px}
+html.gh-app .ftable th{font-size:12.5px}
+html.gh-app .ftile .fic{font-size:11.5px}
+html.gh-app .ftile small{font-size:13px}
+html.gh-app .share .lrow .code{font-size:14px}
+html.gh-app .store small{font-size:13px}
+html.gh-app .tline time{font-size:13px}
+html.gh-app .md h3{font-size:15px}
+html.gh-app .rail a{font-size:11.5px}
+html.gh-app .prow .av{font-size:13px}
+html.gh-app .kv2 span{font-size:14px}
+html.gh-app .setc h2{font-size:16px}
+html.gh-app .code2{font-size:14px}
+html.gh-app .brow .av{font-size:11.5px}
+html.gh-app .bub b{font-size:13px}
+html.gh-app .bub time{font-size:11.5px}
+html.gh-app .sysmsg{font-size:13px}
+html.gh-app .tbtn{font-size:16px}
+html.gh-app .editor{font-size:16px}
+html.gh-app .attach{font-size:14.5px}
+html.gh-app .tag{font-size:12px}
+html.gh-app .readtags .tag{font-size:14px}
+html.gh-app .sigbtn{font-size:15px}
+html.gh-app .sigedit{font-size:16px}
+html.gh-app .toast__a{font-size:15.5px}
+html.gh-app .ooobar{font-size:14.5px}
+html.gh-app .ooobar button{font-size:14.5px}
+html.gh-app .impres{font-size:15.5px}
+html.gh-app .mtab{font-size:15.5px}
+html.gh-app .mtab__n{font-size:12.5px}
+html.gh-app .sbanner{font-size:15px}
+html.gh-app .mail.rows .mrow .pre{font-size:14.5px}
+html.gh-app .bch b{font-size:15.5px}
+html.gh-app .bn{font-size:12.5px}
+html.gh-app .bitem .av{font-size:11.5px}
+html.gh-app .bitem .bh time,html.gh-app .bitem .bh span{font-size:13px}
+html.gh-app .bitem .bs{font-size:14.5px}
+html.gh-app .bitem .bp{font-size:14px}
+html.gh-app .mail.rows .mrow .pick .av{font-size:11.5px}
+html.gh-app .ppco{font-size:20.5px}
+html.gh-app .pcard .av{font-size:20.5px}
+html.gh-app .ptag{font-size:12px}
+html.gh-app .setnav h2{font-size:18.5px}
+html.gh-app .ftile:not(.ftile--dir) .fart .fic{font-size:14px}
+html.gh-app #booking .chip{font-size:15px}
+html.gh-app #booking input:not([type=checkbox]),html.gh-app #booking select,html.gh-app #booking textarea{font-size:16px}
+html.gh-app #booking .bksec h3{font-size:17px}
+html.gh-app #booking .bksnip__h{font-size:15px}
+html.gh-app #booking .bkcode{font-size:14.5px}
+html.gh-app .setc h2{font-size:17px}
+html.gh-app .setc .pill{font-size:13px}
+html.gh-app .setnav a{font-size:15.5px}
+html.gh-app .setc .bkh3{font-size:16px}
+html.gh-app .linkbtn{font-size:14.5px}
+html.gh-app .setlay select,html.gh-app .setlay input:not([type=checkbox]):not([type=radio]):not([type=file]),html.gh-app .setlay textarea{font-size:15px}
+html.gh-app .setlay .chip{font-size:15px}
+html.gh-app .attrow .av{font-size:14px}
+html.gh-app .attrow .pill{font-size:12px}
+html.gh-app .tabpref--h{font-size:13px}
+html.gh-app .seldrop__i{font-size:15.5px}
+html.gh-app .wa__assign{font-size:15px}
+html.gh-app .wa .bub time{font-size:12.5px}
+html.gh-app .wa__note{font-size:14.5px}
+html.gh-app .wa__note time{font-size:12.5px}
+html.gh-app .tcount{font-size:12.5px}
+html.gh-app .read__h h1 .tcount{font-size:14px}
+html.gh-app .cmore{font-size:14px}
+@media (max-width:760px){
+html.gh-app .row .ell.sub{font-size:14px}
+html.gh-app .stat__v b{font-size:20.5px}
+html.gh-app .wkhead div b{font-size:17px}
+}
+@media (min-width:761px){
+html.gh-app .ptitle b{font-size:18.5px}
+html.gh-app .avatar{font-size:15px}
+html.gh-app .rail a:not(.rail__brand){font-size:11.5px}
+html.gh-app .badge{font-size:11.5px}
+}
+@media (max-width: 760px){
+html.gh-app .mtab{font-size:15px}
+}
+@media (max-width:520px){
+html.gh-app .tabpref--h span{font-size:11.5px}
+}
 /* Mac/iPad app (web layout in the app): mail list larger and easier to read */
 html.gh-app .mrow{font-size:15.5px;padding:12px 16px;gap:3px 12px;grid-template-columns:38px minmax(0,1fr) auto}
 html.gh-app .mrow .pre{font-size:14px}

@@ -334,7 +334,7 @@
     const before = el('div', 'conv'), after = el('div', 'conv');
     const fold = (x) => { const r = el('button', 'cmsg', av(x.from.name, x.from.email), el('b', null, x.from.email === S.acc.email ? 'me' : x.from.name), el('span', 'ell grow dim', x.preview || x.subject), el('small', 'dim', when(x.date)));
       r.type = 'button'; r.title = 'Show this email';
-      r.onclick = () => { const f = el('iframe'); f.title = 'Email'; f.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); f.referrerPolicy = 'no-referrer'; f.src = `/api/w/mail/message/${x.id}/view`;
+      r.onclick = () => { const f = el('iframe'); f.title = 'Email'; f.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); f.referrerPolicy = 'no-referrer'; f.src = `/api/w/mail/message/${x.id}/view${window.GH_APP ? '?app=1' : ''}`;
         const open = el('div', 'cmsg open', el('div', 'from', av(x.from.name, x.from.email), el('div', 'grow', el('b', null, x.from.name, ' ', el('small', null, `<${x.from.email}>`))), el('small', 'dim', new Date(x.date).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))), f);
         r.replaceWith(open); };
       return r; };
@@ -363,7 +363,7 @@
       body.append(atts);
     }
     const frame = el('iframe'); frame.title = 'Email'; frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); frame.referrerPolicy = 'no-referrer';
-    frame.src = `/api/w/mail/message/${id}/view`;
+    frame.src = `/api/w/mail/message/${id}/view${window.GH_APP ? '?app=1' : ''}`;
     body.append(frame);
     const quick = el('div', 'quick');
     read.replaceChildren(tb, head, body, after, quick);

@@ -823,8 +823,8 @@ app.get('/api/w/mail/message/:id/view', async (req, res) => {           // the e
   try {
     const m = await W.message(req.s.tokens.access_token, req.params.id);
     const imgs = 'https: data: cid:';   // pictures always shown (local choice on this server)
-    const dark = req.query.dark === '1', big = req.query.m === '1';   // the phone app asks for its theme and a phone-size font
-    const css = `<style>html{font:${big ? 16 : 14}px/1.55 Inter,system-ui,sans-serif;color:${dark ? '#e7e7ea' : '#1d2030'};background:${dark ? '#121212' : '#fff'};word-wrap:break-word;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}body{margin:0;padding:4px 2px}img{max-width:100%;height:auto}table{max-width:100%!important}pre{white-space:pre-wrap}a{color:${dark ? '#b9a5ff' : '#5b34d0'}}blockquote{margin:0 0 0 6px;padding-left:10px;border-left:3px solid ${dark ? '#444' : '#ddd'};color:${dark ? '#aaa' : '#555'}}${dark ? 'body>*{color-scheme:dark}' : ''}</style>`;
+    const dark = req.query.dark === '1', big = req.query.m === '1', app = req.query.app === '1';   // the phone app asks for its theme and a phone-size font; the Mac/iPad app for larger text
+    const css = `<style>${app ? 'html{zoom:1.15}' : ''}html{font:${big ? 16 : 14}px/1.55 Inter,system-ui,sans-serif;color:${dark ? '#e7e7ea' : '#1d2030'};background:${dark ? '#121212' : '#fff'};word-wrap:break-word;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}body{margin:0;padding:4px 2px}img{max-width:100%;height:auto}table{max-width:100%!important}pre{white-space:pre-wrap}a{color:${dark ? '#b9a5ff' : '#5b34d0'}}blockquote{margin:0 0 0 6px;padding-left:10px;border-left:3px solid ${dark ? '#444' : '#ddd'};color:${dark ? '#aaa' : '#555'}}${dark ? 'body>*{color-scheme:dark}' : ''}</style>`;
     // the workspace Mail app replaces pictures with a 'blocked' placeholder and keeps the real address in data-original-src
     // (often wrapped in its own /apps/mail/proxy?...&src=URL); put the real picture back (local choice: always show pictures)
     const unblock = (h) => h.replace(/<img\b[^>]*>/gi, (tag) => {
