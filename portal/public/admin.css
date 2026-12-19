@@ -120,3 +120,29 @@
 .split select{border:0!important;box-shadow:none!important;max-width:45%}
 
 @media (max-width:480px){.split{flex-wrap:wrap}.split input{flex:1 1 60%}.split select{max-width:none;flex:1 1 auto}.split .btn{border-left:0;border-top:1px solid var(--line);flex:1 1 100%;justify-content:center;padding:10px}}
+
+/* ===== Mac/iPad app: every text size 15% larger (generated from the rules above; same design) ===== */
+html.gh-app body{font-size:16px}
+html.gh-app .switcher select{font-size:14.5px}
+html.gh-app .table th{font-size:12.5px}
+html.gh-app .pill{font-size:12.5px}
+html.gh-app .dd button{font-size:15px}
+html.gh-app .field span{font-size:14px}
+html.gh-app .field input,html.gh-app .field select,html.gh-app .field textarea{font-size:15.5px}
+html.gh-app .code{font-size:14px}
+html.gh-app .modal__box h2{font-size:19.5px}
+html.gh-app .secret .code{font-size:17px}
+html.gh-app .dsum small{font-size:12.5px}
+html.gh-app .dsteps li::before{font-size:14px}
+html.gh-app .dsteps p{font-size:15px}
+html.gh-app .prov{font-size:15px}
+html.gh-app .rtbl{font-size:15px}
+html.gh-app .rtbl th{font-size:12.5px}
+html.gh-app .rtbl .v{font-size:14px}
+html.gh-app .rtbl .why{font-size:14px}
+html.gh-app .cp{font-size:14px}
+html.gh-app .sigbtn{font-size:15px}
+html.gh-app .sigedit{font-size:16px}
+html.gh-app .dns-table code{font-size:17px}
+html.gh-app .chips .chip{font-size:14.5px}
+html.gh-app .chips .chip__x{font-size:17px}
